@@ -337,6 +337,9 @@ void test_spots(RealType)
       BOOST_CHECK(boost::math::isnan(cdf(d2, 0.5)));
    }
 
+   // The backward series in the non-central beta pdf had no iteration limit and hung (github #1682):
+   BOOST_MATH_CHECK_THROW(pdf(distro1(RealType(1e-30f), RealType(1e8f)), RealType(1)), boost::math::evaluation_error);
+
    // Bug cases, 
    // https://github.com/scipy/scipy/issues/19348
    //

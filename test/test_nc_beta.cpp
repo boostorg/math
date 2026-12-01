@@ -270,6 +270,10 @@ void test_spots(RealType)
    // The pdf at the support endpoints is finite and nonzero for alpha = 1 (x = 0) and beta = 1 (x = 1):
    BOOST_CHECK_CLOSE(pdf(boost::math::non_central_beta_distribution<RealType>(1, 2, 1), RealType(0)), 2 * exp(RealType(-0.5f)), tolerance);
    BOOST_CHECK_CLOSE(pdf(boost::math::non_central_beta_distribution<RealType>(2, 1, 1), RealType(1)), RealType(2.5f), tolerance);
+   // The backward series in the pdf and cdf had no iteration limit (github #1682):
+   const boost::math::non_central_beta_distribution<RealType> huge_nc {RealType(2), RealType(1e16f), RealType(1e16f)};
+   BOOST_MATH_CHECK_THROW(pdf(huge_nc, RealType(0.3333333333333333L)), boost::math::evaluation_error);
+   BOOST_MATH_CHECK_THROW(cdf(huge_nc, RealType(0.33333333333333L)), boost::math::evaluation_error);
    //
    // Some special error handling tests, if the non-centrality param is too large
    // then we have no evaluation method and should get a domain_error:

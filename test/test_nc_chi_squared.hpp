@@ -289,6 +289,8 @@ void test_spots(RealType)
       BOOST_CHECK_CLOSE(cdf(float_dist(4, 180), RealType(100)), static_cast<RealType>(1.95844149561156179384642e-4L), tolerance * 10);
       BOOST_CHECK_CLOSE(cdf(float_dist(4, 400), RealType(100)), static_cast<RealType>(2.649544238058302129691826e-24L), tolerance * 10);
    }
+   // The backward series in the cdf had no iteration limit and hung for huge non-centrality (github #1682):
+   BOOST_MATH_CHECK_THROW(cdf(boost::math::non_central_chi_squared_distribution<RealType>(1, RealType(3.14e18f)), RealType(3.14e18f)), boost::math::evaluation_error);
 
    // Error handling checks:
    check_out_of_range<boost::math::non_central_chi_squared_distribution<RealType> >(1, 1);
