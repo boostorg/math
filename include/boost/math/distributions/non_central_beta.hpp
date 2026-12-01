@@ -98,6 +98,10 @@ BOOST_MATH_NAMESPACE_BEGIN
                   count = k - i;
                   break;
                }
+               if(static_cast<BOOST_MATH_NAMESPACE::uintmax_t>(k - i) > max_iter)
+               {
+                  return policies::raise_evaluation_error("cdf(non_central_beta_distribution<%1%>, %1%)", "Series did not converge, closest value was %1%", sum, pol);
+               }
                pois *= i / l2;
                beta += xterm;
 
@@ -612,7 +616,11 @@ BOOST_MATH_NAMESPACE_BEGIN
                   count = k - i;
                   break;
                }
-               ratio = old_ratio;
+               if(static_cast<BOOST_MATH_NAMESPACE::uintmax_t>(k - i) > max_iter)
+               {
+                  return policies::raise_evaluation_error("pdf(non_central_beta_distribution<%1%>, %1%)", "Series did not converge, closest value was %1%", sum, pol);
+               }
+               old_ratio = ratio;
                pois *= i / l2;
 
                if (a + b + i != 1)

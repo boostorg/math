@@ -275,6 +275,10 @@ BOOST_MATH_NAMESPACE_BEGIN
                sum += errorb;
                if((fabs(errorb / sum) < errtol) && (errorb <= errorf))
                   break;
+               if(static_cast<BOOST_MATH_NAMESPACE::uintmax_t>(i) >= max_iter)
+               {
+                  return policies::raise_evaluation_error("cdf(non_central_chi_squared_distribution<%1%>, %1%)", "Series did not converge, closest value was %1%", sum, pol);
+               }
                ++i;
             }
             i = 1;
