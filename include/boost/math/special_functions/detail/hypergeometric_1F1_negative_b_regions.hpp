@@ -426,9 +426,10 @@ BOOST_MATH_NAMESPACE_BEGIN
                //
                if (b > b_max)
                   return 0;  // TODO: don't know what else to do???
-               unsigned index = total_elements - stride;
+               // b >= b_min here, so start at column 1 to keep index - 1 in the last row.
+               unsigned index = total_elements - stride + 1;
                BOOST_MATH_ASSERT(domain[index][0] == a_max);
-               while (domain[index][1] < b) 
+               while (domain[index][1] < b)
                   ++index;
                double b0 = domain[index - 1][1];
                double b1 = domain[index][1];
@@ -447,9 +448,12 @@ BOOST_MATH_NAMESPACE_BEGIN
             //
             // Bi-linear interpolation case:
             //
-            unsigned index = 0;
+            // a >= a_min and b >= b_min here, so start at row 1 and column 1: this keeps
+            // index - stride - 1 inside the table when a == a_min or b == b_min (issue #1680).
+            unsigned index = stride;
             while (domain[index][0] < a)
                index += stride;
+            ++index;
             while (domain[index][1] < b)
                ++index;
             //
