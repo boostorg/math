@@ -491,5 +491,37 @@ void test_spots(T)
       BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_inv(T(26.915348039269173), T(31.260793671239576), T(0.5), no_promote()), static_cast<T>(0.462221785758236606742689160666476137835L), fine_tolerance);
       BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibetac_inv(T(30.902954325135934), T(305.49211132155142), T(0.025), no_promote()), static_cast<T>(0.1248965682964306624656343882252054888054L), fine_tolerance);
    }
+   //
+   // a == b == 1 is the uniform distribution, so x == p and y == q.  ibetac_inv used to return
+   // y = 1 - (1 - q), which lost every digit of a small q, see https://github.com/boostorg/math/pull/1676:
+   //
+   const T unit_tolerance {boost::math::tools::epsilon<T>() * 4};
+   const T one {1};
+   for (T v {one / 3}; v > boost::math::tools::min_value<T>() * 4096; v /= 1024)
+   {
+      const T complement {one - v};
+      T y {};
+      T x {::boost::math::ibetac_inv(one, one, v, &y)};
+      BOOST_CHECK_CLOSE_FRACTION(x, complement, unit_tolerance);
+      BOOST_CHECK_CLOSE_FRACTION(y, v, unit_tolerance);
+      x = ::boost::math::ibeta_inv(one, one, v, &y);
+      BOOST_CHECK_CLOSE_FRACTION(x, v, unit_tolerance);
+      BOOST_CHECK_CLOSE_FRACTION(y, complement, unit_tolerance);
+   }
+   //
+   // The same again with the probability in a narrower type than the result:
+   // the complement must still be accurate to the precision of the result type.
+   //
+   for (const float narrow : {0.75F, 0.1F, 1e-3F, 1e-7F, 1e-10F})
+   {
+      const T v {static_cast<T>(narrow)};
+      const T complement {one - v};
+      T y {};
+      const T x {::boost::math::ibeta_inv(one, one, narrow, &y)};
+      BOOST_CHECK_CLOSE_FRACTION(x, v, unit_tolerance);
+      BOOST_CHECK_CLOSE_FRACTION(y, complement, unit_tolerance);
+      ::boost::math::ibetac_inv(one, one, narrow, &y);
+      BOOST_CHECK_CLOSE_FRACTION(y, v, unit_tolerance);
+   }
 }
 

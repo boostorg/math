@@ -538,7 +538,12 @@ BOOST_MATH_GPU_ENABLED T ibeta_inv_imp(T a, T b, T p, T q, const Policy& pol, T*
    {
       if(b == 1)
       {
-         if(py) *py = 1 - p;
+         // The smaller of p and q is exact, the larger may have been rounded
+         // by the caller: so form the complement from the smaller one.
+         if(py)
+         {
+            *py = (p < q) ? T(1 - p) : q;
+         }
          return p;
       }
       // Change things around so we can handle as b == 1 special case below:

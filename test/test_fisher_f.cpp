@@ -573,6 +573,17 @@ void test_spots(RealType)
           static_cast<RealType>(1.1))), std::domain_error
        );
    check_out_of_range<fisher_f_distribution<RealType> >(2, 3);
+
+   // For df1 == df2 == 2 the upper tail quantile is exactly (1 - p) / p, which needs p intact
+   // however small it is, see https://github.com/boostorg/math/pull/1676:
+   const RealType upper_tail_tolerance {boost::math::tools::epsilon<RealType>() * 4};
+   const RealType one {1};
+   const fisher_f_distribution<RealType> f22 {one + one, one + one};
+   for (RealType upper_p {one / 3}; upper_p > boost::math::tools::min_value<RealType>() * 4096; upper_p /= 1024)
+   {
+      const RealType expected {(one - upper_p) / upper_p};
+      BOOST_CHECK_CLOSE_FRACTION(quantile(complement(f22, upper_p)), expected, upper_tail_tolerance);
+   }
 } // template <class RealType>void test_spots(RealType)
 
 template <class RealType>
