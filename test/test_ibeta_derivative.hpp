@@ -204,8 +204,9 @@ void test_spots(T)
          const T tiny {boost::math::tools::min_value<T>()};
          BOOST_CHECK_EQUAL(::boost::math::ibeta_derivative(T(6), T(2), tiny, no_promote()), T(0));
          const T denorm {std::numeric_limits<T>::denorm_min()};
-         // The rows below need an IEEE-like format, where min * max is about 4, so 1 / x overflows for subnormal x:
-         if (std::numeric_limits<T>::is_specialized && (denorm > 0) && (boost::math::isinf)(T(1) / (tiny / 4)))
+         // The rows below need an IEEE-like format, where min * max is about 4, so 1 / x overflows for subnormal x.
+         // Tested as a product: MSVC rejects a constant-folded 1 / (min / 4) that overflows (C2124):
+         if (std::numeric_limits<T>::is_specialized && (denorm > 0) && (tiny * boost::math::tools::max_value<T>() < 4))
          {
             // The prefix overflows. Recovered in logs, so the error grows with |log(x)|:
             T x {tiny / 2};
@@ -223,8 +224,9 @@ void test_spots(T)
                BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(0.5), T(1), sub, no_promote()), T(T(0.5) * pow(sub, T(-0.5))), log_tolerance);
                BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(1.5), T(1), sub, no_promote()), T(T(1.5) * pow(sub, T(0.5))), log_tolerance);
             }
-            // A genuine overflow, about 0.001 x^-0.999:
-            BOOST_CHECK_THROW(::boost::math::ibeta_derivative(T(0.001), T(2), denorm, no_promote()), std::overflow_error);
+            // A genuine overflow, about 0.001 x^-0.999. The policy is explicit since pch_light.hpp ignores overflow:
+            typedef boost::math::policies::policy<boost::math::policies::promote_float<false>, boost::math::policies::promote_double<false>, boost::math::policies::overflow_error<boost::math::policies::throw_on_error> > no_promote_throw;
+            BOOST_CHECK_THROW(::boost::math::ibeta_derivative(T(0.001), T(2), denorm, no_promote_throw()), std::overflow_error);
          }
       }
 }
