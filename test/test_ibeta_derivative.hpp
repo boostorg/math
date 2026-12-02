@@ -192,5 +192,40 @@ void test_spots(T)
          BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(23.37), T(12.38), T(0.6454), no_promote()), static_cast<T>(4.89312563681850804428L), tolerance);
          BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(27.93), T(12.74), T(0.6779), no_promote()), static_cast<T>(5.32487717695550616177L), tolerance);
       }
+      //
+      // Issue #1681: for tiny x the prefix 1 / (x (1 - x)) overflowed before the power terms could bring it back
+      // down, and for subnormal x the result was taken to be zero or infinite. Without promotion, so that each
+      // type's own Lanczos approximation is used:
+      //
+      {
+         typedef boost::math::policies::policy<boost::math::policies::promote_float<false>, boost::math::policies::promote_double<false> > no_promote;
+         using std::log;
+         using std::pow;
+         const T tiny {boost::math::tools::min_value<T>()};
+         BOOST_CHECK_EQUAL(::boost::math::ibeta_derivative(T(6), T(2), tiny, no_promote()), T(0));
+         const T denorm {std::numeric_limits<T>::denorm_min()};
+         // The rows below need an IEEE-like format, where min * max is about 4, so 1 / x overflows for subnormal x:
+         if (std::numeric_limits<T>::is_specialized && (denorm > 0) && (boost::math::isinf)(T(1) / (tiny / 4)))
+         {
+            // The prefix overflows. Recovered in logs, so the error grows with |log(x)|:
+            T x {tiny / 2};
+            T log_tolerance {-2 * boost::math::tools::epsilon<T>() * log(x)};
+            BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(1), T(100), x, no_promote()), T(100), log_tolerance);
+            BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(0.999), T(100), x, no_promote()), T(pow(x, T(0.999) - 1) / boost::math::beta(T(0.999), T(100))), log_tolerance);
+            BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(1.5), T(100), x, no_promote()), T(pow(x, T(0.5)) / boost::math::beta(T(1.5), T(100))), log_tolerance);
+            // x is subnormal, so 1 / x overflows. With b = 1 the derivative is a x^(a - 1):
+            for (const T sub : {T(ldexp(tiny, -std::numeric_limits<T>::digits / 2)), denorm})
+            {
+               log_tolerance = -2 * boost::math::tools::epsilon<T>() * log(sub);
+               BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(1), T(2), sub, no_promote()), T(2), boost::math::tools::epsilon<T>() * 4);
+               BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(0.999), T(1), sub, no_promote()), T(T(0.999) * pow(sub, T(0.999) - 1)), boost::math::tools::epsilon<T>() * 32);
+               BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(1.001), T(1), sub, no_promote()), T(T(1.001) * pow(sub, T(1.001) - 1)), boost::math::tools::epsilon<T>() * 32);
+               BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(0.5), T(1), sub, no_promote()), T(T(0.5) * pow(sub, T(-0.5))), log_tolerance);
+               BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(1.5), T(1), sub, no_promote()), T(T(1.5) * pow(sub, T(0.5))), log_tolerance);
+            }
+            // A genuine overflow, about 0.001 x^-0.999:
+            BOOST_CHECK_THROW(::boost::math::ibeta_derivative(T(0.001), T(2), denorm, no_promote()), std::overflow_error);
+         }
+      }
 }
 

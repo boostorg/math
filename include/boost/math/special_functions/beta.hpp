@@ -2061,6 +2061,7 @@ BOOST_MATH_GPU_ENABLED inline T ibeta_imp(T a, T b, T x, const Policy& pol, bool
 template <class T, class Policy>
 BOOST_MATH_GPU_ENABLED T ibeta_derivative_imp(T a, T b, T x, const Policy& pol)
 {
+   BOOST_MATH_STD_USING
    constexpr auto function = "ibeta_derivative<%1%>(%1%,%1%,%1%)";
    //
    // start with the usual error checks:
@@ -2094,17 +2095,35 @@ BOOST_MATH_GPU_ENABLED T ibeta_derivative_imp(T a, T b, T x, const Policy& pol)
    //
    typedef typename lanczos::lanczos<T, Policy>::type lanczos_type;
    T y = (1 - x) * x;
-   T f1;
+   T l {};
    if (!(BOOST_MATH_NAMESPACE::isinf)(1 / y))
    {
-      f1 = ibeta_power_terms<T>(a, b, x, 1 - x, lanczos_type(), true, pol, 1 / y, function);
+      // The prefix 1 / y goes in before the small power terms, so for tiny x it can overflow them
+      // spuriously (issue #1681). Let it, and recompute in logs if it does:
+      typedef typename policies::normalise<Policy, policies::overflow_error<policies::ignore_error> >::type quiet_policy;
+      T f1 {ibeta_power_terms<T>(a, b, x, 1 - x, lanczos_type(), true, quiet_policy(), 1 / y, function)};
+      if (f1 < tools::max_value<T>())
+      {
+         return f1;
+      }
+      l = log_ibeta_power_terms(a, b, x, T(1 - x), lanczos_type(), pol) - log(y);
    }
    else
    {
-      return (a > 1) ? 0 : (a == 1) ? 1 / BOOST_MATH_NAMESPACE::beta(a, b, pol) : policies::raise_overflow_error<T>(function, nullptr, pol);
+      // x is subnormal, so 1 - x == 1 and 1 / y overflows
+      l = (a - 1) * log(x) + (b - 1) * BOOST_MATH_NAMESPACE::log1p(-x, pol) - lbeta_imp(a, b, lanczos_type(), pol);
    }
 
-   return f1;
+   T result {exp(l)};
+   if (!(result < tools::max_value<T>()))
+   {
+      return policies::raise_overflow_error<T>(function, nullptr, pol);
+   }
+   if (result == 0)
+   {
+      return policies::raise_underflow_error<T>(function, nullptr, pol);
+   }
+   return result;
 }
 //
 // Some forwarding functions that disambiguate the third argument type:
