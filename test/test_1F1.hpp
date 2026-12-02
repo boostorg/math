@@ -502,14 +502,103 @@ void test_spots8(T, const char* /*type_name*/)
          CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(1e19), T(14.5), T(-0.5)), SC_(1.1268359604542388058e-121), static_cast<T>(1e-6));
          CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(1e15), T(2.5), T(-3)), SC_(5.5742592711692302502e-17), static_cast<T>(1e-8));
          CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(-1e12), T(-6.5), T(30)), SC_(-1.3984126572252491967e+50), static_cast<T>(1e-7));
-         // ...and overflows with the right sign, until cancellation in the series leaves no method at all:
+         // ...and overflows with the right sign:
          CHECK_EQUAL(boost::math::hypergeometric_1F1(T(-1e12), T(2.5), T(1e4)), inf);
          CHECK_EQUAL(boost::math::hypergeometric_1F1(T(-1e12), T(2.5), T(1.2e4)), T(-inf));
-         CHECK_THROW(boost::math::hypergeometric_1F1(T(-1e12), T(2.5), T(3e5)), boost::math::evaluation_error);
+         // Beyond the reach of Tricomi's series, the Airy-type expansion. References from Tricomi's series at
+         // 100 digits, Kummer's equation integrated at 60 digits, and Laguerre's recurrence for integer a.
+         // The absolute error of the logarithm is the relative error of 1F1, and in double that is the rounding
+         // of the phase: epsilon times sqrt(nu min(z, nu)), nu = 2b - 4a.
+         CHECK_EQUAL(boost::math::hypergeometric_1F1(T(-1e12), T(2.5), T(3e5)), T(-inf));
+         const auto check_log = [](T a, T b, T z, T expected, int expected_sign, T slack = 100)
+         {
+            using std::sqrt;
+            const T nu = 2 * b - 4 * a;
+            int sign = 0;
+            CHECK_ABSOLUTE_ERROR(boost::math::log_hypergeometric_1F1(a, b, z, &sign), expected, slack * sqrt(nu * (std::min)(z, nu)) * boost::math::tools::epsilon<T>());
+            CHECK_EQUAL(sign, expected_sign);
+         };
+         check_log(T(-1e12), T(2.5), T(3e5), SC_(149956.755680844214144504778847), -1);
+         check_log(T(-1000000.25), T(2.5), T(3500), SC_(1725.41644270843172053762537625), 1);
+         check_log(T(-1000000.25), T(2.5), T(1e6), SC_(499971.698916896944739111051780), -1);
+         check_log(T(-1000000.25), T(0.5), T(3e6), SC_(1499998.53583330537598366032216), -1);
+         check_log(T(-1000000), T(2.5), T(4000005), SC_(1999975.14991625585370640885139), 1);  // at the turning point z = 2b - 4a
+         check_log(T(-1000000.25), T(2.5), T(5e6), SC_(2655579.36685755690659608803068), -1);  // beyond it, growing like Bi
+         check_log(T(-1000000), T(2.5), T(2.4e7), SC_(4134490.42368802537480731148483), 1);    // decaying like Ai
+         // ...and the recurrence on b from there, which loses some more near the turning point:
+         check_log(T(-1000000.25), T(250.5), T(1e6), SC_(497675.868544727266912647146286), -1);
+         check_log(T(-1000000.25), T(250.5), T(1000009.255), SC_(497681.369007794226039083962514), -1);  // the recurrence underflows next to a zero in b
+         check_log(T(-1000000.25), T(-39.5), T(2e6), SC_(1000458.66109330741861087149719), 1);
+         check_log(T(-1000000), T(250.5), T(4000400), SC_(1997705.7207504564342681847675), 1, 600);
+         check_log(T(-1000000.25), T(-99.5), T(3999000), SC_(2000591.57990147068314829142169), -1, 600);
+         check_log(T(-1000000), T(900.5), T(1e9), SC_(7899541.16731981674543457595359), 1);
+         check_log(T(-1000000.25), T(-99.5), T(1e7), SC_(6810783.78670578421047583099465), -1);
+         // Beyond the turning point 1F1 is the recessive solution of the recurrence for increasing b at non-integer a,
+         // and for decreasing b at integer a: Miller's algorithm.
+         check_log(T(-1000000.25), T(250.5), T(5e6), SC_(2652965.21428021653054825447425), -1);
+         check_log(T(-1000000), T(-99.5), T(5e6), SC_(2345442.58811296325964064051668), 1);
+         // Close to the turning point that does not converge, but the recurrence on a and b together is stable:
+         check_log(T(-2000000.25), T(900.5), T(8001783), SC_(3992433.41104590738730104795691), -1);
+         check_log(T(-1000000), T(-99.5), T(4000000), SC_(2001091.22894473158243290844746), 1);
+         // Beyond the turning point in b, b^2 = -4az, the recurrence on b from the Airy-type expansion is unstable;
+         // the series at larger b followed by the recurrence downwards is used instead:
+         CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(-2000000.25), T(900.5), T(0.01)), SC_(1.70375045339022818947470732946e-10), static_cast<T>(1e-12));
+         CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(-20000.5), T(1252.5), T(2)), SC_(8.61580916982564395728543031385e-15), static_cast<T>(1e-13));
+         // The Airy-type expansion below the iteration limit too, where the recurrence on b lost 4 digits:
+         CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(-150000.25), T(-19.25), T(60)), SC_(2.28688293353589881349462055267e+64), static_cast<T>(1e-11));
          // Beyond x = 0.1 / epsilon there are no digits left:
          CHECK_THROW(boost::math::hypergeometric_1F1(T(1e30), T(-6.5), T(-0.5)), boost::math::evaluation_error);
          CHECK_EQUAL(boost::math::hypergeometric_1F1_regularized(T(-0.5), T(2.5), T(1e50)), T(-inf));
       }
+      if (boost::math::tools::digits<T>() >= 113)
+      {
+         // Wider types see the truncation instead: the Airy-type expansion stops at its terms in 1 / nu^2.
+         int sign = 0;
+         CHECK_ABSOLUTE_ERROR(boost::math::log_hypergeometric_1F1(T(-1000000.25), T(2.5), T(1e6), &sign), SC_(499971.698916896944739111051779619122300809401), static_cast<T>(1e-24));
+         CHECK_EQUAL(sign, -1);
+         CHECK_ABSOLUTE_ERROR(boost::math::log_hypergeometric_1F1(T(-1000000.25), T(2.5), T(5e6), &sign), SC_(2655579.36685755690659608803067783127927663277), static_cast<T>(1e-24));
+      }
+   }
+}
+
+template <class T>
+void test_spots_small_z_and_negative_b(T, const char* /*type_name*/)
+{
+   BOOST_MATH_STD_USING
+   //
+   // Values from Arb at arguments that are exact in every type. Small z, where the series is as well
+   // conditioned as 1F1 itself but Kummer's relation and the Bessel series were used:
+   //
+   const T tol = boost::math::tools::epsilon<T>() * 4;
+   CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(ldexp(T(1), -30)), T(ldexp(T(1), -20)), T(-ldexp(T(1), -100))), SC_(0.999999999999999999999999999999999229628022245), tol);
+   CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(ldexp(T(1), -30)), T(-ldexp(T(1), -100)), T(-ldexp(T(1), -68))), SC_(4.99999999999999999999322373641565471004569298), tol);
+   CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(9.140625), T(-8.984375), T(0.078125)), SC_(0.924302058118065679109805952652425433451496483), tol);
+   if (std::numeric_limits<T>::min_exponent < -900)
+      CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(ldexp(T(1), -600)), T(ldexp(T(1), -580)), T(-ldexp(T(1), -870))), T(1), tol);  // was NaN
+   //
+   // b < 0, where the terms of the series cancel as b + n passes zero: the series in double-word arithmetic.
+   //
+   CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(80), T(-80.25), T(6)), SC_(0.00341231776576095332589997942836763985449751090), tol * 2);
+   CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(0.375), T(-4.5), T(-9.5)), SC_(0.608167884239639484873234932263115229687741998), tol * 2);
+   if (std::numeric_limits<T>::max_exponent10 > 150)
+      CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(-1200), T(-923.625), T(218.75)), SC_(3.40736184045903176793198070107886570973506555e+129), tol * 2);
+   //
+   // Polynomials (directly, or after Kummer's relation) with a < b < 0 may cancel further:
+   // the recurrence on a lost everything, the one on b from b > 0 is stable.
+   //
+   CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(6.015625), T(-8.984375), T(-0.234375)), SC_(1.17467828085468310801994468535701835333140967), tol);
+   CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(-15), T(-8.984375), T(0.234375)), SC_(1.48493248500373241562600880862099781260116284), tol);
+   CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(-40), T(-17.65625), T(6.8125)), SC_(27677809.0198373140394014751951892997697320397), tol * 4);
+   CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(-200), T(-150.5), T(12.5)), SC_(21083272.4047152035984481339408531002711333337), tol * 8);
+   //
+   // 0 < b < 1, where Tricomi's series needs Bessel functions of negative order:
+   //
+   CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(-2.578125), T(0.859375), T(1.953125)), SC_(-0.680750233758794319755320225545865465544640269), tol * 8);
+   CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(8.984375), T(0.859375), T(-0.390625)), SC_(-0.410368229915344963581024430511481060439860508), tol * 8);
+   BOOST_MATH_IF_CONSTEXPR (std::is_same<T, double>::value)
+   {
+      // b - a within rounding of -25: the shifted series divided zero by zero.
+      CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(32.291666666666671), T(7.2916666666666741), T(30.208333333333325)), T(3.79858068828516874e25), tol * 8);
    }
 }
 
@@ -570,6 +659,7 @@ void test_spots(T z, const char* type_name)
    test_spots7(z, type_name);
    test_spots8(z, type_name);
    test_spots9(z, type_name);
+   test_spots_small_z_and_negative_b(z, type_name);
 }
 
 

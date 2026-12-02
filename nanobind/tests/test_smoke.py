@@ -421,7 +421,8 @@ def test_python_scalars_give_python_floats():
     assert type(bm.libeta(1, 2, 0.1)) is float
     assert type(bm.tgamma(np.float32(3))) is np.float32
     # log(0) is an exact infinity, which goes to the overflow policy:
-    with pytest.raises(OverflowError):
+    assert bm.libeta(1, 2, 0) == -math.inf
+    with bm.errstate(overflow="raise"), pytest.raises(OverflowError):
         bm.libeta(1, 2, 0)
 
 
@@ -468,8 +469,8 @@ def test_complex_results():
 def test_scalar_errors_raise():
     with pytest.raises(ValueError):
         bm.tgamma(-1.0)
-    with pytest.raises(OverflowError):
-        bm.tgamma(1e10)
+    assert bm.tgamma(1e10) == math.inf
+    assert bm.hypergeometric_1F1(-math.inf, 2.5, -1.0) == math.inf and bm.hypergeometric_1F1(math.inf, 2.5, -1.0) == 0
     with pytest.raises(ValueError):
         bm.tgamma(np.array(-1.0))  # 0-d arrays behave like scalars
     with pytest.raises(TypeError):
@@ -496,7 +497,7 @@ def test_errstate():
         with bm.errstate(domain="ignore"):
             got = bm.tgamma(x)
             assert math.isnan(bm.tgamma(-1.0))
-    # Overflows give a signed infinity, and are ignored for arrays by default.
+    # Overflows give a signed infinity, and are ignored by default.
     assert np.isnan(got[0]) and got[1] == math.inf and got[2] == 2
     assert bm.tgamma(np.array([-1e-320]))[0] == -math.inf
     with bm.errstate(all="raise"):

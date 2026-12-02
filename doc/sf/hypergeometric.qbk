@@ -203,6 +203,25 @@ For large |/a/| and /az/ < 0 the function oscillates like cos(/x/) with /x/ = 2[
 relation when /z/ < 0), and the error is about /x/[epsilon] of its amplitude: the effect of rounding /a/.  An
 __evaluation_error is raised once that reaches a tenth of the amplitude.
 
+When -/a/ is too large for recurrences on /a/ and /b/[super 2] < -/a/, small /z/ > 0 uses Tricomi's Bessel series and larger /z/
+the Airy-type uniform expansion of Frenzen and Wong in the form given by
+[@https://arxiv.org/abs/1609.00829 Gil, Segura and Temme], with cos([pi]/a/) Ai + sin([pi]/a/) Bi for non-integer /a/
+([@https://dlmf.nist.gov/13.21#iii DLMF 13.21(iii)]).  With [nu] = 2/b/ - 4/a/, the turning point of the oscillation, the
+expansion is taken to its terms in 1\/[nu][super 2], which leaves a truncation error of about
+4 (1 + (1 + (/b/-1)[super 4])[nu]\/8/z/)[super 2]\/[nu][super 4] of the amplitude: that is all the accuracy types much wider than `double` get.
+Where that exceeds the rounding error of the phase, the expansion is evaluated for /b/ in \[0.5, 2.5) and
+followed by the recurrence on /b/.  For /z/ > [nu] the recurrence is only stable upwards for integer /a/ and downwards otherwise;
+in the other direction Miller's algorithm is used, or close to the turning point, where that does not converge,
+the recurrence on /a/ and /b/ together.
+In types of up to 64 bits the same is used for smaller -/a/ once that truncation error is below the rounding error of the phase,
+which is about -/az/ > 10[super 6] in `double`, and for /a/ < -100 when /z/ - /b/ is beyond the reach of the recurrences.
+In every case only up to the turning point in /b/ at /b/[super 2] = -4/az/.  Nearly all of this range overflows,
+so it is of use through `log_hypergeometric_1F1`.
+
+Well beyond that turning point, for /b/[super 2] > -8/az/ and /b/ > 0, the function is the minimal solution of the recurrence on /b/
+upwards: the series is summed in double-word arithmetic at /b/ + /N/ with /N/ = -/az/\/8 - /b/, where it cancels little, and the
+recurrence is run downwards.
+
 [h4 Known Issues]
 
 This function is still very much the subject of active research, 
@@ -216,7 +235,7 @@ Domains that are still unsolved include:
 [[domain][comment][example]]
 [[ [/\large  $$_1F_1(-a, -b; -z)$$] [$../equations/hypergeometric_1f1_13.svg]][ /a, b/ and /z/ all large.][[sub 1]F[sub 1](-814723.75, -13586.87890625, -15.87335205078125)]]
 [[ [/\large  $$_1F_1(-a, -b; z)$$] [$../equations/hypergeometric_1f1_14.svg]][ /a < b/, /b > z/, this is really the same domain as above.][ ]]
-[[ [/\large  $$_1F_1(a, -b; z)$$] [$../equations/hypergeometric_1f1_15.svg]][ There is a gap in between methods where no reliable implementation is possible, the issue becomes much worse for /a/, /b/ and /z/ all large.][[sub 1]F[sub 1](9057.91796875, -1252.51318359375, 15.87335205078125)]]
+[[ [/\large  $$_1F_1(a, -b; z)$$] [$../equations/hypergeometric_1f1_15.svg]][ There is a gap in between methods where no reliable implementation is possible, the issue becomes much worse for /a/, /b/ and /z/ all large.][[sub 1]F[sub 1](13547.69921875, -13586.87890625, 1043.7607421875)]]
 [[ [/\large  $$_1F_1(a_{tiny}, b; -z)$$] [$../equations/hypergeometric_1f1_16.svg]  ][This domain is mostly handled by A&S 13.3.6 (see implementation notes below), but there
       are some values where either that series is non-convergent (most particularly for /b/ < 0)
       or where the series becomes divergent after a few terms limiting the precision that can be achieved.][[sub 1]F[sub 1](-5.9981750131794866e-15, 0.499999999999994, -240.42092034220695)]]
@@ -301,6 +320,12 @@ is used only when
 
 The implementation of this series is complicated by the fact that for /b/ < 0 then what appears to be a fully converged series can in fact suddenly jump back
 to life again as /b/ crosses the origin.
+
+There are two exceptions.  For small /z/, when each term is at most a quarter of the one before, nothing but the first two terms
+can cancel and the series is summed as it stands.  And for -10000 < /b/ < 0 and |/z/| < 10000 in binary types it is summed
+in double-word arithmetic, directly for /z/ > 0 and after Kummer's relation for /z/ < 0, to beyond the term where /b/ + /n/
+changes sign.  The result is kept unless the /n/ terms cancelled by more than about 1 \/ (64 /n/ [epsilon]),
+or went on shrinking with more than 1000 terms still to go; then the methods below take over.
 
 A&S 13.3.6 gives
 

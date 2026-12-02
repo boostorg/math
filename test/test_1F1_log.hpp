@@ -69,6 +69,8 @@ void test_spots1(T, const char* type_name)
 #include "hypergeometric_1f1_log_large.ipp"
 
    do_test_1F1<T>(hypergeometric_1f1_log_large, type_name, "Large random values - log");
+   if (boost::math::tools::digits<T>() <= 64)
+      do_test_1F1<T>(hypergeometric_1f1_log_large_negative_a, type_name, "Large random values - log - large negative a");
 }
 
 template <class T>

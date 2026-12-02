@@ -21,7 +21,7 @@ namespace bmpy {
 // Pole, indeterminate-result and rounding errors count as domain errors.
 enum error_category { domain_errors, overflow_errors, evaluation_errors, n_error_categories };
 
-// What a category does; by default, raise for scalars, warn for arrays (ignore array overflows).
+// What a category does; by default, raise for scalars, warn for arrays; overflows are ignored.
 enum error_action : unsigned char { action_default, action_ignore, action_warn, action_raise };
 using error_actions = std::array<error_action, n_error_categories>;
 inline thread_local error_actions current_error_actions{};
