@@ -337,6 +337,12 @@ BOOST_MATH_NAMESPACE_BEGIN
             T b = a;
             T fa = f(a);
             T fb = fa;
+            // NaN has no sign so it can never be bracketed: stop rather than walk to a finite end point
+            if((BOOST_MATH_NAMESPACE::isnan)(fa))
+            {
+               max_iter = 1;
+               return BOOST_MATH_NAMESPACE::detail::pair_from_single(policies::raise_domain_error(function, "The function returned NaN at %1%, so the root can not be bracketed", a, pol));
+            }
             //
             // Set up invocation count:
             //
@@ -370,6 +376,11 @@ BOOST_MATH_NAMESPACE_BEGIN
                   b = 1 - ((1 - b) / factor);
                   fb = f(b);
                   --count;
+                  if((BOOST_MATH_NAMESPACE::isnan)(fb))
+                  {
+                     max_iter -= count;
+                     return BOOST_MATH_NAMESPACE::detail::pair_from_single(policies::raise_domain_error(function, "The function returned NaN at %1%, so the root can not be bracketed", b, pol));
+                  }
                   BOOST_MATH_INSTRUMENT_CODE("a = " << a << " b = " << b << " fa = " << fa << " fb = " << fb << " count = " << count);
                }
             }
@@ -407,6 +418,11 @@ BOOST_MATH_NAMESPACE_BEGIN
                   a /= factor;
                   fa = f(a);
                   --count;
+                  if((BOOST_MATH_NAMESPACE::isnan)(fa))
+                  {
+                     max_iter -= count;
+                     return BOOST_MATH_NAMESPACE::detail::pair_from_single(policies::raise_domain_error(function, "The function returned NaN at %1%, so the root can not be bracketed", a, pol));
+                  }
                   BOOST_MATH_INSTRUMENT_CODE("a = " << a << " b = " << b << " fa = " << fa << " fb = " << fb << " count = " << count);
                }
             }

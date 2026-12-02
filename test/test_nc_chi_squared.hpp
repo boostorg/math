@@ -315,6 +315,21 @@ void test_spots(RealType)
       BOOST_CHECK(boost::math::isnan(cdf(d2, 0.5)));
       BOOST_CHECK(boost::math::isnan(cdf(complement(d2, 0.5))));
    }
+   //
+   // The cdf is NaN at this degrees of freedom, and the quantile search carried on
+   // past it to return a denormal under ignore_error (github #1685):
+   //
+   BOOST_IF_CONSTEXPR (std::is_same<RealType, double>::value)
+   {
+      using ignore_all = boost::math::policies::policy<
+         boost::math::policies::domain_error<boost::math::policies::ignore_error>,
+         boost::math::policies::overflow_error<boost::math::policies::ignore_error>,
+         boost::math::policies::evaluation_error<boost::math::policies::ignore_error>>;
+      const boost::math::non_central_chi_squared_distribution<RealType, ignore_all> d3 {(std::numeric_limits<RealType>::max)(), 1};
+      const RealType q {quantile(d3, static_cast<RealType>(0.25064350205916497))};
+      // The true quantile is just below max(), so NaN, infinity or a value near max() are all acceptable:
+      BOOST_CHECK(!(boost::math::isfinite)(q) || (q > (std::numeric_limits<RealType>::max)() / 2));
+   }
 #endif
 } // template <class RealType>void test_spots(RealType)
 
