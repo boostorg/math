@@ -452,6 +452,65 @@ void test_spots8(T, const char* /*type_name*/)
       CHECK_THROW(boost::math::hypergeometric_1F1(static_cast<T>(0.5), static_cast<T>(0.5), std::numeric_limits<T>::quiet_NaN(), boost::math::policies::make_policy(boost::math::policies::rounding_error<boost::math::policies::ignore_error>())), std::domain_error);
       CHECK_THROW(boost::math::hypergeometric_1F1(std::numeric_limits<T>::quiet_NaN(), static_cast<T>(2.5), static_cast<T>(0.5)), std::domain_error);
    }
+   BOOST_MATH_IF_CONSTEXPR(std::numeric_limits<T>::has_infinity)
+   {
+      // Limits as a -> +-inf: 1 at z = 0, sign(Gamma(b)) * inf for az > 0,
+      // 0 for az < 0 and b > 1/2, none otherwise.
+      const T inf = std::numeric_limits<T>::infinity();
+      for (T a : { inf, T(-inf) })
+      {
+         const T z = a > 0 ? T(0.5) : T(-0.5);
+         CHECK_EQUAL(boost::math::hypergeometric_1F1(a, T(2.5), T(0)), T(1));
+         CHECK_EQUAL(boost::math::hypergeometric_1F1(a, T(2.5), z), inf);
+         CHECK_EQUAL(boost::math::hypergeometric_1F1(a, T(-0.5), z), T(-inf));
+         CHECK_EQUAL(boost::math::hypergeometric_1F1(a, T(-1.5), z), inf);
+         CHECK_EQUAL(boost::math::hypergeometric_1F1(a, T(0.75), T(-z)), T(0));
+         CHECK_EQUAL(boost::math::hypergeometric_1F1_regularized(a, T(-0.5), z), inf);
+         CHECK_EQUAL(boost::math::hypergeometric_1F1_regularized(a, T(0.75), T(-z)), T(0));
+         CHECK_THROW(boost::math::hypergeometric_1F1(a, T(0.5), T(-z)), std::domain_error);
+         CHECK_THROW(boost::math::hypergeometric_1F1(a, T(-1.5), T(-z)), std::domain_error);
+         CHECK_THROW(boost::math::hypergeometric_1F1(a, T(-2), z), std::domain_error);
+         CHECK_THROW(boost::math::hypergeometric_1F1(a, inf, z), std::domain_error);
+         CHECK_THROW(boost::math::hypergeometric_1F1(a, T(2.5), a), std::domain_error);
+      }
+      // Limits as z -> +inf: sign(Gamma(b) / Gamma(a)) * inf, or the leading term of the polynomial:
+      CHECK_EQUAL(boost::math::hypergeometric_1F1(T(2.5), T(0.5), inf), inf);
+      CHECK_EQUAL(boost::math::hypergeometric_1F1(T(2.5), T(-0.5), inf), T(-inf));
+      CHECK_EQUAL(boost::math::hypergeometric_1F1(T(-0.5), T(-0.5), inf), inf);
+      CHECK_EQUAL(boost::math::hypergeometric_1F1(T(-3), T(2.5), inf), T(-inf));
+      CHECK_EQUAL(boost::math::hypergeometric_1F1(T(-3), T(-1.5), inf), T(-inf));
+      CHECK_EQUAL(boost::math::hypergeometric_1F1(T(-3), T(-7), inf), inf);
+      // Limits as z -> -inf: 0 for a > 0, otherwise sign(Gamma(b) / Gamma(b-a)) * inf:
+      CHECK_EQUAL(boost::math::hypergeometric_1F1(T(2.5), T(-0.5), T(-inf)), T(0));
+      CHECK_EQUAL(boost::math::hypergeometric_1F1(T(-0.5), T(2.5), T(-inf)), inf);
+      CHECK_EQUAL(boost::math::hypergeometric_1F1(T(-2.25), T(-0.5), T(-inf)), T(-inf));
+      CHECK_EQUAL(boost::math::hypergeometric_1F1(T(-0.5), T(-3.5), T(-inf)), T(0));
+      CHECK_EQUAL(boost::math::hypergeometric_1F1(T(-3), T(2.5), T(-inf)), inf);
+      CHECK_EQUAL(boost::math::hypergeometric_1F1(T(-3), T(-1.5), T(-inf)), inf);
+      CHECK_THROW(boost::math::hypergeometric_1F1(T(2.5), inf, inf), std::domain_error);
+      // Large finite arguments must agree with the limits:
+      if (boost::math::tools::digits<T>() == 53)
+      {
+         CHECK_EQUAL(boost::math::hypergeometric_1F1(T(-7.5), T(-6.5), T(1e50)), T(-inf));
+         CHECK_EQUAL(boost::math::hypergeometric_1F1(T(-2.25), T(2.5), T(-1e200)), inf);
+         CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(-2.25), T(-6.5), T(-1e50)), SC_(4.207635352193853271968669e+110), boost::math::tools::epsilon<T>() * 100);
+         CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(2.5), T(-0.25), T(-1e50)), SC_(4.879717920485711637435888e-125), boost::math::tools::epsilon<T>() * 100);
+         // Used to take log(z) of a negative z, and throw a rounding error on the NaN.
+         // lgamma cancellation in log_pochhammer limits the accuracy:
+         CHECK_RELATIVE_ERROR(boost::math::log_hypergeometric_1F1(T(-1e12), T(14.5), T(-0.5)), SC_(1414047.3444500748693), static_cast<T>(1e-8));
+         // Tricomi's Bessel series; the phase 2 sqrt((b/2 - a) z) = x limits the accuracy to x * epsilon:
+         CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(1e19), T(14.5), T(-0.5)), SC_(1.1268359604542388058e-121), static_cast<T>(1e-6));
+         CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(1e15), T(2.5), T(-3)), SC_(5.5742592711692302502e-17), static_cast<T>(1e-8));
+         CHECK_RELATIVE_ERROR(boost::math::hypergeometric_1F1(T(-1e12), T(-6.5), T(30)), SC_(-1.3984126572252491967e+50), static_cast<T>(1e-7));
+         // ...and overflows with the right sign, until cancellation in the series leaves no method at all:
+         CHECK_EQUAL(boost::math::hypergeometric_1F1(T(-1e12), T(2.5), T(1e4)), inf);
+         CHECK_EQUAL(boost::math::hypergeometric_1F1(T(-1e12), T(2.5), T(1.2e4)), T(-inf));
+         CHECK_THROW(boost::math::hypergeometric_1F1(T(-1e12), T(2.5), T(3e5)), boost::math::evaluation_error);
+         // Beyond x = 0.1 / epsilon there are no digits left:
+         CHECK_THROW(boost::math::hypergeometric_1F1(T(1e30), T(-6.5), T(-0.5)), boost::math::evaluation_error);
+         CHECK_EQUAL(boost::math::hypergeometric_1F1_regularized(T(-0.5), T(2.5), T(1e50)), T(-inf));
+      }
+   }
 }
 
 template <class T>

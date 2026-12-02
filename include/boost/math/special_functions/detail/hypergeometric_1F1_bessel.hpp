@@ -22,6 +22,14 @@
      template <class T, class Policy>
      T hypergeometric_1F1_divergent_fallback(const T& a, const T& b, const T& z, const Policy& pol, long long& log_scaling);
 
+     // -a beyond the reach of the recurrences on a, and far beyond b: 1F1 oscillates like a Bessel function of
+     // x = 2 sqrt((b/2 - a) z), and Tricomi's series is the only method we have.
+     template <class T, class Policy>
+     inline bool hypergeometric_1F1_is_large_negative_a(const T& a, const T& b, const Policy&)
+     {
+        return (-a > policies::get_max_series_iterations<Policy>()) && (b * b < -a);
+     }
+
      template <class T>
      bool hypergeometric_1F1_is_tricomi_viable_positive_b(const T& a, const T& b, const T& z)
      {
@@ -69,6 +77,8 @@
            BOOST_MATH_STD_USING
            term /= pow(fabs(bessel_arg), b_minus_1_plus_n / 2);
            mult /= sqrt(fabs(bessel_arg));
+           // The A's carry the powers of mult, A_n mult^n: apart they over and underflow for large a.
+           A *= mult * mult;
            bessel_cache[cache_size - 1] = bessel_arg > 0 ? BOOST_MATH_NAMESPACE::cyl_bessel_j(b_minus_1_plus_n - 1, 2 * sqrt(bessel_arg), pol) : BOOST_MATH_NAMESPACE::cyl_bessel_i(b_minus_1_plus_n - 1, 2 * sqrt(-bessel_arg), pol);
            if (fabs(bessel_cache[cache_size - 1]) < tools::min_value<T>() / tools::epsilon<T>())
            {
@@ -116,7 +126,14 @@
            }
 #endif
            cache_offset = -cache_size;
+           const T below = bessel_cache[cache_size - 1];
            refill_cache();
+           amplitude_ = fabs(term) * hypot(below, bessel_cache[0]);
+        }
+        // For large x the first term oscillates with this amplitude: J of consecutive orders are in quadrature.
+        T amplitude()const
+        {
+           return amplitude_;
         }
         T operator()()
         {
@@ -133,9 +150,8 @@
            if(n - 2 - cache_offset >= cache_size)
               refill_cache();  // LCOV_EXCL_LINE
            T result = A_minus_2 * term * bessel_cache[n - 2 - cache_offset];
-           term *= mult;
            ++n;
-           T A_next = ((b_minus_1_plus_n + 2) * A_minus_1 + two_a_minus_b * A_minus_2) / n;
+           T A_next = mult * mult * ((b_minus_1_plus_n + 2) * A_minus_1 + two_a_minus_b * mult * A_minus_2) / n;
            b_minus_1_plus_n += 1;
            A_minus_2 = A_minus_1;
            A_minus_1 = A;
@@ -147,9 +163,8 @@
                  refill_cache(); // LCOV_EXCL_LINE
               result += A_minus_2 * term * bessel_cache[n - 2 - cache_offset];
            }
-           term *= mult;
            ++n;
-           A_next = ((b_minus_1_plus_n + 2) * A_minus_1 + two_a_minus_b * A_minus_2) / n;
+           A_next = mult * mult * ((b_minus_1_plus_n + 2) * A_minus_1 + two_a_minus_b * mult * A_minus_2) / n;
            b_minus_1_plus_n += 1;
            A_minus_2 = A_minus_1;
            A_minus_1 = A;
@@ -164,7 +179,7 @@
         }
 
      private:
-        T A_minus_2, A_minus_1, A, mult, term, b_minus_1_plus_n, bessel_arg, two_a_minus_b;
+        T A_minus_2, A_minus_1, A, mult, term, b_minus_1_plus_n, bessel_arg, two_a_minus_b, amplitude_ = 0;
         std::array<T, cache_size> bessel_cache;
         const Policy& pol;
         int n, cache_offset;
@@ -188,8 +203,19 @@
            {
               //
               // We will be calculating Bessel J.
-              // We need a different recurrence strategy for positive and negative orders:
+              // When x is well beyond every order in the cache, J and Y are the same size and forwards
+              // recurrence is stable, where the backwards iterator needs O(x) iterations to start.
+              // Otherwise we need a different recurrence strategy for positive and negative orders:
               //
+              const T x = 2 * sqrt(bessel_arg);
+              if (x > 2 * (fabs(b_minus_1_plus_n) + (int)cache_size))
+              {
+                 bessel_cache[0] = cyl_bessel_j(b_minus_1_plus_n, x, pol);
+                 bessel_cache[1] = 2 * b_minus_1_plus_n * bessel_cache[0] / x - last_value;
+                 for (int j = 2; j < cache_size; ++j)
+                    bessel_cache[j] = 2 * (b_minus_1_plus_n + (j - 1)) * bessel_cache[j - 1] / x - bessel_cache[j - 2];
+                 return;
+              }
               if (b_minus_1_plus_n > 0)
               {
                  bessel_j_backwards_iterator<T, Policy> i(b_minus_1_plus_n + (int)cache_size - 1, 2 * sqrt(bessel_arg), arbitrary_small_value(last_value));
@@ -409,13 +435,17 @@
            {
               T norm = 0;
               result = 0;
-              if((a < 0) && (b < 0))
+              // For large -a the phase x of every term is only good to x * epsilon: give up once
+              // that error, summed over the terms, reaches a tenth of the oscillation's amplitude.
+              const bool large_a = hypergeometric_1F1_is_large_negative_a(a, b, pol);
+              if(((a < 0) && (b < 0)) || large_a)
                  result = BOOST_MATH_NAMESPACE::tools::checked_sum_series(s, BOOST_MATH_NAMESPACE::policies::get_epsilon<T, Policy>(), max_iter, result, norm);
               else
                  result = BOOST_MATH_NAMESPACE::tools::sum_series(s, BOOST_MATH_NAMESPACE::policies::get_epsilon<T, Policy>(), max_iter, result);
               if (!(BOOST_MATH_NAMESPACE::isfinite)(result) || (result == 0) || (!std::numeric_limits<T>::has_infinity && (fabs(result) >= tools::max_value<T>())))
                  retry = true;
-              if (norm / fabs(result) > 1 / BOOST_MATH_NAMESPACE::tools::root_epsilon<T>())
+              if (large_a ? (20 * norm * sqrt((b / 2 - a) * z) * BOOST_MATH_NAMESPACE::policies::get_epsilon<T, Policy>() > s.amplitude())
+                          : (norm / fabs(result) > 1 / BOOST_MATH_NAMESPACE::tools::root_epsilon<T>()))
                  retry = true;  // fatal cancellation
            }
 #ifndef BOOST_MATH_NO_EXCEPTIONS

@@ -22,6 +22,17 @@
 
   namespace detail {
 
+     // Sign of tgamma(x), zero at the poles:
+     template <class T>
+     inline int hypergeometric_1F1_gamma_sign(const T& x)
+     {
+        BOOST_MATH_STD_USING
+        if (x > 0)
+           return 1;
+        const T f = floor(x);
+        return f == x ? 0 : fmod(f, T(2)) != 0 ? -1 : 1;
+     }
+
      //
      // Asymptotic series based on https://dlmf.nist.gov/13.7#E1
      //
@@ -47,12 +58,16 @@
            e = z >= static_cast<T>((std::numeric_limits<long long>::max)()) ? (std::numeric_limits<long long>::max)() : lltrunc(z, pol);
            log_scaling += e;
            if (z - e > tools::log_max_value<T>())
-               return policies::raise_overflow_error<T, Policy>(function, nullptr, pol);
+           {
+              // The result has the sign of tgamma(b) / tgamma(a), neither is at a pole here:
+              prefix = policies::raise_overflow_error<T, Policy>(function, nullptr, pol);
+              return hypergeometric_1F1_gamma_sign(a) * hypergeometric_1F1_gamma_sign(b) < 0 ? T(-prefix) : prefix;
+           }
            prefix = exp(z - e);
         }
         if ((fabs(a) < 10) && (fabs(b) < 10))
         {
-           prefix *= pow(z, a) * pow(z, -b) * BOOST_MATH_NAMESPACE::tgamma(b, pol) / BOOST_MATH_NAMESPACE::tgamma(a, pol);
+           prefix *= pow(z, a - b) * BOOST_MATH_NAMESPACE::tgamma(b, pol) / BOOST_MATH_NAMESPACE::tgamma(a, pol);
         }
         else
         {

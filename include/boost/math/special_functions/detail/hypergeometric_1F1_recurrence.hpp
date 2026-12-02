@@ -301,8 +301,11 @@
   {
     BOOST_MATH_STD_USING // modf, frexp, fabs, pow
 
+    if (-a > policies::get_max_series_iterations<Policy>())
+       return policies::raise_evaluation_error<T>(function, "1F1 arguments sit in a range with a so negative that we have no evaluation method, got a = %1%", std::numeric_limits<T>::quiet_NaN(), pol);
+
     std::intmax_t integer_part = 0;
-    T ak = modf(a, &integer_part);
+    T ak = modf(a, &integer_part, pol);
     //
     // We need ak-1 positive to avoid infinite recursion below:
     //
@@ -319,9 +322,6 @@
        ak -= 1;
        integer_part += 1;
     }
-
-    if (-integer_part > static_cast<std::intmax_t>(policies::get_max_series_iterations<Policy>()))
-       return policies::raise_evaluation_error<T>(function, "1F1 arguments sit in a range with a so negative that we have no evaluation method, got a = %1%", std::numeric_limits<T>::quiet_NaN(), pol);
 
     T first {};
     T second {};
