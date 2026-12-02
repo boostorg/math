@@ -293,7 +293,8 @@ BOOST_MATH_GPU_ENABLED inline RealType logpdf(const inverse_gaussian_distributio
    else
    {
       int e {};
-      log_prefix = log(detail::inverse_gaussian_prefix(scale, x, e)) + static_cast<RealType>(e) * constants::ln_two<RealType>() - constants::log_root_two_pi<RealType>();
+      const RealType m {detail::inverse_gaussian_prefix(scale, x, e)};
+      log_prefix = log(m) + static_cast<RealType>(e) * constants::ln_two<RealType>() - constants::log_root_two_pi<RealType>();
    }
    result = log_prefix - z2 / 2;
    return result;
