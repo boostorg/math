@@ -27,7 +27,7 @@
      template <class T, class Policy>
      inline bool hypergeometric_1F1_is_large_negative_a(const T& a, const T& b, const Policy&)
      {
-        return (-a > policies::get_max_series_iterations<Policy>()) && (b * b < -a);
+        return (-a >= policies::get_max_series_iterations<Policy>()) && (b * b < -a);
      }
 
      template <class T>

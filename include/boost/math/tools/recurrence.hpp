@@ -7,6 +7,7 @@
 #define BOOST_MATH_TOOLS_RECURRENCE_HPP_
 
 #ifndef BOOST_MATH_BUILD_MODULE
+#include <algorithm>
 #include <type_traits>
 #include <tuple>
 #include <utility>
@@ -148,6 +149,7 @@ BOOST_MATH_NAMESPACE_BEGIN
             using std::tuple;
             using std::get;
             using std::swap;
+            using std::max;
 
             T third;
             T a, b, c;
@@ -165,7 +167,7 @@ BOOST_MATH_NAMESPACE_BEGIN
 
                {
                   // Rescale everything:
-                  long long log_scale = lltrunc(log(fabs(second)));
+                  long long log_scale = lltrunc(log((max)(fabs(first), fabs(second))));
                   T scale = exp(T(-log_scale));
                   second *= scale;
                   first *= scale;
@@ -204,6 +206,7 @@ BOOST_MATH_NAMESPACE_BEGIN
             using std::tuple;
             using std::get;
             using std::swap;
+            using std::max;
 
             T next;
             T a, b, c;
@@ -220,7 +223,7 @@ BOOST_MATH_NAMESPACE_BEGIN
                   ))
                {
                   // Rescale everything:
-                  int log_scale = itrunc(log(fabs(second)));
+                  int log_scale = itrunc(log((max)(fabs(first), fabs(second))));
                   T scale = exp(T(-log_scale));
                   second *= scale;
                   first *= scale;
