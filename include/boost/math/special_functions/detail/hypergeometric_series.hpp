@@ -290,7 +290,9 @@
         // evaluate outwards from there:
         //
         int s1, s2;
-        term = log_pochhammer(a, summit_location, pol, &s1) + summit_location * log(z) - log_pochhammer(b, summit_location, pol, &s2) - lgamma(T(summit_location + 1), pol);
+        term = log_pochhammer(a, summit_location, pol, &s1) + summit_location * log(fabs(z)) - log_pochhammer(b, summit_location, pol, &s2) - lgamma(T(summit_location + 1), pol);
+        if ((z < 0) && (summit_location & 1))
+           s1 = -s1;
         //std::cout << term << " " << log_pochhammer(boost::multiprecision::mpfr_float(a), summit_location, pol, &s1) + summit_location * log(boost::multiprecision::mpfr_float(z)) - log_pochhammer(boost::multiprecision::mpfr_float(b), summit_location, pol, &s2) - lgamma(boost::multiprecision::mpfr_float(summit_location + 1), pol) << std::endl;
         local_scaling = lltrunc(term);
         log_scaling += local_scaling;

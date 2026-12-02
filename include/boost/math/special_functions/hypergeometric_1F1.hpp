@@ -55,6 +55,10 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
       // 1) We decide up front that Tricomi's method won't work, or:
       // 2) We've called Tricomi's method and it's failed.
       //
+      // For large -a everything below needs at least -a steps, or a series that cancels like exp(2 sqrt(-az)):
+      //
+      if (hypergeometric_1F1_is_large_negative_a(a, b, pol) && (-a * z > 5000))
+         return policies::raise_evaluation_error<T>(function, "1F1 arguments sit in a range with a so negative that we have no evaluation method, got a = %1%", std::numeric_limits<T>::quiet_NaN(), pol);
       if (b > 0)
       {
          // Commented out since recurrence seems to always be better?
@@ -317,12 +321,59 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
       if ((z == 0) || (a == 0))
          return T(1);
 
-      if (!(BOOST_MATH_NAMESPACE::isfinite)(a) || (BOOST_MATH_NAMESPACE::isnan)(b) || (BOOST_MATH_NAMESPACE::isnan)(z))
-         return policies::raise_domain_error<T>(function, "Arguments must not be NaN and a must be finite, got a = %1%.", a, pol);
+      if ((BOOST_MATH_NAMESPACE::isnan)(a) || (BOOST_MATH_NAMESPACE::isnan)(b) || (BOOST_MATH_NAMESPACE::isnan)(z))
+         return policies::raise_domain_error<T>(function, "Arguments must not be NaN, got a = %1%.", a, pol);
 
       // undefined result:
       if (!detail::check_hypergeometric_1F1_parameters(a, b))
          return policies::raise_domain_error<T>(function, "Function is indeterminate for negative integer b = %1%.", b, pol);
+
+      if ((BOOST_MATH_NAMESPACE::isinf)(a))
+      {
+         // Limits as a -> +-inf, from DLMF 13.8(iii):
+         // 1F1(a, b, z) ~ Gamma(b) e^(z/2) (az)^((1-b)/2) I_(b-1)(2 sqrt(az)).
+         if ((BOOST_MATH_NAMESPACE::isfinite)(b) && (BOOST_MATH_NAMESPACE::isfinite)(z))
+         {
+            if ((a < 0) == (z < 0))
+            {
+               // az > 0: grows like exp(2 sqrt(az)), with the sign of Gamma(b).
+               T inf = policies::raise_overflow_error<T>(function, nullptr, pol);
+               return hypergeometric_1F1_gamma_sign(b) < 0 ? T(-inf) : inf;
+            }
+            if (b > 0.5f)
+               return T(0);  // az < 0: J_(b-1) oscillation, amplitude |az|^((1-2b)/4) -> 0.
+         }
+         return policies::raise_domain_error<T>(function, "No limit exists as a -> %1% for these b and z.", a, pol);
+      }
+      if ((BOOST_MATH_NAMESPACE::isinf)(z))
+      {
+         // Limits as z -> +-inf, from DLMF 13.2.4 and 13.2.23:
+         if (!(BOOST_MATH_NAMESPACE::isfinite)(b))
+            return policies::raise_domain_error<T>(function, "No limit exists as z -> %1% for infinite b.", z, pol);
+         int sign;
+         if ((a < 0) && (floor(a) == a))
+         {
+            // Polynomial with leading term z^-a / (b)_-a, up to the sign (-1)^a:
+            const T negative_factors = b < 0 ? (std::min)(T(-a), T(ceil(-b))) : T(0);
+            sign = fmod(z > 0 ? T(negative_factors + a) : negative_factors, T(2)) != 0 ? -1 : 1;
+         }
+         else if (z > 0)
+            sign = hypergeometric_1F1_gamma_sign(a) * hypergeometric_1F1_gamma_sign(b);  // ~ e^z z^(a-b) Gamma(b) / Gamma(a)
+         else
+            sign = a > 0 ? 0 : hypergeometric_1F1_gamma_sign(b) * hypergeometric_1F1_gamma_sign(T(b - a));  // ~ (-z)^-a Gamma(b) / Gamma(b-a)
+         if (sign == 0)
+            return T(0);
+         T inf = policies::raise_overflow_error<T>(function, nullptr, pol);
+         return sign < 0 ? T(-inf) : inf;
+      }
+      {
+         // For a < 0 and b^2 / k < z < 2k, k = b/2 - a (after Kummer's relation when z < 0), 1F1
+         // oscillates like cos(2 sqrt(kz)), a phase we can't resolve once it nears 1/epsilon:
+         const T k = z < 0 ? T(a - b / 2) : T(b / 2 - a);
+         const T kz = k * fabs(z);
+         if ((k > b / 2) && (fabs(z) < 2 * k) && (kz > b * b) && (400 * kz * policies::get_epsilon<T, Policy>() > 1 / policies::get_epsilon<T, Policy>()))
+            return policies::raise_evaluation_error<T>(function, "1F1 oscillates too quickly in a to evaluate, got a = %1%", std::numeric_limits<T>::quiet_NaN(), pol);
+      }
 
       // other checks:
       if (a == -1)
@@ -549,6 +600,11 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
             // This works amazingly well for negative integer a:
             return hypergeometric_1F1_backward_recurrence_for_negative_a(a, b, z, pol, function, log_scaling);
          //
+         // Tricomi's Bessel series cancels like exp(z^(3/2) / (12 sqrt(-a))), and checks that for itself:
+         //
+         if (hypergeometric_1F1_is_large_negative_a(a, b, pol) && (z > 0) && (z < 64 * cbrt(-a)))
+            return detail::hypergeometric_1F1_AS_13_3_7_tricomi(a, b, z, pol, log_scaling);
+         //
          // In what follows we have to set limits on how large z can be otherwise
          // the Bessel series become large and divergent and all the digits cancel out.
          // The criteria are distinctly empiracle rather than based on a firm analysis
@@ -647,6 +703,8 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
       static const thread_local long long max_scaling = lltrunc(BOOST_MATH_NAMESPACE::tools::log_max_value<T>()) - 2;
       static const thread_local T max_scale_factor = exp(T(max_scaling));
 
+      if ((BOOST_MATH_NAMESPACE::isnan)(result))
+         return result;
       while (!(BOOST_MATH_NAMESPACE::isinf)(result) && (log_scaling > max_scaling))
       {
          result *= max_scale_factor;
@@ -685,6 +743,8 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
       //
       int result_sign = 1;
       T scale = log_scaling - BOOST_MATH_NAMESPACE::lgamma(b, &result_sign, pol);
+      if (!(BOOST_MATH_NAMESPACE::isfinite)(result))
+         return result * result_sign;
 
       static const thread_local T max_scaling = BOOST_MATH_NAMESPACE::tools::log_max_value<T>() - 2;
       static const thread_local T max_scale_factor = exp(max_scaling);

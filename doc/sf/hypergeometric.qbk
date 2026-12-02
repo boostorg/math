@@ -196,6 +196,13 @@ When the optional `sign` argument is supplied it is set on exit to either +1 or 
 Both the regularized and the logarithmic versions of these functions return results without the spurious
 under/overflow that plague naive implementations.
 
+An infinite /a/ or /z/ returns the limit where one exists: zero, or the result of an __overflow_error with the
+sign of the limit.  A __domain_error is raised when there is none, as when /az/ < 0, /b/ <= 1/2 and /a/ is infinite.
+
+For large |/a/| and /az/ < 0 the function oscillates like cos(/x/) with /x/ = 2[radic]((/b/\/2 - /a/)/z/) (after Kummer's
+relation when /z/ < 0), and the error is about /x/[epsilon] of its amplitude: the effect of rounding /a/.  An
+__evaluation_error is raised once that reaches a tenth of the amplitude.
+
 [h4 Known Issues]
 
 This function is still very much the subject of active research, 
