@@ -109,7 +109,13 @@ void test_spots(RealType)
 
   // Error tests:
   check_out_of_range<inverse_gaussian_distribution<RealType> >(0.25, 1);
-  
+
+  // The ends of the complement quantile mirror quantile(0) and quantile(1) (#1683).
+  BOOST_CHECK_EQUAL(quantile(complement(w11, static_cast<RealType>(1))), static_cast<RealType>(0));
+  BOOST_MATH_CHECK_THROW(quantile(complement(w11, static_cast<RealType>(0))), std::overflow_error);
+  BOOST_CHECK_EQUAL(quantile(w11, static_cast<RealType>(0)), static_cast<RealType>(0));
+  BOOST_MATH_CHECK_THROW(quantile(w11, static_cast<RealType>(1)), std::overflow_error);
+
   // Check complements.
 
     BOOST_CHECK_CLOSE_FRACTION(
@@ -437,12 +443,12 @@ BOOST_AUTO_TEST_CASE( test_main )
   BOOST_CHECK_CLOSE_FRACTION(cdf(complement(inverse_gaussian_distribution<double>(1, 1000), 1.5)),
     1.580094156944363444323823384185312e-38, 100 * tolfeweps);
 
-  // Issue #1683: the quantile's gamma starting guess was built from mu^3, which overflows for mu > 5.6e102,
-  // and ignored the caller's policy. Here the quantile is the Levy limit lambda / (2 * erfcinv(p)^2), from mpmath.
+  // Issue #1683: the quantile's gamma starting guess was built from mu^3 and ignored the caller's policy, and the pdf
+  // overflowed at large mu. Here the quantile is the Levy limit lambda / (2 * erfcinv(p)^2), from mpmath.
   {
     using ignore_domain = boost::math::policies::policy<boost::math::policies::domain_error<boost::math::policies::ignore_error>>;
     const double levy[][2] {{0.1, 0.369611509468194879652035415747238067}, {0.5, 2.19810933831773240399967795307967722}, {0.9, 63.3281176770167438810568664942345189}};
-    for (const double mu : {1e103, 1e150})
+    for (const double mu : {1e103, 1e150, 1e200, 1e300})
     {
       const inverse_gaussian_distribution<double> d {mu, 1.0};
       const inverse_gaussian_distribution<double, ignore_domain> di {mu, 1.0};
@@ -464,6 +470,38 @@ BOOST_AUTO_TEST_CASE( test_main )
       BOOST_CHECK_EQUAL(quantile(du, 0.5), quantile(d, 0.5));
       BOOST_CHECK_EQUAL(quantile(complement(du, 0.5)), quantile(complement(d, 0.5)));
     }
+  }
+  // pdf and logpdf where mu^2 * x, lambda * (x - mu)^2 or x^3 over or underflow, and quantiles that depend on them.
+  // Values from mpmath at 50 digits; the last pdf case also needs the power-of-two scaled prefix.
+  {
+    const double pdfs[][5] {
+      {1e200, 1, 2.2, 0.0974030941851253451404195297151785834, -2.32889730102380537146382408534669823},
+      {1e154, 1, 2.2, 0.0974030941851253451404195297151785834, -2.32889730102380537146382408534669823},
+      {1e-150, 4e-150, 1e-150, 7.97884560802865350856922981694735518e+149, 345.161972596462125164040262355534226},
+      {1e100, 1e300, 1e100, 0.398942280401432678896626987550323382, -0.918938533204672739382286273443285085},
+      {1e-300, 2e-282, 1.00000001e-300, 2.09883053517596714526117835436513899e+265, 610.926429945020318500266100009874318}};
+    for (const auto& c : pdfs)
+    {
+      const inverse_gaussian_distribution<double> d {c[0], c[1]};
+      BOOST_CHECK_CLOSE_FRACTION(pdf(d, c[2]), c[3], 2 * tolfeweps);
+      BOOST_CHECK_CLOSE_FRACTION(logpdf(d, c[2]), c[4], 2 * tolfeweps);
+    }
+    const double quantiles[][4] {
+      {1e150, 4e150, 0.5, 8.90496726700292399280886928249983371e+149},
+      {1e150, 4e150, 0.1, 4.85744850154880468137113819599986895e+149},
+      {1e-300, 4e-300, 0.5, 8.90496726700292438661765059192480522e-301},
+      {1e-300, 4e-300, 0.9, 1.65333849597096490453389232249084316e-300}};
+    for (const auto& c : quantiles)
+    {
+      const inverse_gaussian_distribution<double> d {c[0], c[1]};
+      BOOST_CHECK_CLOSE_FRACTION(quantile(d, c[2]), c[3], 2 * tolfeweps);
+      BOOST_CHECK_CLOSE_FRACTION(quantile(complement(d, 1 - c[2])), c[3], 2 * tolfeweps);
+    }
+    // With overflow ignored, q = 0 gives infinity like p = 1 rather than a root-finder artifact.
+    using ignore_overflow = boost::math::policies::policy<boost::math::policies::overflow_error<boost::math::policies::ignore_error>>;
+    const inverse_gaussian_distribution<double, ignore_overflow> dov {1, 1};
+    BOOST_CHECK_EQUAL(quantile(complement(dov, 0.0)), std::numeric_limits<double>::infinity());
+    BOOST_CHECK_EQUAL(quantile(dov, 1.0), std::numeric_limits<double>::infinity());
   }
 } // BOOST_AUTO_TEST_CASE( test_main )
 

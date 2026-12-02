@@ -143,6 +143,59 @@ BOOST_MATH_GPU_ENABLED inline BOOST_MATH_NAMESPACE::pair<RealType, RealType> sup
    return BOOST_MATH_NAMESPACE::pair<RealType, RealType>(static_cast<RealType>(0.),  max_value<RealType>()); // - to + max value.
 }
 
+namespace detail {
+
+// z^2 = lambda * (x - mu)^2 / (mu^2 * x), where the pdf is sqrt(lambda / (2 pi x^3)) * exp(-z^2 / 2).
+// Scales by powers of two when the numerator or denominator over or underflows.
+template <class RealType>
+BOOST_MATH_GPU_ENABLED inline RealType inverse_gaussian_z2(RealType scale, RealType mean, RealType x)
+{
+   BOOST_MATH_STD_USING
+   if (x == mean)
+   {
+      return 0;
+   }
+   const RealType num {scale * (x - mean) * (x - mean)};
+   const RealType den {x * mean * mean};
+   if ((BOOST_MATH_NAMESPACE::isnormal)(num) && (BOOST_MATH_NAMESPACE::isnormal)(den))
+   {
+      return num / den;
+   }
+   // x - mu itself is always finite and non-zero here.
+   int es {};
+   int ex {};
+   int ed {};
+   int em {};
+   const RealType ms {frexp(scale, &es)};
+   const RealType mx {frexp(x, &ex)};
+   const RealType md {frexp(RealType(fabs(x - mean)), &ed)};
+   const RealType mm {frexp(mean, &em)};
+   const RealType r {md / mm};
+   return ldexp(ms / mx * r * r, es - ex + 2 * (ed - em));
+}
+
+// sqrt(lambda / x^3) as m * 2^e with m in (0.5, 4), for when lambda / x^3 over or underflows.
+template <class RealType>
+BOOST_MATH_GPU_ENABLED inline RealType inverse_gaussian_prefix(RealType scale, RealType x, int& e)
+{
+   BOOST_MATH_STD_USING
+   int es {};
+   int ex {};
+   const RealType ms {frexp(scale, &es)};
+   const RealType mx {frexp(x, &ex)};
+   RealType m {ms / (mx * mx * mx)};
+   int k {es - 3 * ex};
+   if (k % 2 != 0)
+   {
+      m *= 2;
+      --k;
+   }
+   e = k / 2;
+   return sqrt(m);
+}
+
+} // namespace detail
+
 BOOST_MATH_EXPORT template <class RealType, class Policy>
 BOOST_MATH_GPU_ENABLED inline RealType pdf(const inverse_gaussian_distribution<RealType, Policy>& dist, const RealType& x)
 { // Probability Density Function
@@ -174,9 +227,26 @@ BOOST_MATH_GPU_ENABLED inline RealType pdf(const inverse_gaussian_distribution<R
      return 0; // Convenient, even if not defined mathematically.
    }
 
-   result =
-     sqrt(scale / (constants::two_pi<RealType>() * x * x * x))
-    * exp(-scale * (x - mean) * (x - mean) / (2 * x * mean * mean));
+   const RealType z2 {detail::inverse_gaussian_z2(scale, mean, x)};
+   const RealType cube {constants::two_pi<RealType>() * x * x * x};
+   const RealType ratio {scale / cube};
+   if ((BOOST_MATH_NAMESPACE::isnormal)(cube) && (BOOST_MATH_NAMESPACE::isnormal)(ratio))
+   {
+      result = sqrt(ratio) * exp(-z2 / 2);
+      return result;
+   }
+   // lambda / (2 pi x^3) over or underflows: carry the binary exponent of its square root separately.
+   int e {};
+   const RealType m {detail::inverse_gaussian_prefix(scale, x, e)};
+   if (z2 / 2 < -tools::log_min_value<RealType>())
+   {
+      result = ldexp(m * exp(-z2 / 2) / constants::root_two_pi<RealType>(), e);
+   }
+   else
+   {
+      // exp(-z^2 / 2) alone underflows, so fold the binary exponent into it.
+      result = m * exp(static_cast<RealType>(e) * constants::ln_two<RealType>() - z2 / 2) / constants::root_two_pi<RealType>();
+   }
    return result;
 } // pdf
 
@@ -211,9 +281,21 @@ BOOST_MATH_GPU_ENABLED inline RealType logpdf(const inverse_gaussian_distributio
      return result; // log(0)
    }
 
-   const RealType two_pi = BOOST_MATH_NAMESPACE::constants::two_pi<RealType>();
-   
-   result = (-scale*pow(mean - x, RealType(2))/(mean*mean*x) + log(scale) - 3*log(x) - log(two_pi)) / 2;
+   const RealType z2 {detail::inverse_gaussian_z2(scale, mean, x)};
+   const RealType cube {constants::two_pi<RealType>() * x * x * x};
+   const RealType ratio {scale / cube};
+   RealType log_prefix {};
+   if ((BOOST_MATH_NAMESPACE::isnormal)(cube) && (BOOST_MATH_NAMESPACE::isnormal)(ratio))
+   {
+      // One logarithm of lambda / (2 pi x^3) avoids cancellation between log(lambda) and 3 * log(x).
+      log_prefix = log(ratio) / 2;
+   }
+   else
+   {
+      int e {};
+      log_prefix = log(detail::inverse_gaussian_prefix(scale, x, e)) + static_cast<RealType>(e) * constants::ln_two<RealType>() - constants::log_root_two_pi<RealType>();
+   }
+   result = log_prefix - z2 / 2;
    return result;
 } // pdf
 
@@ -487,6 +569,15 @@ BOOST_MATH_GPU_ENABLED inline RealType quantile(const complemented2_type<inverse
    RealType q = c.param;
    if(false == detail::check_probability(function, q, &result, Policy()))
       return result;
+   if (q == 1)
+   {
+      return 0;
+   }
+   if (q == 0)
+   {
+      return policies::raise_overflow_error<RealType>(function,
+        "probability parameter is 0, but must be > 0!", Policy());
+   }
 
    RealType guess = detail::guess_ig(RealType(1 - q), q, mean, scale, Policy());
    // Complement.
