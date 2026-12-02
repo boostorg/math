@@ -328,8 +328,8 @@ struct inverse_gaussian_quantile_complement_functor
 
 namespace detail
 {
-  template <class RealType>
-  BOOST_MATH_GPU_ENABLED inline RealType guess_ig(RealType p, RealType q, RealType mu, RealType lambda)
+  template <class RealType, class Policy>
+  BOOST_MATH_GPU_ENABLED inline RealType guess_ig(RealType p, RealType q, RealType mu, RealType lambda, const Policy&)
   { // guess at random variate value x for inverse gaussian quantile.
     BOOST_MATH_STD_USING
     using BOOST_MATH_NAMESPACE::policies::policy;
@@ -355,17 +355,22 @@ namespace detail
      }
     else
     {
-       // Construct a gamma distribution with the same mean and standard deviation, and hope it
-       // get's us in more or less the right ballpark:
-       inverse_gaussian_distribution<RealType> ig(mu, lambda);
-       RealType m = mean(ig);
-       RealType v = standard_deviation(ig);
-       RealType k = m * m / v;
-       RealType theta = v / m;
-       gamma_distribution<RealType> n01(k, theta);
-       x = p < q ? quantile(n01, p) : quantile(complement(n01, q));
-       if (x == 0)
-          x = lambda; // The gamma guess underflowed, and the bracketing can not move away from 0.
+       // Gamma with the same mean and variance (shape phi, scale mu^2 / lambda) to get in the right ballpark.
+       // The scale is mu / phi since mu^2 and mu^3 overflow or underflow at extreme mu.
+       RealType theta {mu / phi};
+       x = 0;
+       if ((phi > 0) && (BOOST_MATH_NAMESPACE::isfinite)(theta))
+       {
+          // The guess underflowing to 0 is routine and handled below, so it must not raise.
+          using guess_policy = typename policies::normalise<Policy, policies::underflow_error<ignore_error>>::type;
+          gamma_distribution<RealType, guess_policy> g {phi, theta};
+          x = p < q ? quantile(g, p) : quantile(complement(g, q));
+       }
+       if (!(x > 0) || !(BOOST_MATH_NAMESPACE::isfinite)(x))
+       {
+          // No usable gamma guess, and bracketing can not move away from 0 or infinity.
+          x = lambda;
+       }
     }
     return x;
   }  // guess_ig
@@ -401,7 +406,7 @@ BOOST_MATH_GPU_ENABLED inline RealType quantile(const inverse_gaussian_distribut
       return result; // infinity;
    }
 
-  RealType guess = detail::guess_ig(p, RealType(1 - p), dist.mean(), dist.scale());
+  RealType guess = detail::guess_ig(p, RealType(1 - p), dist.mean(), dist.scale(), Policy());
   using BOOST_MATH_NAMESPACE::tools::max_value;
 
   RealType min = static_cast<RealType>(0); // Minimum possible value is bottom of range of distribution.
@@ -483,7 +488,7 @@ BOOST_MATH_GPU_ENABLED inline RealType quantile(const complemented2_type<inverse
    if(false == detail::check_probability(function, q, &result, Policy()))
       return result;
 
-   RealType guess = detail::guess_ig(RealType(1 - q), q, mean, scale);
+   RealType guess = detail::guess_ig(RealType(1 - q), q, mean, scale, Policy());
    // Complement.
    using BOOST_MATH_NAMESPACE::tools::max_value;
 

@@ -436,6 +436,35 @@ BOOST_AUTO_TEST_CASE( test_main )
   // The CDF rounds to one here, but its complement is still representable.
   BOOST_CHECK_CLOSE_FRACTION(cdf(complement(inverse_gaussian_distribution<double>(1, 1000), 1.5)),
     1.580094156944363444323823384185312e-38, 100 * tolfeweps);
+
+  // Issue #1683: the quantile's gamma starting guess was built from mu^3, which overflows for mu > 5.6e102,
+  // and ignored the caller's policy. Here the quantile is the Levy limit lambda / (2 * erfcinv(p)^2), from mpmath.
+  {
+    using ignore_domain = boost::math::policies::policy<boost::math::policies::domain_error<boost::math::policies::ignore_error>>;
+    const double levy[][2] {{0.1, 0.369611509468194879652035415747238067}, {0.5, 2.19810933831773240399967795307967722}, {0.9, 63.3281176770167438810568664942345189}};
+    for (const double mu : {1e103, 1e150})
+    {
+      const inverse_gaussian_distribution<double> d {mu, 1.0};
+      const inverse_gaussian_distribution<double, ignore_domain> di {mu, 1.0};
+      for (const auto& pq : levy)
+      {
+        BOOST_CHECK_CLOSE_FRACTION(quantile(d, pq[0]), pq[1], 2 * tolfeweps);
+        BOOST_CHECK_CLOSE_FRACTION(quantile(complement(d, 1 - pq[0])), pq[1], 2 * tolfeweps);
+        BOOST_CHECK_CLOSE_FRACTION(quantile(di, pq[0]), pq[1], 2 * tolfeweps);
+        BOOST_CHECK_CLOSE_FRACTION(quantile(complement(di, 1 - pq[0])), pq[1], 2 * tolfeweps);
+      }
+    }
+    // The gamma guess underflows to 0 at small shape, which must not raise through the caller's underflow policy.
+    using throw_underflow = boost::math::policies::policy<boost::math::policies::underflow_error<boost::math::policies::throw_on_error>>;
+    for (const double mu : {1.0, 1e150})
+    {
+      const double lambda {mu == 1 ? 1e-10 : 1.0};
+      const inverse_gaussian_distribution<double> d {mu, lambda};
+      const inverse_gaussian_distribution<double, throw_underflow> du {mu, lambda};
+      BOOST_CHECK_EQUAL(quantile(du, 0.5), quantile(d, 0.5));
+      BOOST_CHECK_EQUAL(quantile(complement(du, 0.5)), quantile(complement(d, 0.5)));
+    }
+  }
 } // BOOST_AUTO_TEST_CASE( test_main )
 
 /*
