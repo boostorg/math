@@ -16,6 +16,7 @@
 #ifndef BOOST_MATH_BUILD_MODULE
 #include <cassert>
 #include <cstddef>
+#include <functional>
 #include <iterator>
 #include <memory>
 #include <stdexcept>
@@ -266,9 +267,10 @@ private:
   // The index of the element at address item, size() if it is not one of ours.
   size_t index_of(const RealType* const item) const
   {
+    const std::less<const RealType*> lt;
     for (size_t b = 0; b < data_.size(); ++b) {
       const RealType* first = &(*data_[b])[0];
-      if (item >= first && item < first + buffer_size) {
+      if (!lt(item, first) && lt(item, first + buffer_size)) {
         const size_t i = b * buffer_size + static_cast<size_t>(item - first);
         return i < total_size_ ? i : total_size_;
       }
@@ -396,6 +398,7 @@ public:
   {
     if (n > buffer_size) {
       BOOST_MATH_THROW_EXCEPTION(std::length_error("flat_linear_allocator: run longer than a block"));
+      return nullptr;
     }
     while (n > 0 && total_size_ % buffer_size + n > buffer_size) {
       emplace_back();
@@ -441,13 +444,14 @@ public:
       begin(), end(), [&](const RealType& val) { return &val == item; });
   }
   /** @brief calls f on the element at address item, then on every element before it;
-   *  nothing if item is not one of ours. Each block is walked through a plain pointer. */
+   *  nothing if item is not one of ours. Each block is walked through a plain pointer.
+   *  @return false if item is not one of ours */
   template<class F>
-  void for_each_backward_from(const RealType* const item, F f)
+  bool for_each_backward_from(const RealType* const item, F f)
   {
     const size_t i = index_of(item);
     if (i == total_size_) {
-      return;
+      return false;
     }
     const size_t last_bid = i / buffer_size;
     for (size_t k = 0; k <= last_bid; ++k) {
@@ -456,6 +460,7 @@ public:
       RealType* const first = &(*data_[bid])[0];
       std::for_each(std::make_reverse_iterator(first + count), std::make_reverse_iterator(first), f);
     }
+    return true;
   }
   /** @brief vector like access,
    *  currently unused anywhere but very useful for debugging

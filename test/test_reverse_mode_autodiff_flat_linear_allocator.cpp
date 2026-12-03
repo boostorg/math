@@ -3,6 +3,7 @@
 //      (See accompanying file LICENSE_1_0.txt or copy at
 //           https://www.boost.org/LICENSE_1_0.txt)
 #include "test_autodiff_reverse.hpp"
+#include <stdexcept>
 #include <vector>
 
 template <class T>
@@ -218,13 +219,13 @@ void flat_linear_allocator_test_contiguous()
     a[i] = static_cast<int>(i);
   }
   std::vector<int> seen;
-  a.for_each_backward_from(&a[17], [&](int& v) { seen.push_back(v); });
+  CHECK_EQUAL(a.for_each_backward_from(&a[17], [&](int& v) { seen.push_back(v); }), true);
   CHECK_EQUAL(seen.size(), static_cast<size_t>(18));
   for (size_t i = 0; i < seen.size(); ++i) {
     CHECK_EQUAL(seen[i], static_cast<int>(17 - i));
   }
   int other = 0;
-  a.for_each_backward_from(&other, [&](int&) { seen.clear(); });
+  CHECK_EQUAL(a.for_each_backward_from(&other, [&](int&) { seen.clear(); }), false);
   CHECK_EQUAL(seen.size(), static_cast<size_t>(18));
   bool threw = false;
   try {

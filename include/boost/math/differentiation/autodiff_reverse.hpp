@@ -159,6 +159,7 @@ public:
     template<size_t n>
     gradient_node<RealType, DerivativeOrder> *emplace_active_multi_node()
     {
+        static_assert(n <= buffer_size, "A node cannot have more arguments than buffer_size.");
         gradient_node<RealType, DerivativeOrder> *node = &*gradient_nodes_.emplace_back();
         node->n_                      = n;
         node->adjoint_                = &*adjoints_.emplace_back();
@@ -195,8 +196,10 @@ public:
     // calls backward() on node, then on every node recorded before it
     void backward_from(gradient_node<RealType, DerivativeOrder> *node)
     {
-        gradient_nodes_.for_each_backward_from(
+        const bool found = gradient_nodes_.for_each_backward_from(
             node, [](gradient_node<RealType, DerivativeOrder> &n) { n.backward(); });
+        BOOST_MATH_ASSERT(found);
+        static_cast<void>(found);
     }
     void add_checkpoint()
     {
@@ -267,9 +270,6 @@ public:
 private:
     size_t n_;
     using inner_t = rvar_t<RealType, DerivativeOrder - 1>;
-    /* these are iterators in case
-   * flat linear allocator is at capacity, and needs to allocate a new block of
-   * memory. */
     adjoint_iterator        adjoint_;
     derivatives_iterator    derivatives_;
     argument_nodes_iterator argument_nodes_;
