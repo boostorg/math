@@ -253,6 +253,7 @@ void MseGibbsEnergy(benchmark::State& state)
     else
     {
         run_reverse<ReverseOrder>(state, {0.1}, [&](const auto& v) { return f(v[0]); });
+        state.SetComplexityN(state.range(0));
     }
 }
 
@@ -261,6 +262,7 @@ void HornerReverse(benchmark::State& state)
 {
     const auto c = generate_random_uniform_vector<double>(static_cast<std::size_t>(state.range(0)), 12345, -1, 1);
     run_reverse<1>(state, {0.5}, [&](const auto& x) { return evaluate_polynomial(c.data(), x[0], c.size()); });
+    state.SetComplexityN(state.range(0));
 }
 
 void TranscendentalReverse(benchmark::State& state)
@@ -301,6 +303,7 @@ void RosenbrockReverse(benchmark::State& state)
 {
     run_reverse<Order>(state, std::vector<double>(static_cast<std::size_t>(state.range(0)), 0.5),
                        [](const auto& x) { return rosenbrock(x); });
+    state.SetComplexityN(state.range(0));
 }
 
 void BlackScholesFourVariablesReverse(benchmark::State& state)
@@ -313,20 +316,20 @@ BENCHMARK(Horner)->DenseRange(1, 32)->Complexity();
 BENCHMARK(Transcendental)->DenseRange(1, 32)->Complexity();
 BENCHMARK(InverseFunctions)->DenseRange(1, 32)->Complexity();
 BENCHMARK(BlackScholes)->DenseRange(1, 32)->Complexity();
-BENCHMARK(MseGibbsEnergy<>)->DenseRange(1, 32)->Complexity();
+BENCHMARK(MseGibbsEnergy<>)->Name("MseGibbsEnergy")->DenseRange(1, 32)->Complexity();
 BENCHMARK(TwoVariables)->DenseRange(1, 12);
 BENCHMARK(ThreeVariables)->DenseRange(1, 6);
 BENCHMARK(BlackScholesFourVariables)->DenseRange(1, 4);
 
-BENCHMARK(HornerReverse)->RangeMultiplier(2)->Range(8, 1024);
+BENCHMARK(HornerReverse)->RangeMultiplier(2)->Range(8, 1024)->Complexity();
 BENCHMARK(TranscendentalReverse);
 BENCHMARK(InverseFunctionsReverse);
 BENCHMARK(TwoVariablesReverse);
 BENCHMARK(ThreeVariablesReverse);
 BENCHMARK(BlackScholesFourVariablesReverse);
-BENCHMARK(MseGibbsEnergy<1>)->RangeMultiplier(2)->Range(4, 128);
-BENCHMARK(MseGibbsEnergy<2>)->RangeMultiplier(2)->Range(4, 128);
-BENCHMARK(RosenbrockReverse<1>)->RangeMultiplier(2)->Range(8, 1024);
-BENCHMARK(RosenbrockReverse<2>)->RangeMultiplier(2)->Range(8, 128);
+BENCHMARK(MseGibbsEnergy<1>)->RangeMultiplier(2)->Range(4, 128)->Complexity();
+BENCHMARK(MseGibbsEnergy<2>)->RangeMultiplier(2)->Range(4, 128)->Complexity();
+BENCHMARK(RosenbrockReverse<1>)->RangeMultiplier(2)->Range(8, 1024)->Complexity();
+BENCHMARK(RosenbrockReverse<2>)->RangeMultiplier(2)->Range(8, 128)->Complexity();
 
 BENCHMARK_MAIN();
