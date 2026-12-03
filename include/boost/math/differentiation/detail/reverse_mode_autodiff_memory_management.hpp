@@ -11,6 +11,7 @@
 #include <array>
 #endif
 #include <boost/math/tools/assert.hpp>
+#include <boost/math/tools/config.hpp>
 #include <boost/math/tools/throw_exception.hpp>
 #ifndef BOOST_MATH_BUILD_MODULE
 #include <cassert>
@@ -251,14 +252,17 @@ public:
   size_t item_id() const noexcept { return total_size_ % buffer_size; }
 
 private:
-  // The storage for element i; blocks are allocated on first use and kept, so a rewound tape reuses them.
-  RealType* slot(size_t i)
+  // The storage for element i <= size(); blocks are allocated on first use and kept, so a rewound tape reuses them.
+  BOOST_MATH_FORCEINLINE RealType* slot(size_t i)
   {
-    while (i / buffer_size >= data_.size()) {
-      data_.emplace_back(buffer_ptr(new buffer_type));
+    BOOST_MATH_ASSERT(i <= total_size_);
+    if (i / buffer_size == data_.size()) {
+      add_block();
     }
     return &(*data_[i / buffer_size])[i % buffer_size];
   }
+  // kept out of line so slot() inlines to the bounds check
+  BOOST_MATH_NOINLINE void add_block() { data_.emplace_back(buffer_ptr(new buffer_type)); }
   // The index of the element at address item, size() if it is not one of ours.
   size_t index_of(const RealType* const item) const
   {
