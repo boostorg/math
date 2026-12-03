@@ -205,6 +205,36 @@ void flat_linear_allocator_test_destruction()
   CHECK_EQUAL(counted::live, 0);
 }
 
+// A contiguous run never straddles a block, and the backward walk visits every element latest first.
+void flat_linear_allocator_test_contiguous()
+{
+  rdiff_detail::flat_linear_allocator<int, 16> a{};
+  CHECK_EQUAL(a.emplace_back_contiguous(0), static_cast<int*>(nullptr));
+  a.emplace_back_n(14);
+  int* run = a.emplace_back_contiguous(3); // 14 + 3 > 16: pads 2, lands at the start of block 1
+  CHECK_EQUAL(a.size(), static_cast<size_t>(19));
+  CHECK_EQUAL(run, &a[16]);
+  for (size_t i = 0; i < a.size(); ++i) {
+    a[i] = static_cast<int>(i);
+  }
+  std::vector<int> seen;
+  a.for_each_backward_from(&a[17], [&](int& v) { seen.push_back(v); });
+  CHECK_EQUAL(seen.size(), static_cast<size_t>(18));
+  for (size_t i = 0; i < seen.size(); ++i) {
+    CHECK_EQUAL(seen[i], static_cast<int>(17 - i));
+  }
+  int other = 0;
+  a.for_each_backward_from(&other, [&](int&) { seen.clear(); });
+  CHECK_EQUAL(seen.size(), static_cast<size_t>(18));
+  bool threw = false;
+  try {
+    a.emplace_back_contiguous(17);
+  } catch (const std::length_error&) {
+    threw = true;
+  }
+  CHECK_EQUAL(threw, true);
+}
+
 template <class T>
 void second_order_tape_adds_no_first_order_nodes()
 {
@@ -221,6 +251,7 @@ int main()
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) { flat_linear_allocator_test_checkpointing<typename decltype(t)::type>(); });
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, boost::mp11::mp_list<float, double, cpp_bin_float_50>>>([](auto t) { flat_linear_allocator_test_block_reuse<typename decltype(t)::type>(); });
    flat_linear_allocator_test_destruction();
+   flat_linear_allocator_test_contiguous();
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, boost::mp11::mp_list<float, double, cpp_bin_float_50>>>([](auto t) { second_order_tape_adds_no_first_order_nodes<typename decltype(t)::type>(); });
    return boost::math::test::report_errors();
 }
