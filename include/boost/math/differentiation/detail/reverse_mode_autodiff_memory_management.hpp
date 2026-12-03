@@ -352,10 +352,9 @@ public:
 
   void fill(const RealType& val)
   {
-    for (size_t i = 0; i < total_size_; ++i) {
-      size_t bid = i / buffer_size;
-      size_t iid = i % buffer_size;
-      (*data_[bid])[iid] = val;
+    for (size_t bid = 0; bid * buffer_size < total_size_; ++bid) {
+      RealType* const first = &(*data_[bid])[0];
+      std::fill(first, first + std::min(buffer_size, total_size_ - bid * buffer_size), val);
     }
   }
 
