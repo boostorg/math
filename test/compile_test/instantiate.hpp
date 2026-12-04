@@ -1416,23 +1416,21 @@ void instantiate_mixed(RealType)
    boost::math::ibeta_inv(fr, dr, lr);
    boost::math::ibetac_inv(l, i, s);
    boost::math::ibetac_inv(fr, dr, lr);
-   boost::math::ibeta_inva(l, i, s);
+   boost::math::ibeta_inva(l, fr, s);
    boost::math::ibeta_inva(fr, dr, lr);
    {
-      int i_zero { 0 };
       short s_zero { 0 };
 
-      boost::math::ibetac_inva(l, i_zero, s_zero);
+      boost::math::ibetac_inva(l, fr, s_zero);
    }
    boost::math::ibetac_inva(fr, dr, lr);
    {
-      int i_zero { 0 };
       short s_zero { 0 };
 
-      boost::math::ibeta_invb(l, i_zero, s_zero);
+      boost::math::ibeta_invb(l, fr, s_zero);
    }
    boost::math::ibeta_invb(fr, dr, lr);
-   boost::math::ibetac_invb(l, i, s);
+   boost::math::ibetac_invb(l, fr, s);
    boost::math::ibetac_invb(fr, dr, lr);
    boost::math::gamma_p_derivative(i, l);
    boost::math::gamma_p_derivative(fr, lr);
@@ -1638,23 +1636,21 @@ void instantiate_mixed(RealType)
    boost::math::ibeta_inv(fr, dr, lr, pol);
    boost::math::ibetac_inv(l, i, s, pol);
    boost::math::ibetac_inv(fr, dr, lr, pol);
-   boost::math::ibeta_inva(l, i, s, pol);
+   boost::math::ibeta_inva(l, fr, s, pol);
    boost::math::ibeta_inva(fr, dr, lr, pol);
    {
-      int i_zero { 0 };
       short s_zero { 0 };
 
-      boost::math::ibetac_inva(l, i_zero, s_zero, pol);
+      boost::math::ibetac_inva(l, fr, s_zero, pol);
    }
    boost::math::ibetac_inva(fr, dr, lr, pol);
    {
-      int i_zero { 0 };
       short s_zero { 0 };
 
-      boost::math::ibeta_invb(l, i_zero, s_zero, pol);
+      boost::math::ibeta_invb(l, fr, s_zero, pol);
    }
    boost::math::ibeta_invb(fr, dr, lr, pol);
-   boost::math::ibetac_invb(l, i, s, pol);
+   boost::math::ibetac_invb(l, fr, s, pol);
    boost::math::ibetac_invb(fr, dr, lr, pol);
    boost::math::gamma_p_derivative(i, l, pol);
    boost::math::gamma_p_derivative(fr, lr, pol);
@@ -1859,23 +1855,21 @@ void instantiate_mixed(RealType)
    test::ibeta_inv(fr, dr, lr);
    test::ibetac_inv(l, i, s);
    test::ibetac_inv(fr, dr, lr);
-   test::ibeta_inva(l, i, s);
+   test::ibeta_inva(l, fr, s);
    test::ibeta_inva(fr, dr, lr);
    {
-      int i_zero { 0 };
       short s_zero { 0 };
 
-      test::ibetac_inva(l, i_zero, s_zero);
+      test::ibetac_inva(l, fr, s_zero);
    }
    test::ibetac_inva(fr, dr, lr);
    {
-      int i_zero { 0 };
       short s_zero { 0 };
 
-      test::ibeta_invb(l, i_zero, s_zero);
+      test::ibeta_invb(l, fr, s_zero);
    }
    test::ibeta_invb(fr, dr, lr);
-   test::ibetac_invb(l, i, s);
+   test::ibetac_invb(l, fr, s);
    test::ibetac_invb(fr, dr, lr);
    test::gamma_p_derivative(i, l);
    test::gamma_p_derivative(fr, lr);
