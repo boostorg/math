@@ -499,6 +499,7 @@ BOOST_MATH_GPU_ENABLED T ibeta_power_terms(T a,
    ibeta_power_bases(a, b, x, y, gh, agh, bgh, cgh, l1, l2);
    BOOST_MATH_INSTRUMENT_VARIABLE(l1);
    BOOST_MATH_INSTRUMENT_VARIABLE(l2);
+   const T subnormal_limit {tools::min_value<T>() / -tools::log_min_value<T>()};
    if(BOOST_MATH_GPU_SAFE_MAX(fabs(l1), fabs(l2)) < 0.5)
    {
       T l_err;
@@ -544,7 +545,15 @@ BOOST_MATH_GPU_ENABLED T ibeta_power_terms(T a,
          }
          else
          {
-            result *= pow((x * cgh) / agh, a);
+            T p1 {pow((x * cgh) / agh, a)};
+            if ((p1 < subnormal_limit) && (result > 1))
+            {
+               result = exp(log(result) + a * log((x * cgh) / agh));
+            }
+            else
+            {
+               result *= p1;
+            }
             BOOST_MATH_INSTRUMENT_VARIABLE(result);
          }
          if(fabs(l2) < 0.1)
@@ -554,7 +563,15 @@ BOOST_MATH_GPU_ENABLED T ibeta_power_terms(T a,
          }
          else
          {
-            result *= pow((y * cgh) / bgh, b);
+            T p2 {pow((y * cgh) / bgh, b)};
+            if ((p2 < subnormal_limit) && (result > 1))
+            {
+               result = exp(log(result) + b * log((y * cgh) / bgh));
+            }
+            else
+            {
+               result *= p2;
+            }
             BOOST_MATH_INSTRUMENT_VARIABLE(result);
          }
       }
@@ -612,7 +629,8 @@ BOOST_MATH_GPU_ENABLED T ibeta_power_terms(T a,
          if(a < b)
          {
             T p1 = pow(b2, b / a);
-            T l3 = (b1 != 0) && (p1 != 0) ? (a * (log(b1) + log(p1))) : tools::max_value<T>(); // arbitrary large value if the logs would fail!
+            // A p1 far enough into the subnormals has lost more precision than the logs below:
+            T l3 = (b1 != 0) && (p1 >= subnormal_limit) ? (a * (log(b1) + log(p1))) : tools::max_value<T>(); // arbitrary large value if the logs would fail!
             if((l3 < tools::log_max_value<T>())
                && (l3 > tools::log_min_value<T>()))
             {
@@ -630,7 +648,8 @@ BOOST_MATH_GPU_ENABLED T ibeta_power_terms(T a,
          {
             // This protects against spurious overflow in a/b:
             T p1 = (b1 < 1) && (b < 1) && (tools::max_value<T>() * b < a) ? static_cast<T>(0) : static_cast<T>(pow(b1, a / b));
-            T l3 = (p1 != 0) && (b2 != 0) ? (log(p1) + log(b2)) * b : tools::max_value<T>();  // arbitrary large value if the logs would fail!
+            // A p1 far enough into the subnormals has lost more precision than the logs below:
+            T l3 = (p1 >= subnormal_limit) && (b2 != 0) ? (log(p1) + log(b2)) * b : tools::max_value<T>();  // arbitrary large value if the logs would fail!
             if((l3 < tools::log_max_value<T>())
                && (l3 > tools::log_min_value<T>()))
             {
@@ -817,7 +836,7 @@ BOOST_MATH_GPU_ENABLED T ibeta_power_terms(T a,
                result /= y;
             }
          }
-         return prefix * result;
+         return result;  // the prefix went into the call above
       }
       else
       {
@@ -2096,13 +2115,14 @@ BOOST_MATH_GPU_ENABLED T ibeta_derivative_imp(T a, T b, T x, const Policy& pol)
    typedef typename lanczos::lanczos<T, Policy>::type lanczos_type;
    T y = (1 - x) * x;
    T l {};
-   if (!(BOOST_MATH_NAMESPACE::isinf)(1 / y))
+   // Range check 1 / y without forming it: y <= 1/4, so the product can't overflow.
+   if (y * tools::max_value<T>() > 1)
    {
       // The prefix 1 / y goes in before the small power terms, so for tiny x it can overflow them
-      // spuriously (issue #1681). Let it, and recompute in logs if it does:
-      typedef typename policies::normalise<Policy, policies::overflow_error<policies::ignore_error> >::type quiet_policy;
+      // spuriously (issue #1681). Let it, and recompute in logs if it does, or if the result underflows:
+      typedef typename policies::normalise<Policy, policies::overflow_error<policies::ignore_error>, policies::underflow_error<policies::ignore_error> >::type quiet_policy;
       T f1 {ibeta_power_terms<T>(a, b, x, 1 - x, lanczos_type(), true, quiet_policy(), 1 / y, function)};
-      if (f1 < tools::max_value<T>())
+      if ((f1 > 0) && (f1 < tools::max_value<T>()))
       {
          return f1;
       }
@@ -2110,12 +2130,12 @@ BOOST_MATH_GPU_ENABLED T ibeta_derivative_imp(T a, T b, T x, const Policy& pol)
    }
    else
    {
-      // x is subnormal, so 1 - x == 1 and 1 / y overflows
+      // x is so small that 1 / y overflows, and 1 - x == 1
       l = (a - 1) * log(x) + (b - 1) * BOOST_MATH_NAMESPACE::log1p(-x, pol) - lbeta_imp(a, b, lanczos_type(), pol);
    }
 
    T result {exp(l)};
-   if (!(result < tools::max_value<T>()))
+   if (!(result <= tools::max_value<T>()))
    {
       return policies::raise_overflow_error<T>(function, nullptr, pol);
    }
