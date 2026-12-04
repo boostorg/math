@@ -11,11 +11,15 @@
 #include <array>
 #endif
 #include <boost/math/tools/assert.hpp>
+#include <boost/math/tools/config.hpp>
+#include <boost/math/tools/throw_exception.hpp>
 #ifndef BOOST_MATH_BUILD_MODULE
 #include <cassert>
 #include <cstddef>
+#include <functional>
 #include <iterator>
 #include <memory>
+#include <stdexcept>
 #include <type_traits>
 #include <vector>
 #endif
@@ -209,7 +213,8 @@ class flat_linear_allocator
 {
   /** @brief basically a vector<array<T*, size>>
    * intended to work like a vector that allocates memory in chunks
-   * and doesn't invalidate references
+   * and doesn't invalidate references: blocks never move and are freed only by
+   * clear(), so a pointer to an element stays valid until the element is rewound past
    * */
 public:
   // store vector of unique pointers to arrays
@@ -248,13 +253,29 @@ public:
   size_t item_id() const noexcept { return total_size_ % buffer_size; }
 
 private:
-  // The storage for element i; blocks are allocated on first use and kept, so a rewound tape reuses them.
-  RealType* slot(size_t i)
+  // The storage for element i <= size(); blocks are allocated on first use and kept, so a rewound tape reuses them.
+  BOOST_MATH_FORCEINLINE RealType* slot(size_t i)
   {
-    while (i / buffer_size >= data_.size()) {
-      data_.emplace_back(buffer_ptr(new buffer_type));
+    BOOST_MATH_ASSERT(i <= total_size_);
+    if (i / buffer_size == data_.size()) {
+      add_block();
     }
     return &(*data_[i / buffer_size])[i % buffer_size];
+  }
+  // kept out of line so slot() inlines to the bounds check
+  BOOST_MATH_NOINLINE void add_block() { data_.emplace_back(buffer_ptr(new buffer_type)); }
+  // The index of the element at address item, size() if it is not one of ours.
+  size_t index_of(const RealType* const item) const
+  {
+    const std::less<const RealType*> lt;
+    for (size_t b = 0; b < data_.size(); ++b) {
+      const RealType* first = &(*data_[b])[0];
+      if (!lt(item, first) && lt(item, first + buffer_size)) {
+        const size_t i = b * buffer_size + static_cast<size_t>(item - first);
+        return i < total_size_ ? i : total_size_;
+      }
+    }
+    return total_size_;
   }
   // Destroys the elements from n on; their blocks are kept. Checkpoints past n are dropped.
   void truncate(size_t n)
@@ -337,10 +358,9 @@ public:
 
   void fill(const RealType& val)
   {
-    for (size_t i = 0; i < total_size_; ++i) {
-      size_t bid = i / buffer_size;
-      size_t iid = i % buffer_size;
-      (*data_[bid])[iid] = val;
+    for (size_t bid = 0; bid * buffer_size < total_size_; ++bid) {
+      RealType* const first = &(*data_[bid])[0];
+      std::fill(first, first + std::min(buffer_size, total_size_ - bid * buffer_size), val);
     }
   }
 
@@ -370,6 +390,25 @@ public:
       emplace_back();
     }
     return iterator(this, first, first, total_size_);
+  }
+  /** @brief default constructs n objects in one block, so they can be addressed
+   * through a plain pointer: if the current block cannot take them all, its tail
+   * is padded first. Returns nullptr when n == 0 */
+  RealType* emplace_back_contiguous(size_t n)
+  {
+    if (n > buffer_size) {
+      BOOST_MATH_THROW_EXCEPTION(std::length_error("flat_linear_allocator: run longer than a block"));
+      return nullptr;
+    }
+    while (n > 0 && total_size_ % buffer_size + n > buffer_size) {
+      emplace_back();
+    }
+    RealType* const first = n > 0 ? slot(total_size_) : nullptr;
+    for (size_t i = 0; i < n; ++i) {
+      new (first + i) RealType();
+      ++total_size_; // one at a time, so a throwing constructor leaves the size right
+    }
+    return first;
   }
 
   /** @brief number of elements */
@@ -403,6 +442,25 @@ public:
   {
     return std::find_if(
       begin(), end(), [&](const RealType& val) { return &val == item; });
+  }
+  /** @brief calls f on the element at address item, then on every element before it;
+   *  nothing if item is not one of ours. Each block is walked through a plain pointer.
+   *  @return false if item is not one of ours */
+  template<class F>
+  bool for_each_backward_from(const RealType* const item, F f)
+  {
+    const size_t i = index_of(item);
+    if (i == total_size_) {
+      return false;
+    }
+    const size_t last_bid = i / buffer_size;
+    for (size_t k = 0; k <= last_bid; ++k) {
+      const size_t bid = last_bid - k;
+      const size_t count = bid == last_bid ? i % buffer_size + 1 : buffer_size;
+      RealType* const first = &(*data_[bid])[0];
+      std::for_each(std::make_reverse_iterator(first + count), std::make_reverse_iterator(first), f);
+    }
+    return true;
   }
   /** @brief vector like access,
    *  currently unused anywhere but very useful for debugging
