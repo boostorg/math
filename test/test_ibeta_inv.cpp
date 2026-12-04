@@ -251,6 +251,26 @@ BOOST_AUTO_TEST_CASE( test_main )
    
 }
 
+#if defined(TEST_DOUBLE) && !defined(BOOST_MATH_ENABLE_SYCL)
+BOOST_AUTO_TEST_CASE(test_subnormal_complement)
+{
+   BOOST_MATH_CONTROL_FP;
+   using namespace boost::math;
+   using no_promotion = policies::policy<policies::promote_double<false>>;
+   using limits = std::numeric_limits<double>;
+   if (!limits::is_iec559 || limits::digits != 53 || !detail::has_denorm_now<double>())
+      return;
+
+   const double min_normal = (limits::min)();
+   double y;
+   ibetac_inv(0.5, 0.05, 3.85e-16, &y, no_promotion());
+   // Reference from inverting the incomplete beta at 120-digit precision.
+   BOOST_CHECK_CLOSE_FRACTION(y / min_normal, 1.896598723255087e-308 / min_normal, 1e-12);
+
+   ibetac_inv(0.5, 0.05, 1e-20, &y, no_promotion());
+   BOOST_CHECK_EQUAL(y, 0.0);
+}
+#endif
 
 
 
