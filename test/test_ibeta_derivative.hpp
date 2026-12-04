@@ -214,6 +214,12 @@ void test_spots(T)
             BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(1), T(100), x, no_promote()), T(100), log_tolerance);
             BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(0.999), T(100), x, no_promote()), T(pow(x, T(0.999) - 1) / boost::math::beta(T(0.999), T(100))), log_tolerance);
             BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(1.5), T(100), x, no_promote()), T(pow(x, T(0.5)) / boost::math::beta(T(1.5), T(100))), log_tolerance);
+            // MinGW's long double exp returns zero for any result below min_value, so a subnormal derivative is lost:
+#if defined(__MINGW32__)
+            const bool check_subnormal_result {std::numeric_limits<T>::digits <= 53};
+#else
+            const bool check_subnormal_result {true};
+#endif
             // x is subnormal, so 1 / x overflows. With b = 1 the derivative is a x^(a - 1):
             for (const T sub : {T(ldexp(tiny, -std::numeric_limits<T>::digits / 2)), denorm})
             {
@@ -223,7 +229,10 @@ void test_spots(T)
                BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(1.001), T(1), sub, no_promote()), T(T(1.001) * pow(sub, T(1.001) - 1)), boost::math::tools::epsilon<T>() * 32);
                BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(0.5), T(1), sub, no_promote()), T(T(0.5) * pow(sub, T(-0.5))), log_tolerance);
                BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(1.5), T(1), sub, no_promote()), T(T(1.5) * pow(sub, T(0.5))), log_tolerance);
-               BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(2), T(1), sub, no_promote()), T(2 * sub), log_tolerance);
+               if (check_subnormal_result)
+               {
+                  BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(2), T(1), sub, no_promote()), T(2 * sub), log_tolerance);
+               }
                BOOST_CHECK_CLOSE_FRACTION(::boost::math::ibeta_derivative(T(1), T(100), sub, no_promote()), T(100), boost::math::tools::epsilon<T>() * 32);
             }
             BOOST_CHECK_EQUAL(::boost::math::ibeta_derivative(T(6), T(2), denorm, no_promote()), T(0));
