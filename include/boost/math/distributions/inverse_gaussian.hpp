@@ -145,10 +145,10 @@ BOOST_MATH_GPU_ENABLED inline BOOST_MATH_NAMESPACE::pair<RealType, RealType> sup
 
 namespace detail {
 
-// z^2 = lambda * (x - mu)^2 / (mu^2 * x), where the pdf is sqrt(lambda / (2 pi x^3)) * exp(-z^2 / 2).
-// Scales by powers of two when the numerator or denominator over or underflows.
+// z^2 / 2, where z^2 = lambda * (x - mu)^2 / (mu^2 * x) and the pdf is sqrt(lambda / (2 pi x^3)) * exp(-z^2 / 2).
+// Scales by powers of two when the numerator, denominator or z^2 itself over or underflows.
 template <class RealType>
-BOOST_MATH_GPU_ENABLED inline RealType inverse_gaussian_z2(RealType scale, RealType mean, RealType x)
+BOOST_MATH_GPU_ENABLED inline RealType inverse_gaussian_half_z2(RealType scale, RealType mean, RealType x)
 {
    BOOST_MATH_STD_USING
    if (x == mean)
@@ -159,7 +159,11 @@ BOOST_MATH_GPU_ENABLED inline RealType inverse_gaussian_z2(RealType scale, RealT
    const RealType den {x * mean * mean};
    if ((BOOST_MATH_NAMESPACE::isnormal)(num) && (BOOST_MATH_NAMESPACE::isnormal)(den))
    {
-      return num / den;
+      const RealType z2 {num / den};
+      if ((BOOST_MATH_NAMESPACE::isfinite)(z2))
+      {
+         return z2 / 2;
+      }
    }
    // x - mu itself is always finite and non-zero here.
    int es {};
@@ -171,10 +175,10 @@ BOOST_MATH_GPU_ENABLED inline RealType inverse_gaussian_z2(RealType scale, RealT
    const RealType md {frexp(RealType(fabs(x - mean)), &ed)};
    const RealType mm {frexp(mean, &em)};
    const RealType r {md / mm};
-   return ldexp(ms / mx * r * r, es - ex + 2 * (ed - em));
+   return ldexp(ms / mx * r * r, es - ex + 2 * (ed - em) - 1);
 }
 
-// sqrt(lambda / x^3) as m * 2^e with m in (0.5, 4), for when lambda / x^3 over or underflows.
+// sqrt(lambda / x^3) as m * 2^e with m in (1/sqrt(2), 4), for when lambda / x^3 over or underflows.
 template <class RealType>
 BOOST_MATH_GPU_ENABLED inline RealType inverse_gaussian_prefix(RealType scale, RealType x, int& e)
 {
@@ -227,25 +231,26 @@ BOOST_MATH_GPU_ENABLED inline RealType pdf(const inverse_gaussian_distribution<R
      return 0; // Convenient, even if not defined mathematically.
    }
 
-   const RealType z2 {detail::inverse_gaussian_z2(scale, mean, x)};
+   const RealType half_z2 {detail::inverse_gaussian_half_z2(scale, mean, x)};
+   const bool exp_is_normal {half_z2 < -tools::log_min_value<RealType>()};
    const RealType cube {constants::two_pi<RealType>() * x * x * x};
    const RealType ratio {scale / cube};
-   if ((BOOST_MATH_NAMESPACE::isnormal)(cube) && (BOOST_MATH_NAMESPACE::isnormal)(ratio))
+   if (exp_is_normal && (BOOST_MATH_NAMESPACE::isnormal)(cube) && (BOOST_MATH_NAMESPACE::isnormal)(ratio))
    {
-      result = sqrt(ratio) * exp(-z2 / 2);
+      result = sqrt(ratio) * exp(-half_z2);
       return result;
    }
-   // lambda / (2 pi x^3) over or underflows: carry the binary exponent of its square root separately.
+   // lambda / (2 pi x^3) or exp(-z^2 / 2) over or underflows: carry the binary exponent of the square root separately.
    int e {};
    const RealType m {detail::inverse_gaussian_prefix(scale, x, e)};
-   if (z2 / 2 < -tools::log_min_value<RealType>())
+   if (exp_is_normal)
    {
-      result = ldexp(m * exp(-z2 / 2) / constants::root_two_pi<RealType>(), e);
+      result = ldexp(m * exp(-half_z2) / constants::root_two_pi<RealType>(), e);
    }
    else
    {
       // exp(-z^2 / 2) alone underflows, so fold the binary exponent into it.
-      result = m * exp(static_cast<RealType>(e) * constants::ln_two<RealType>() - z2 / 2) / constants::root_two_pi<RealType>();
+      result = m * exp(static_cast<RealType>(e) * constants::ln_two<RealType>() - half_z2) / constants::root_two_pi<RealType>();
    }
    return result;
 } // pdf
@@ -281,7 +286,7 @@ BOOST_MATH_GPU_ENABLED inline RealType logpdf(const inverse_gaussian_distributio
      return result; // log(0)
    }
 
-   const RealType z2 {detail::inverse_gaussian_z2(scale, mean, x)};
+   const RealType half_z2 {detail::inverse_gaussian_half_z2(scale, mean, x)};
    const RealType cube {constants::two_pi<RealType>() * x * x * x};
    const RealType ratio {scale / cube};
    RealType log_prefix {};
@@ -296,7 +301,7 @@ BOOST_MATH_GPU_ENABLED inline RealType logpdf(const inverse_gaussian_distributio
       const RealType m {detail::inverse_gaussian_prefix(scale, x, e)};
       log_prefix = log(m) + static_cast<RealType>(e) * constants::ln_two<RealType>() - constants::log_root_two_pi<RealType>();
    }
-   result = log_prefix - z2 / 2;
+   result = log_prefix - half_z2;
    return result;
 } // pdf
 
@@ -415,13 +420,12 @@ namespace detail
   BOOST_MATH_GPU_ENABLED inline RealType guess_ig(RealType p, RealType q, RealType mu, RealType lambda, const Policy&)
   { // guess at random variate value x for inverse gaussian quantile.
     BOOST_MATH_STD_USING
-    using BOOST_MATH_NAMESPACE::policies::policy;
-    // Error type.
     using BOOST_MATH_NAMESPACE::policies::overflow_error;
-    // Action.
+    using BOOST_MATH_NAMESPACE::policies::underflow_error;
     using BOOST_MATH_NAMESPACE::policies::ignore_error;
 
-    using no_overthrow_policy = policy<overflow_error<ignore_error>>;
+    // The guess is speculative, so only its over and underflow errors are silenced; the caller's other settings apply.
+    using guess_policy = typename policies::normalise<Policy, overflow_error<ignore_error>, underflow_error<ignore_error>>::type;
 
     RealType x; // result is guess at random variate value x.
     RealType phi = lambda / mu;
@@ -433,7 +437,7 @@ namespace detail
       // Technometrics 20-2, 207-208 (1978), but using expression from
       // V Seshadri, Inverse Gaussian distribution (1998) ISBN 0387 98618 9, page 6.
  
-      normal_distribution<RealType, no_overthrow_policy> n01;
+      normal_distribution<RealType, guess_policy> n01;
       x = mu * exp((p < q ? quantile(n01, p) : quantile(complement(n01, q))) / sqrt(phi) - 1/(2 * phi));
      }
     else
@@ -444,8 +448,7 @@ namespace detail
        x = 0;
        if ((phi > 0) && (BOOST_MATH_NAMESPACE::isfinite)(theta))
        {
-          // The guess underflowing to 0 is routine and handled below, so it must not raise.
-          using guess_policy = typename policies::normalise<Policy, policies::underflow_error<ignore_error>>::type;
+          // The guess underflowing to 0 is routine and handled below.
           gamma_distribution<RealType, guess_policy> g {phi, theta};
           x = p < q ? quantile(g, p) : quantile(complement(g, q));
        }

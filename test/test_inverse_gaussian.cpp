@@ -486,6 +486,22 @@ BOOST_AUTO_TEST_CASE( test_main )
       BOOST_CHECK_CLOSE_FRACTION(pdf(d, c[2]), c[3], 2 * tolfeweps);
       BOOST_CHECK_CLOSE_FRACTION(logpdf(d, c[2]), c[4], 2 * tolfeweps);
     }
+    // lambda / (2 pi x^3) is normal but exp(-z^2 / 2) = exp(-800) underflows on its own. exp amplifies the rounding
+    // of z^2 / 2 about 800-fold, hence the wider pdf tolerance.
+    {
+      const inverse_gaussian_distribution<double> d {5e-101, 1.6e-97};
+      BOOST_CHECK_CLOSE_FRACTION(pdf(d, 1e-100), 5.85308100335359264260409692235274108e-247, 500 * tolfeweps);
+      BOOST_CHECK_CLOSE_FRACTION(logpdf(d, 1e-100), -566.971549779686103126416662489402934, 2 * tolfeweps);
+    }
+    // z^2 overflows but z^2 / 2, and so logpdf, does not.
+    {
+      const inverse_gaussian_distribution<double> d {0.45, 1.5e308};
+      BOOST_CHECK_EQUAL(pdf(d, 1.0), 0.0);
+      BOOST_CHECK_CLOSE_FRACTION(logpdf(d, 1.0), -1.1203703703703702821569692648630493e+308, 2 * tolfeweps);
+    }
+    // phi = 4 takes the normal starting guess, which must honour the caller's policy as the gamma guess does.
+    using throw_underflow = boost::math::policies::policy<boost::math::policies::underflow_error<boost::math::policies::throw_on_error>>;
+    using ignore_domain = boost::math::policies::policy<boost::math::policies::domain_error<boost::math::policies::ignore_error>>;
     const double quantiles[][4] {
       {1e150, 4e150, 0.5, 8.90496726700292399280886928249983371e+149},
       {1e150, 4e150, 0.1, 4.85744850154880468137113819599986895e+149},
@@ -496,6 +512,12 @@ BOOST_AUTO_TEST_CASE( test_main )
       const inverse_gaussian_distribution<double> d {c[0], c[1]};
       BOOST_CHECK_CLOSE_FRACTION(quantile(d, c[2]), c[3], 2 * tolfeweps);
       BOOST_CHECK_CLOSE_FRACTION(quantile(complement(d, 1 - c[2])), c[3], 2 * tolfeweps);
+      const inverse_gaussian_distribution<double, throw_underflow> du {c[0], c[1]};
+      const inverse_gaussian_distribution<double, ignore_domain> di {c[0], c[1]};
+      BOOST_CHECK_CLOSE_FRACTION(quantile(du, c[2]), c[3], 2 * tolfeweps);
+      BOOST_CHECK_CLOSE_FRACTION(quantile(complement(du, 1 - c[2])), c[3], 2 * tolfeweps);
+      BOOST_CHECK_CLOSE_FRACTION(quantile(di, c[2]), c[3], 2 * tolfeweps);
+      BOOST_CHECK_CLOSE_FRACTION(quantile(complement(di, 1 - c[2])), c[3], 2 * tolfeweps);
     }
     // With overflow ignored, q = 0 gives infinity like p = 1 rather than a root-finder artifact.
     using ignore_overflow = boost::math::policies::policy<boost::math::policies::overflow_error<boost::math::policies::ignore_error>>;
