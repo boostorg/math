@@ -44,10 +44,8 @@ BOOST_MATH_GPU_ENABLED bool check_gamma_inva_args(const char* function, const T&
       *result = policies::raise_domain_error<T>(function, "The probability argument to the incomplete gamma function inverse must be in [0,1] (got %1%).", prob, pol);
       return false;
    }
-   // gamma_p is identically 0 at x = 0 and 1 at x = infinity, so only p = 0 or 1 is attainable there
-   const bool x_open_ok {(x > 0) && (BOOST_MATH_NAMESPACE::isfinite)(x)};
-   const bool x_closed_ok {(x >= 0) && ((prob == 0) || (prob == 1))};
-   if(!x_open_ok && !x_closed_ok)
+   // gamma_p does not depend on a at x = 0 or infinity, so a is either not unique or does not exist there
+   if(!((x > 0) && (BOOST_MATH_NAMESPACE::isfinite)(x)))
    {
       *result = policies::raise_domain_error<T>(function, "The argument x to the incomplete gamma function inverse must be finite and greater than zero (got x=%1%).", x, pol);
       return false;

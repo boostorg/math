@@ -250,13 +250,32 @@ void test_beta(T, const char* name)
    BOOST_MATH_CHECK_THROW(::boost::math::ibetac_invb(static_cast<T>(2.125), static_cast<T>(0.5), static_cast<T>(1.5)), std::domain_error);
    BOOST_MATH_CHECK_THROW(::boost::math::ibeta_inva(static_cast<T>(0), static_cast<T>(0.5), static_cast<T>(0.125)), std::domain_error);
    BOOST_MATH_CHECK_THROW(::boost::math::ibetac_invb(static_cast<T>(-1), static_cast<T>(0.5), static_cast<T>(0.125)), std::domain_error);
-   // At x = 0 or 1 ibeta is constant, so only p = 0 or 1 can be inverted there:
+   // ibeta does not depend on a or b at x = 0 or 1, so the shape parameter is either
+   // not unique (p = 0 at x = 0, p = 1 at x = 1) or does not exist there:
    BOOST_MATH_CHECK_THROW(::boost::math::ibeta_inva(static_cast<T>(2.125), static_cast<T>(0), static_cast<T>(0.125)), std::domain_error);
    BOOST_MATH_CHECK_THROW(::boost::math::ibeta_invb(static_cast<T>(2.125), static_cast<T>(1), static_cast<T>(0.125)), std::domain_error);
-   BOOST_CHECK_EQUAL(::boost::math::ibeta_invb(static_cast<T>(2.125), static_cast<T>(0), static_cast<T>(0)), boost::math::tools::min_value<T>());
-   BOOST_CHECK_EQUAL(::boost::math::ibetac_inva(static_cast<T>(2.125), static_cast<T>(1), static_cast<T>(0)), boost::math::tools::min_value<T>());
+   BOOST_MATH_CHECK_THROW(::boost::math::ibeta_invb(static_cast<T>(2.125), static_cast<T>(0), static_cast<T>(0)), std::domain_error);
+   BOOST_MATH_CHECK_THROW(::boost::math::ibeta_inva(static_cast<T>(2.125), static_cast<T>(0), static_cast<T>(1)), std::domain_error);
+   BOOST_MATH_CHECK_THROW(::boost::math::ibetac_inva(static_cast<T>(2.125), static_cast<T>(1), static_cast<T>(0)), std::domain_error);
+   BOOST_MATH_CHECK_THROW(::boost::math::ibetac_invb(static_cast<T>(2.125), static_cast<T>(1), static_cast<T>(1)), std::domain_error);
+   if (std::numeric_limits<T>::has_infinity)
+   {
+      const T inf {std::numeric_limits<T>::infinity()};
+      BOOST_MATH_CHECK_THROW(::boost::math::ibeta_inva(inf, static_cast<T>(0.5), static_cast<T>(0.125)), std::domain_error);
+      BOOST_MATH_CHECK_THROW(::boost::math::ibetac_inva(inf, static_cast<T>(0.5), static_cast<T>(0.125)), std::domain_error);
+      BOOST_MATH_CHECK_THROW(::boost::math::ibetac_invb(inf, static_cast<T>(0.5), static_cast<T>(0.125)), std::domain_error);
+      BOOST_MATH_CHECK_THROW(::boost::math::ibeta_inva(static_cast<T>(2.125), inf, static_cast<T>(0.125)), std::domain_error);
+   }
    if (std::numeric_limits<T>::has_quiet_NaN)
    {
+      const T n {std::numeric_limits<T>::quiet_NaN()};
+      BOOST_MATH_CHECK_THROW(::boost::math::ibetac_inva(n, static_cast<T>(0.5), static_cast<T>(0.125)), std::domain_error);
+      BOOST_MATH_CHECK_THROW(::boost::math::ibetac_inva(static_cast<T>(2.125), n, static_cast<T>(0.125)), std::domain_error);
+      BOOST_MATH_CHECK_THROW(::boost::math::ibetac_inva(static_cast<T>(2.125), static_cast<T>(0.5), n), std::domain_error);
+      BOOST_MATH_CHECK_THROW(::boost::math::ibetac_invb(n, static_cast<T>(0.5), static_cast<T>(0.125)), std::domain_error);
+      BOOST_MATH_CHECK_THROW(::boost::math::ibetac_invb(static_cast<T>(2.125), n, static_cast<T>(0.125)), std::domain_error);
+      BOOST_MATH_CHECK_THROW(::boost::math::ibetac_invb(static_cast<T>(2.125), static_cast<T>(0.5), n), std::domain_error);
+
       using ignore_domain = boost::math::policies::policy<boost::math::policies::domain_error<boost::math::policies::ignore_error>>;
       BOOST_CHECK((boost::math::isnan)(::boost::math::ibeta_invb(static_cast<T>(0.024697149340741038), static_cast<T>(2.0471351345331223), static_cast<T>(0.30625543914454534), ignore_domain())));
       BOOST_CHECK((boost::math::isnan)(::boost::math::ibeta_inva(static_cast<T>(2.125), static_cast<T>(-0.5), static_cast<T>(0.125), ignore_domain())));

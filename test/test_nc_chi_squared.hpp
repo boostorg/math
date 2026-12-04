@@ -327,8 +327,8 @@ void test_spots(RealType)
          boost::math::policies::evaluation_error<boost::math::policies::ignore_error>>;
       const boost::math::non_central_chi_squared_distribution<RealType, ignore_all> d3 {(std::numeric_limits<RealType>::max)(), 1};
       const RealType q {quantile(d3, static_cast<RealType>(0.25064350205916497))};
-      // The true quantile is just below max(), so NaN, infinity or a value near max() are all acceptable:
-      BOOST_CHECK(!(boost::math::isfinite)(q) || (q > (std::numeric_limits<RealType>::max)() / 2));
+      // The true quantile is just below max(), so NaN, +infinity or a value near max() are all acceptable:
+      BOOST_CHECK((boost::math::isnan)(q) || (q > (std::numeric_limits<RealType>::max)() / 2));
    }
 #endif
 } // template <class RealType>void test_spots(RealType)

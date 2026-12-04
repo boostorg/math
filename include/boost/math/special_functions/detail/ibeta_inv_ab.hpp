@@ -46,10 +46,8 @@ BOOST_MATH_GPU_ENABLED bool check_ibeta_inv_ab_args(const char* function, const 
       *result = policies::raise_domain_error<T>(function, "The probability argument to the incomplete beta function inverse must be in [0,1] (got %1%).", prob, pol);
       return false;
    }
-   // ibeta is identically 0 at x = 0 and 1 at x = 1, so only p = 0 or 1 is attainable there
-   const bool x_open_ok {(x > 0) && (x < 1)};
-   const bool x_closed_ok {(x >= 0) && (x <= 1) && ((prob == 0) || (prob == 1))};
-   if(!x_open_ok && !x_closed_ok)
+   // ibeta does not depend on a or b at x = 0 or 1, so the shape parameter is either not unique or does not exist there
+   if(!((x > 0) && (x < 1)))
    {
       *result = policies::raise_domain_error<T>(function, "The argument x to the incomplete beta function inverse must be in (0,1) (got x=%1%).", x, pol);
       return false;

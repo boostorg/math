@@ -353,3 +353,63 @@ BOOST_AUTO_TEST_CASE( test_nan_functor )
    BOOST_CHECK_EQUAL(r.first, 10.0);
    BOOST_CHECK_EQUAL(r.second, 10.0);
 }
+
+//
+// x^3 - 0.5 outside (lower, upper) and nan inside it, counting its invocations
+//
+struct nan_inside
+{
+   double lower;
+   double upper;
+   double nan;
+   int* calls;
+   double operator()(double x) const
+   {
+      ++*calls;
+      if ((x > lower) && (x < upper))
+      {
+         return nan;
+      }
+      return x * x * x - 0.5;
+   }
+};
+
+//
+// A NaN met after the end points were checked must also stop the search: its sign bit
+// would otherwise decide which end of the interval it replaced
+//
+BOOST_AUTO_TEST_CASE( test_nan_during_iteration )
+{
+   using boost::math::tools::toms748_solve;
+   using ignore_domain = boost::math::policies::policy<boost::math::policies::domain_error<boost::math::policies::ignore_error>>;
+   const boost::math::tools::eps_tolerance<double> tol {std::numeric_limits<double>::digits};
+   const double nans[] {std::numeric_limits<double>::quiet_NaN(), -std::numeric_limits<double>::quiet_NaN()};
+
+   for (const auto nan : nans)
+   {
+      auto calls {0};
+      std::uintmax_t max_iter {100};
+
+      // The first secant step on [0, 1] lands on 0.5, inside the NaN band, though the root is near 0.79:
+      BOOST_CHECK_THROW(toms748_solve(nan_inside{0.45, 0.55, nan, &calls}, 0.0, 1.0, tol, max_iter), std::domain_error);
+      calls = 0;
+      max_iter = 100;
+      auto r {toms748_solve(nan_inside{0.45, 0.55, nan, &calls}, 0.0, 1.0, tol, max_iter, ignore_domain())};
+      BOOST_CHECK((boost::math::isnan)(r.first));
+      BOOST_CHECK((boost::math::isnan)(r.second));
+      BOOST_CHECK_EQUAL(calls, 3);
+      BOOST_CHECK_EQUAL(max_iter, 3u);
+
+      // The root is inside the NaN band, so the search runs into it once the interval has narrowed:
+      calls = 0;
+      max_iter = 100;
+      BOOST_CHECK_THROW(toms748_solve(nan_inside{0.78, 0.8, nan, &calls}, 0.0, 1.0, tol, max_iter), std::domain_error);
+      calls = 0;
+      max_iter = 100;
+      r = toms748_solve(nan_inside{0.78, 0.8, nan, &calls}, 0.0, 1.0, tol, max_iter, ignore_domain());
+      BOOST_CHECK((boost::math::isnan)(r.first));
+      BOOST_CHECK((boost::math::isnan)(r.second));
+      BOOST_CHECK_GT(calls, 4);
+      BOOST_CHECK_EQUAL(max_iter, static_cast<std::uintmax_t>(calls));
+   }
+}

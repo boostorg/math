@@ -304,7 +304,7 @@ void test_spots(RealType)
       const boost::math::non_central_beta_distribution<RealType, ignore_all> d3 {(std::numeric_limits<RealType>::max)(), (std::numeric_limits<RealType>::max)(), 1};
       const RealType q {quantile(complement(d3, static_cast<RealType>(0.25)))};
       // The true quantile is close to 0.5, so NaN or a value near it are both acceptable:
-      BOOST_CHECK(!(boost::math::isfinite)(q) || (q > static_cast<RealType>(0.25)));
+      BOOST_CHECK((boost::math::isnan)(q) || ((q > static_cast<RealType>(0.49)) && (q < static_cast<RealType>(0.51))));
    }
 } // template <class RealType>void test_spots(RealType)
 

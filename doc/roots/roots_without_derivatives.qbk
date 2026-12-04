@@ -262,9 +262,9 @@ The `bracket_and_solve_root` parameters are:
 [variablelist
 [[f][A unary functor (or C++ lambda) that is the function whose root is to be solved.
     ['f(x)] must be uniformly increasing or decreasing on ['x].
-    If ['f(x)] returns a NaN at any point of the bracketing search then there is no sign change
-    to follow, so the search stops and raises a __domain_error: if the __Policy does not throw,
-    both members of the returned pair are NaN.]]
+    If ['f(x)] returns a NaN at any point of the search, either while bracketing the root or while
+    refining it, then there is no sign change to follow, so the search stops and raises a __domain_error:
+    if the __Policy does not throw, both members of the returned pair are NaN.]]
 [[guess][An initial approximation to the root.]]
 [[factor][A scaling factor that is used to bracket the root: the value
          /guess/ is multiplied (or divided as appropriate) by /factor/
@@ -376,7 +376,9 @@ The __root_finding_TOMS748 parameters are:
 [variablelist
 [[f]   [A unary functor (or C++ lambda) that is the function whose root is to be solved.
        f(x) need not be uniformly increasing or decreasing on ['x] and
-       may have multiple roots.  However, the bounds given must bracket at least one root.]]
+       may have multiple roots.  However, the bounds given must bracket at least one root.
+       If ['f(x)] returns a NaN at a point evaluated during the search then the search stops
+       and raises a __domain_error: if the __Policy does not throw, both members of the returned pair are NaN.]]
 [[a]   [The lower bound for the initial bracket of the root.]]
 [[b]   [The upper bound for the initial bracket of the root.
        It is a precondition that ['a < b] and that ['a] and ['b]

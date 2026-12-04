@@ -200,15 +200,20 @@ void test_gamma(T, const char* name)
    BOOST_MATH_CHECK_THROW(boost::math::gamma_q_inva(static_cast<T>(2), static_cast<T>(-0.5)), std::domain_error);
    BOOST_MATH_CHECK_THROW(boost::math::gamma_p_inva(static_cast<T>(-1), static_cast<T>(0.25)), std::domain_error);
    BOOST_MATH_CHECK_THROW(boost::math::gamma_q_inva(static_cast<T>(-1), static_cast<T>(0.25)), std::domain_error);
-   // At x = 0 gamma_p is identically 0, so only p = 0 or 1 can be inverted there:
+   // gamma_p does not depend on a at x = 0 or infinity, so a is either not unique
+   // (p = 0 at x = 0, p = 1 at x = infinity) or does not exist there:
    BOOST_MATH_CHECK_THROW(boost::math::gamma_p_inva(static_cast<T>(0), static_cast<T>(0.25)), std::domain_error);
    BOOST_MATH_CHECK_THROW(boost::math::gamma_q_inva(static_cast<T>(0), static_cast<T>(0.25)), std::domain_error);
-   BOOST_CHECK_EQUAL(boost::math::gamma_p_inva(static_cast<T>(0), static_cast<T>(1)), boost::math::tools::min_value<T>());
-   BOOST_CHECK_EQUAL(boost::math::gamma_q_inva(static_cast<T>(0), static_cast<T>(0)), boost::math::tools::min_value<T>());
+   BOOST_MATH_CHECK_THROW(boost::math::gamma_p_inva(static_cast<T>(0), static_cast<T>(0)), std::domain_error);
+   BOOST_MATH_CHECK_THROW(boost::math::gamma_p_inva(static_cast<T>(0), static_cast<T>(1)), std::domain_error);
+   BOOST_MATH_CHECK_THROW(boost::math::gamma_q_inva(static_cast<T>(0), static_cast<T>(0)), std::domain_error);
+   BOOST_MATH_CHECK_THROW(boost::math::gamma_q_inva(static_cast<T>(0), static_cast<T>(1)), std::domain_error);
    if (std::numeric_limits<T>::has_infinity)
    {
       BOOST_MATH_CHECK_THROW(boost::math::gamma_p_inva(std::numeric_limits<T>::infinity(), static_cast<T>(0.25)), std::domain_error);
       BOOST_MATH_CHECK_THROW(boost::math::gamma_q_inva(std::numeric_limits<T>::infinity(), static_cast<T>(0.25)), std::domain_error);
+      BOOST_MATH_CHECK_THROW(boost::math::gamma_p_inva(std::numeric_limits<T>::infinity(), static_cast<T>(1)), std::domain_error);
+      BOOST_MATH_CHECK_THROW(boost::math::gamma_q_inva(std::numeric_limits<T>::infinity(), static_cast<T>(0)), std::domain_error);
    }
    if (std::numeric_limits<T>::has_quiet_NaN)
    {
