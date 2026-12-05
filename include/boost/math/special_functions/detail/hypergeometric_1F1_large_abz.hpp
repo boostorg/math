@@ -434,9 +434,12 @@
         // will completely destroy all our digits.
         // Also note that the method fails when b-a is a negative integer unless b is already
         // larger than z and thus does not need shifting.
+        // Within rounding of a negative integer is no better: the shifted b - a then rounds to zero.
         //
         T cost = a + ((b < z) ? T(z - b) : T(0));
-        if((b > 1) && (cost < current_cost) && ((b > z) || !is_negative_integer(b-a)))
+        const T b_minus_a = b - a;
+        const bool near_negative_integer = (b_minus_a < 0.5f) && (fabs(b_minus_a - round(b_minus_a)) < 8 * tools::epsilon<T>() * (fabs(a) + fabs(b)));
+        if((b > 1) && (cost < current_cost) && ((b > z) || !near_negative_integer))
         {
            current_method = method_shifted_series;
            current_cost = cost;

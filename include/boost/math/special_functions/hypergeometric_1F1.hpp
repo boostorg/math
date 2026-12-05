@@ -11,6 +11,7 @@
 #define BOOST_MATH_HYPERGEOMETRIC_1F1_HPP
 
 #include <boost/math/tools/config.hpp>
+#include <boost/math/tools/compensated_arithmetic.hpp>
 #include <boost/math/policies/policy.hpp>
 #include <boost/math/policies/error_handling.hpp>
 #include <boost/math/special_functions/fpclassify.hpp>
@@ -21,6 +22,7 @@
 #include <boost/math/special_functions/detail/hypergeometric_1F1_by_ratios.hpp>
 #include <boost/math/special_functions/detail/hypergeometric_pade.hpp>
 #include <boost/math/special_functions/detail/hypergeometric_1F1_bessel.hpp>
+#include <boost/math/special_functions/detail/hypergeometric_1F1_airy.hpp>
 #include <boost/math/special_functions/detail/hypergeometric_1F1_scaled_series.hpp>
 #include <boost/math/special_functions/detail/hypergeometric_pFq_checked_series.hpp>
 #include <boost/math/special_functions/detail/hypergeometric_1F1_addition_theorems_on_z.hpp>
@@ -55,10 +57,14 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
       // 1) We decide up front that Tricomi's method won't work, or:
       // 2) We've called Tricomi's method and it's failed.
       //
-      // For large -a everything below needs at least -a steps, or a series that cancels like exp(2 sqrt(-az)):
-      //
-      if (hypergeometric_1F1_is_large_negative_a(a, b, pol) && (-a * z > 5000))
-         return policies::raise_evaluation_error<T>(function, "1F1 arguments sit in a range with a so negative that we have no evaluation method, got a = %1%", std::numeric_limits<T>::quiet_NaN(), pol);
+      // For large -a everything below needs at least -a steps, or a series that cancels like exp(2 sqrt(-az)).
+      // Nor do the recurrences below reach z - b or -a beyond the iteration limit, where only that series is left.
+      // The Airy-type expansion covers both up to the turning point in b at b^2 = -4az, the second only to the
+      // accuracy of its truncation: wider types are better off with the series while it works.
+      const T limit = static_cast<T>(policies::get_max_series_iterations<Policy>());
+      if ((z > 0) && (b * b < -4 * a * z) && (hypergeometric_1F1_is_large_negative_a(a, b, pol) ? (-a * z > 5000)
+         : (a < -100) && (fabs(b) < limit) && ((z - b + 100 >= limit) || (100 - a >= limit)) && (policies::digits<T, Policy>() <= 64)))
+         return hypergeometric_1F1_large_negative_a(a, b, z, pol, log_scaling);
       if (b > 0)
       {
          // Commented out since recurrence seems to always be better?
@@ -310,7 +316,53 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
       }
    }
 
-      
+   //
+   // The series in double-word arithmetic: for b < 0, where its terms cancel as b + n passes zero and the other
+   // methods are at their weakest. Fails if it cancels beyond what a double word can lose, or is too long.
+   //
+   template <class T, class Policy>
+   bool hypergeometric_1F1_double_word_series(const double_word<T>& a, const T& b, const T& z, const Policy&, T& result)
+   {
+      BOOST_MATH_STD_USING
+      const double_word_arithmetic<T> arithmetic;
+      const T eps = policies::get_epsilon<T, Policy>(), small = sqrt(tools::min_value<T>());
+      double_word<T> term{ T(1), T(0) }, sum = term;
+      T abs_sum = 1;
+      const bool polynomial = (a.hi < 0) && (a.lo == 0) && (floor(a.hi) == a.hi);
+      int scaled = 0;  // the true term is term * small^scaled: negligible while scaled, but it may grow again as b + n passes zero
+      for (int n = 0; (n < 50000) && (abs_sum <= tools::max_value<T>()); ++n)
+      {
+         const double_word<T> numerator = arithmetic.multiply(arithmetic.add(a, T(n)), z);
+         const double_word<T> denominator = arithmetic.multiply(arithmetic.two_sum(b, T(n)), T(n + 1));
+         term = arithmetic.divide(arithmetic.multiply(term, numerator), denominator);
+         if (fabs(term.hi) < small)
+         {
+            if ((n + 1000 < -b) && !polynomial)
+               return false;  // a long way to go for terms that rarely come back
+            term = arithmetic.multiply(term, T(1 / small));
+            ++scaled;
+         }
+         else if (scaled && (fabs(term.hi) > 1))
+         {
+            term = arithmetic.multiply(term, small);
+            --scaled;
+         }
+         // Done at the end of a polynomial, or once the terms are negligible and at least halve from here on:
+         // their ratio (a + k) z / ((b + k) (k + 1)) is below max(|a + n|, b + n) |z| / ((b + n) (n + 1)) for all k > n > -b.
+         if ((numerator.hi == 0) || ((n > -b) && (2 * (std::max)(fabs(numerator.hi), T(fabs(z) * (b + n))) < denominator.hi) && (scaled || (fabs(term.hi) < fabs(sum.hi) * eps / 4))))
+         {
+            result = sum.hi;
+            return abs_sum * 64 * (n + 1) * eps <= fabs(sum.hi);
+         }
+         if (!scaled)
+         {
+            sum = arithmetic.add(sum, term);
+            abs_sum += fabs(term.hi);
+         }
+      }
+      return false;
+   }
+
    template <class T, class Policy>
    T hypergeometric_1F1_imp(const T& a, const T& b, const T& z, const Policy& pol, long long& log_scaling)
    {
@@ -421,6 +473,38 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
 
       if ((b - a == b) && (fabs(z / b) < policies::get_epsilon<T, Policy>()))
          return 1;
+      {
+         //
+         // Small z: when every term of the series after the first is at most a quarter of the one before,
+         // the only cancellation possible is between 1 and the rest, which is the conditioning of 1F1 itself.
+         // The ratio of terms n and n + 1 is (a + n) z / ((b + n) (n + 1)), and |b + n| is smallest at the
+         // integer nearest to -b, or at n = 1 for b > -1.
+         //
+         const T distance = b > -1 ? T(b + 1) : T((std::min)(T(b - floor(b)), T(ceil(b) - b)));
+         if (4 * fabs(z) * (std::max)(T((fabs(a) + 1) / 2), T(1)) <= distance)
+         {
+            T sum = 1, term = fabs(b) < 1 ? T(a * (z / b)) : T(a * z / b);
+            for (int n = 1; fabs(term) > fabs(sum) * policies::get_epsilon<T, Policy>(); ++n)
+            {
+               sum += term;
+               term *= (a + n) * z / ((b + n) * (n + 1));
+            }
+            return sum + term;
+         }
+      }
+      if ((b < 0) && (b > -10000) && (fabs(z) < 10000) && (!std::numeric_limits<T>::is_specialized || (std::numeric_limits<T>::radix == 2)))
+      {
+         // Double words need a binary type. Kummer's relation, where fewer terms alternate, does not hold at integer b.
+         T result;
+         if ((z < 0) && (floor(b) != b) && hypergeometric_1F1_double_word_series(double_word_arithmetic<T>::two_sum(b, T(-a)), b, T(-z), pol, result))
+         {
+            long long scale = lltrunc(z, pol);
+            log_scaling += scale;
+            return result * exp(z - scale);
+         }
+         if (hypergeometric_1F1_double_word_series(double_word<T>{ a, T(0) }, b, z, pol, result))
+            return result;
+      }
       //
       // Special case for A&S 13.3.6:
       //
@@ -554,6 +638,19 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
             return r;
          }
       }
+      if ((a < 0) && (floor(a) == a) && (b < 0) && (b > a) && (z > 0) && (-a < policies::get_max_series_iterations<Policy>()))
+      {
+         //
+         // A polynomial whose terms pass the poles of 1 / (b)_n: the recurrence on b is stable downwards from b in (1, 2].
+         //
+         const int steps = itrunc(ceil(-b), pol) + 1;
+         const T b0 = b + steps;
+         long long second_scaling = 0;
+         T first = hypergeometric_1F1_imp(a, b0, z, pol, log_scaling);
+         T second = hypergeometric_1F1_imp(a, T(b0 + 1), z, pol, second_scaling);
+         second *= exp(T(second_scaling - log_scaling));
+         return tools::apply_recurrence_relation_backward(hypergeometric_1F1_recurrence_b_coefficients<T>(a, b0, z), steps, second, first, &log_scaling);
+      }
       //
       // Check for initial divergence:
       //
@@ -599,17 +696,57 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
          if((a < 0) && (floor(a) == a) && (-a < policies::get_max_series_iterations<Policy>()))
             // This works amazingly well for negative integer a:
             return hypergeometric_1F1_backward_recurrence_for_negative_a(a, b, z, pol, function, log_scaling);
+         if ((z > 0) && (b * b < -4 * a * z) && (-a < policies::get_max_series_iterations<Policy>()) && (policies::digits<T, Policy>() <= 64))
+         {
+            //
+            // The Airy-type expansion, once its truncation error is below the rounding of its phase:
+            //
+            const T nu = 2 * b - 4 * a, truncation = (1 + 7 / (8 * (std::min)(T(z / nu), T(1)))) / (nu * nu);
+            if (4 * truncation * truncation < sqrt(nu * (std::min)(z, nu)) * policies::get_epsilon<T, Policy>())
+               return detail::hypergeometric_1F1_large_negative_a(a, b, z, pol, log_scaling);
+         }
+         if ((b > 0) && (z > 0) && (b * b > -8 * a * z) && (!std::numeric_limits<T>::is_specialized || (std::numeric_limits<T>::radix == 2)))
+         {
+            //
+            // Well beyond the turning point in b, 1F1 is the minimal solution of the recurrence on b upwards:
+            // sum the series at b + N, where it cancels little, and recur down.
+            //
+            const T steps = (std::max)(T(ceil(-a * z / 8 - b)), T(0)), b0 = b + steps;
+            T first, second = 0;
+            if ((steps < 100000) && hypergeometric_1F1_double_word_series(double_word<T>{ a, T(0) }, b0, z, pol, first)
+               && ((steps == 0) || hypergeometric_1F1_double_word_series(double_word<T>{ a, T(0) }, T(b0 + 1), z, pol, second)))
+               return steps == 0 ? first : tools::apply_recurrence_relation_backward(hypergeometric_1F1_recurrence_b_coefficients<T>(a, b0, z), itrunc(steps, pol), second, first, &log_scaling);
+         }
          //
-         // Tricomi's Bessel series cancels like exp(z^(3/2) / (12 sqrt(-a))), and checks that for itself:
+         // Tricomi's Bessel series cancels like exp(z^(3/2) / (12 sqrt(-a))), on top of the x epsilon lost to its
+         // phase x = 2 sqrt(-az). Once that is worse than the truncation error of the Airy-type expansion, use that:
          //
-         if (hypergeometric_1F1_is_large_negative_a(a, b, pol) && (z > 0) && (z < 64 * cbrt(-a)))
-            return detail::hypergeometric_1F1_AS_13_3_7_tricomi(a, b, z, pol, log_scaling);
+         if (hypergeometric_1F1_is_large_negative_a(a, b, pol) && (z > 0))
+         {
+            const T x_eps = 2 * sqrt(-a * z) * policies::get_epsilon<T, Policy>();
+            const T truncation = (1 / (32 * z) - 1 / (80 * a)) / -a;
+            if (exp(z * sqrt(-z / a) / 12) * x_eps < 3 * x_eps + 4 * truncation * truncation)
+               return detail::hypergeometric_1F1_AS_13_3_7_tricomi(a, b, z, pol, log_scaling);
+            return detail::hypergeometric_1F1_large_negative_a(a, b, z, pol, log_scaling);
+         }
          //
          // In what follows we have to set limits on how large z can be otherwise
          // the Bessel series become large and divergent and all the digits cancel out.
          // The criteria are distinctly empiracle rather than based on a firm analysis
          // of the terms in the series.
          //
+         if ((b > 0.25f) && (b < 1))
+         {
+            //
+            // Tricomi's series needs Bessel functions of negative order b - 1 + n, which cancel unless b is small:
+            // take one step down from b + 1.
+            //
+            long long second_scaling = 0;
+            T first = hypergeometric_1F1_imp(a, T(b + 1), z, pol, log_scaling);
+            T second = hypergeometric_1F1_imp(a, T(b + 2), z, pol, second_scaling);
+            second *= exp(T(second_scaling - log_scaling));
+            return tools::apply_recurrence_relation_backward(hypergeometric_1F1_recurrence_b_coefficients<T>(a, T(b + 1), z), 1, second, first, &log_scaling);
+         }
          if (b > 0)
          {
             T z_limit = fabs((2 * a - b) / (sqrt(fabs(a))));
@@ -631,7 +768,7 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
                   //
                   // Outside this domain we will probably get better accuracy from the recursive methods.
                   //
-                  if(!(((a < b) && (z > -b)) || (z > z_limit)))
+                  if (z <= z_limit)
                      return detail::hypergeometric_1F1_AS_13_3_7_tricomi(a, b, z, pol, log_scaling);
                   //
                   // When b and z are both very small, we get large errors from the recurrence methods
@@ -640,7 +777,7 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
                   // is much worse than the fallback.  Overall though, it's a reasonable choice that keeps
                   // the very worst errors under control.
                   //
-                  if(b > -1)
+                  if((b > -1) && (z < 4 * z_limit))
                      return detail::hypergeometric_1F1_AS_13_3_7_tricomi(a, b, z, pol, log_scaling);
                }
             }

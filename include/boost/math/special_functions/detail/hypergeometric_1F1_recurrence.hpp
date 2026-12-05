@@ -313,6 +313,14 @@
     {
        ak += 2;
        integer_part -= 2;
+       //
+       // The step that passes a = ak - 1 divides by b - a: when that is small, start one lower, from a in (0, 1) and (-1, 0).
+       //
+       if ((a < -1) && (fabs(ak - 1 - b) < 0.5f))
+       {
+          ak -= 1;
+          integer_part += 1;
+       }
     }
     if (ak - 1 == b)
     {
