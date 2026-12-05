@@ -22,8 +22,38 @@
 #include <boost/math/tools/precision.hpp>
 #include <boost/math/tools/tuple.hpp>
 #include <boost/math/policies/error_handling.hpp>
+#include <boost/math/special_functions/fpclassify.hpp>
 
 BOOST_MATH_NAMESPACE_BEGIN namespace detail{
+
+//
+// Argument checks shared by ibeta_inva, ibetac_inva, ibeta_invb and ibetac_invb.
+// param is the fixed shape parameter (b for the inva functions, a for the invb functions),
+// prob is p or q.  Returns false and sets *result when an argument is outside the domain.
+//
+template <class T, class Policy>
+BOOST_MATH_GPU_ENABLED bool check_ibeta_inv_ab_args(const char* function, const T& param, const T& x, const T& prob, bool param_is_a, T* result, const Policy& pol)
+{
+   if(!(param > 0) || !(BOOST_MATH_NAMESPACE::isfinite)(param))
+   {
+      *result = param_is_a
+         ? policies::raise_domain_error<T>(function, "The argument a to the incomplete beta function inverse must be finite and greater than zero (got a=%1%).", param, pol)
+         : policies::raise_domain_error<T>(function, "The argument b to the incomplete beta function inverse must be finite and greater than zero (got b=%1%).", param, pol);
+      return false;
+   }
+   if(!((prob >= 0) && (prob <= 1)))
+   {
+      *result = policies::raise_domain_error<T>(function, "The probability argument to the incomplete beta function inverse must be in [0,1] (got %1%).", prob, pol);
+      return false;
+   }
+   // ibeta does not depend on a or b at x = 0 or 1, so the shape parameter is either not unique or does not exist there
+   if(!((x > 0) && (x < 1)))
+   {
+      *result = policies::raise_domain_error<T>(function, "The argument x to the incomplete beta function inverse must be in (0,1) (got x=%1%).", x, pol);
+      return false;
+   }
+   return true;
+}
 
 template <class T, class Policy>
 struct beta_inv_ab_t
@@ -176,6 +206,11 @@ BOOST_MATH_GPU_ENABLED typename tools::promote_args<RT1, RT2, RT3>::type
       policies::assert_undefined<> >::type forwarding_policy;
 
    constexpr auto function = "boost::math::ibeta_inva<%1%>(%1%,%1%,%1%)";
+   value_type r {};
+   if(!detail::check_ibeta_inv_ab_args(function, static_cast<value_type>(b), static_cast<value_type>(x), static_cast<value_type>(p), false, &r, pol))
+   {
+      return static_cast<result_type>(r);
+   }
    if(p == 0)
    {
       return policies::raise_overflow_error<result_type>(function, 0, Policy());
@@ -209,6 +244,11 @@ BOOST_MATH_GPU_ENABLED typename tools::promote_args<RT1, RT2, RT3>::type
       policies::assert_undefined<> >::type forwarding_policy;
 
    constexpr auto function = "boost::math::ibetac_inva<%1%>(%1%,%1%,%1%)";
+   value_type r {};
+   if(!detail::check_ibeta_inv_ab_args(function, static_cast<value_type>(b), static_cast<value_type>(x), static_cast<value_type>(q), false, &r, pol))
+   {
+      return static_cast<result_type>(r);
+   }
    if(q == 1)
    {
       return policies::raise_overflow_error<result_type>(function, 0, Policy());
@@ -242,6 +282,11 @@ BOOST_MATH_GPU_ENABLED typename tools::promote_args<RT1, RT2, RT3>::type
       policies::assert_undefined<> >::type forwarding_policy;
 
    constexpr auto function = "boost::math::ibeta_invb<%1%>(%1%,%1%,%1%)";
+   value_type r {};
+   if(!detail::check_ibeta_inv_ab_args(function, static_cast<value_type>(a), static_cast<value_type>(x), static_cast<value_type>(p), true, &r, pol))
+   {
+      return static_cast<result_type>(r);
+   }
    if(p == 0)
    {
       return tools::min_value<result_type>();
@@ -265,7 +310,7 @@ template <class RT1, class RT2, class RT3, class Policy>
 BOOST_MATH_GPU_ENABLED typename tools::promote_args<RT1, RT2, RT3>::type
       ibetac_invb(RT1 a, RT2 x, RT3 q, const Policy& pol)
 {
-   constexpr auto function = "boost::math::ibeta_invb<%1%>(%1%, %1%, %1%)";
+   constexpr auto function = "boost::math::ibetac_invb<%1%>(%1%,%1%,%1%)";
    typedef typename tools::promote_args<RT1, RT2, RT3>::type result_type;
    typedef typename policies::evaluation<result_type, Policy>::type value_type;
    typedef typename policies::normalise<
@@ -275,6 +320,11 @@ BOOST_MATH_GPU_ENABLED typename tools::promote_args<RT1, RT2, RT3>::type
       policies::discrete_quantile<>,
       policies::assert_undefined<> >::type forwarding_policy;
 
+   value_type r {};
+   if(!detail::check_ibeta_inv_ab_args(function, static_cast<value_type>(a), static_cast<value_type>(x), static_cast<value_type>(q), true, &r, pol))
+   {
+      return static_cast<result_type>(r);
+   }
    if(q == 1)
    {
       return tools::min_value<result_type>();

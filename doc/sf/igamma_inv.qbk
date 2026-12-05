@@ -85,7 +85,7 @@ Requires: /a > 0/ and /1 >= p,q >= 0/.
 
 Returns a value a such that: `q = gamma_q(a, x);`
 
-Requires: /x > 0/ and /1 >= p,q >= 0/.
+Requires: /x > 0/, /x/ finite, and /1 >= p,q >= 0/.
 
    template <class T1, class T2>
    BOOST_MATH_GPU_ENABLED ``__sf_result`` gamma_p_inva(T1 x, T2 p);
@@ -95,7 +95,7 @@ Requires: /x > 0/ and /1 >= p,q >= 0/.
    
 Returns a value a such that: `p = gamma_p(a, x);`
 
-Requires: /x > 0/ and /1 >= p,q >= 0/.
+Requires: /x > 0/, /x/ finite, and /1 >= p,q >= 0/.
 
 [h4 Accuracy]
 

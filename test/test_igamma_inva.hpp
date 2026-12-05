@@ -189,5 +189,42 @@ void test_gamma(T, const char* name)
 #  include "igamma_inva_data.ipp"
 
    do_test_gamma_inva<T>(igamma_inva_data, name, "Incomplete gamma inverses.");
+
+   //
+   // x and p were not range checked, so with p outside [0,1] the root search walked down
+   // to a denormal and returned it (github #1685):
+   //
+   BOOST_MATH_CHECK_THROW(boost::math::gamma_p_inva(static_cast<T>(2), static_cast<T>(1.5)), std::domain_error);
+   BOOST_MATH_CHECK_THROW(boost::math::gamma_p_inva(static_cast<T>(2), static_cast<T>(-0.5)), std::domain_error);
+   BOOST_MATH_CHECK_THROW(boost::math::gamma_q_inva(static_cast<T>(2), static_cast<T>(1.5)), std::domain_error);
+   BOOST_MATH_CHECK_THROW(boost::math::gamma_q_inva(static_cast<T>(2), static_cast<T>(-0.5)), std::domain_error);
+   BOOST_MATH_CHECK_THROW(boost::math::gamma_p_inva(static_cast<T>(-1), static_cast<T>(0.25)), std::domain_error);
+   BOOST_MATH_CHECK_THROW(boost::math::gamma_q_inva(static_cast<T>(-1), static_cast<T>(0.25)), std::domain_error);
+   // gamma_p does not depend on a at x = 0 or infinity, so a is either not unique
+   // (p = 0 at x = 0, p = 1 at x = infinity) or does not exist there:
+   BOOST_MATH_CHECK_THROW(boost::math::gamma_p_inva(static_cast<T>(0), static_cast<T>(0.25)), std::domain_error);
+   BOOST_MATH_CHECK_THROW(boost::math::gamma_q_inva(static_cast<T>(0), static_cast<T>(0.25)), std::domain_error);
+   BOOST_MATH_CHECK_THROW(boost::math::gamma_p_inva(static_cast<T>(0), static_cast<T>(0)), std::domain_error);
+   BOOST_MATH_CHECK_THROW(boost::math::gamma_p_inva(static_cast<T>(0), static_cast<T>(1)), std::domain_error);
+   BOOST_MATH_CHECK_THROW(boost::math::gamma_q_inva(static_cast<T>(0), static_cast<T>(0)), std::domain_error);
+   BOOST_MATH_CHECK_THROW(boost::math::gamma_q_inva(static_cast<T>(0), static_cast<T>(1)), std::domain_error);
+   if (std::numeric_limits<T>::has_infinity)
+   {
+      BOOST_MATH_CHECK_THROW(boost::math::gamma_p_inva(std::numeric_limits<T>::infinity(), static_cast<T>(0.25)), std::domain_error);
+      BOOST_MATH_CHECK_THROW(boost::math::gamma_q_inva(std::numeric_limits<T>::infinity(), static_cast<T>(0.25)), std::domain_error);
+      BOOST_MATH_CHECK_THROW(boost::math::gamma_p_inva(std::numeric_limits<T>::infinity(), static_cast<T>(1)), std::domain_error);
+      BOOST_MATH_CHECK_THROW(boost::math::gamma_q_inva(std::numeric_limits<T>::infinity(), static_cast<T>(0)), std::domain_error);
+   }
+   if (std::numeric_limits<T>::has_quiet_NaN)
+   {
+      const T n {std::numeric_limits<T>::quiet_NaN()};
+      BOOST_MATH_CHECK_THROW(boost::math::gamma_p_inva(n, static_cast<T>(0.25)), std::domain_error);
+      BOOST_MATH_CHECK_THROW(boost::math::gamma_q_inva(static_cast<T>(2), n), std::domain_error);
+
+      using ignore_domain = boost::math::policies::policy<boost::math::policies::domain_error<boost::math::policies::ignore_error>>;
+      BOOST_CHECK((boost::math::isnan)(boost::math::gamma_p_inva(static_cast<T>(2), static_cast<T>(1.5), ignore_domain())));
+      BOOST_CHECK((boost::math::isnan)(boost::math::gamma_q_inva(static_cast<T>(2), static_cast<T>(-0.5), ignore_domain())));
+      BOOST_CHECK((boost::math::isnan)(boost::math::gamma_p_inva(static_cast<T>(0), static_cast<T>(0.25), ignore_domain())));
+   }
 }
 

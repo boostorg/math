@@ -20,6 +20,7 @@
 
 #include <boost/math/tools/config.hpp>
 #include <boost/math/tools/toms748_solve.hpp>
+#include <boost/math/special_functions/fpclassify.hpp>
 
 BOOST_MATH_NAMESPACE_BEGIN
 
@@ -29,6 +30,28 @@ BOOST_MATH_GPU_ENABLED auto erfc_inv(T x, const Policy&);
 #endif
    
 namespace detail{
+
+//
+// Argument checks shared by gamma_p_inva and gamma_q_inva: prob is p or q and must be in [0,1],
+// x must be finite and greater than zero.  Returns false and sets *result when an argument is
+// outside the domain.
+//
+template <class T, class Policy>
+BOOST_MATH_GPU_ENABLED bool check_gamma_inva_args(const char* function, const T& x, const T& prob, T* result, const Policy& pol)
+{
+   if(!((prob >= 0) && (prob <= 1)))
+   {
+      *result = policies::raise_domain_error<T>(function, "The probability argument to the incomplete gamma function inverse must be in [0,1] (got %1%).", prob, pol);
+      return false;
+   }
+   // gamma_p does not depend on a at x = 0 or infinity, so a is either not unique or does not exist there
+   if(!((x > 0) && (BOOST_MATH_NAMESPACE::isfinite)(x)))
+   {
+      *result = policies::raise_domain_error<T>(function, "The argument x to the incomplete gamma function inverse must be finite and greater than zero (got x=%1%).", x, pol);
+      return false;
+   }
+   return true;
+}
 
 template <class T, class Policy>
 struct gamma_inva_t
@@ -75,7 +98,7 @@ BOOST_MATH_GPU_ENABLED T inverse_poisson_cornish_fisher(T lambda, T p, T q, cons
 }
 
 template <class T, class Policy>
-BOOST_MATH_GPU_ENABLED T gamma_inva_imp(const T& z, const T& p, const T& q, const Policy& pol)
+BOOST_MATH_GPU_ENABLED T gamma_inva_imp(const char* function, const T& z, const T& p, const T& q, const Policy& pol)
 {
    BOOST_MATH_STD_USING  // for ADL of std lib math functions
    //
@@ -83,7 +106,7 @@ BOOST_MATH_GPU_ENABLED T gamma_inva_imp(const T& z, const T& p, const T& q, cons
    //
    if(p == 0)
    {
-      return policies::raise_overflow_error<T>("boost::math::gamma_p_inva<%1%>(%1%, %1%)", nullptr, Policy());
+      return policies::raise_overflow_error<T>(function, nullptr, Policy());
    }
    if(q == 0)
    {
@@ -152,7 +175,7 @@ BOOST_MATH_GPU_ENABLED T gamma_inva_imp(const T& z, const T& p, const T& q, cons
    //
    std::pair<T, T> r = bracket_and_solve_root(f, guess, factor, false, tol, max_iter, pol);
    if(max_iter >= policies::get_max_root_iterations<Policy>())
-      return policies::raise_evaluation_error<T>("boost::math::gamma_p_inva<%1%>(%1%, %1%)", "Unable to locate the root within a reasonable number of iterations, closest approximation so far was %1%", r.first, pol);
+      return policies::raise_evaluation_error<T>(function, "Unable to locate the root within a reasonable number of iterations, closest approximation so far was %1%", r.first, pol);
    return (r.first + r.second) / 2;
 }
 
@@ -171,9 +194,15 @@ BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T1, T2>::type
       policies::discrete_quantile<>,
       policies::assert_undefined<> >::type forwarding_policy;
 
+   constexpr auto function = "boost::math::gamma_p_inva<%1%>(%1%, %1%)";
+   value_type r {};
+   if(!detail::check_gamma_inva_args(function, static_cast<value_type>(x), static_cast<value_type>(p), &r, pol))
+   {
+      return static_cast<result_type>(r);
+   }
    if(p == 0)
    {
-      policies::raise_overflow_error<result_type>("boost::math::gamma_p_inva<%1%>(%1%, %1%)", nullptr, Policy());
+      return policies::raise_overflow_error<result_type>(function, nullptr, Policy());
    }
    if(p == 1)
    {
@@ -182,10 +211,11 @@ BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T1, T2>::type
 
    return policies::checked_narrowing_cast<result_type, forwarding_policy>(
       detail::gamma_inva_imp(
+         function,
          static_cast<value_type>(x),
          static_cast<value_type>(p),
          static_cast<value_type>(1 - static_cast<value_type>(p)),
-         pol), "boost::math::gamma_p_inva<%1%>(%1%, %1%)");
+         pol), function);
 }
 
 template <class T1, class T2, class Policy>
@@ -201,9 +231,15 @@ BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T1, T2>::type
       policies::discrete_quantile<>,
       policies::assert_undefined<> >::type forwarding_policy;
 
+   constexpr auto function = "boost::math::gamma_q_inva<%1%>(%1%, %1%)";
+   value_type r {};
+   if(!detail::check_gamma_inva_args(function, static_cast<value_type>(x), static_cast<value_type>(q), &r, pol))
+   {
+      return static_cast<result_type>(r);
+   }
    if(q == 1)
    {
-      policies::raise_overflow_error<result_type>("boost::math::gamma_q_inva<%1%>(%1%, %1%)", nullptr, Policy());
+      return policies::raise_overflow_error<result_type>(function, nullptr, Policy());
    }
    if(q == 0)
    {
@@ -212,10 +248,11 @@ BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T1, T2>::type
 
    return policies::checked_narrowing_cast<result_type, forwarding_policy>(
       detail::gamma_inva_imp(
+         function,
          static_cast<value_type>(x),
          static_cast<value_type>(1 - static_cast<value_type>(q)),
          static_cast<value_type>(q),
-         pol), "boost::math::gamma_q_inva<%1%>(%1%, %1%)");
+         pol), function);
 }
 
 template <class T1, class T2>

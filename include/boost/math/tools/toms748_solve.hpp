@@ -18,6 +18,7 @@
 #include <boost/math/tools/cstdint.hpp>
 #include <boost/math/policies/error_handling.hpp>
 #include <boost/math/special_functions/sign.hpp>
+#include <boost/math/special_functions/fpclassify.hpp>
 
 #ifdef BOOST_MATH_LOG_ROOT_ITERATIONS
 #  define BOOST_MATH_LOGGER_INCLUDE <boost/math/tools/iteration_logger.hpp>
@@ -100,7 +101,7 @@ struct equal_nearest_integer
 namespace detail{
 
 template <class F, class T>
-BOOST_MATH_GPU_ENABLED void bracket(F f, T& a, T& b, T c, T& fa, T& fb, T& d, T& fd)
+BOOST_MATH_GPU_ENABLED bool bracket(F f, T& a, T& b, T c, T& fa, T& fb, T& d, T& fd)
 {
    //
    // Given a point c inside the existing enclosing interval
@@ -109,6 +110,8 @@ BOOST_MATH_GPU_ENABLED void bracket(F f, T& a, T& b, T c, T& fa, T& fb, T& d, T&
    // d and fd to the point that has just been removed from
    // the interval.  In other words d is the third best guess
    // to the root.
+   // Returns false if f(c) is a NaN: [a, b] is then left
+   // unchanged and d is set to the point that was evaluated.
    //
    BOOST_MATH_STD_USING  // For ADL of std math functions
    T tol = tools::epsilon<T>() * 2;
@@ -134,6 +137,14 @@ BOOST_MATH_GPU_ENABLED void bracket(F f, T& a, T& b, T c, T& fa, T& fb, T& d, T&
    //
    T fc = f(c);
    //
+   // NaN has no sign, so it can not tell us which side of c the root is on:
+   //
+   if((BOOST_MATH_NAMESPACE::isnan)(fc))
+   {
+      d = c;
+      return false;
+   }
+   //
    // if we have a zero then we have an exact solution to the root:
    //
    if(fc == 0)
@@ -142,7 +153,7 @@ BOOST_MATH_GPU_ENABLED void bracket(F f, T& a, T& b, T c, T& fa, T& fb, T& d, T&
       fa = 0;
       d = 0;
       fd = 0;
-      return;
+      return true;
    }
    //
    // Non-zero fc, update the interval:
@@ -161,6 +172,21 @@ BOOST_MATH_GPU_ENABLED void bracket(F f, T& a, T& b, T c, T& fa, T& fb, T& d, T&
       a = c;
       fa= fc;
    }
+   return true;
+}
+
+//
+// Exit from toms748_solve when bracket() found a NaN at x.
+// count is the evaluation budget left before that evaluation, so max_iter
+// is set to the number of evaluations used, the NaN one included.
+//
+template <class T, class Policy>
+BOOST_MATH_GPU_ENABLED BOOST_MATH_NAMESPACE::pair<T, T> toms748_nan_exit(const char* function, const T& x, BOOST_MATH_NAMESPACE::uintmax_t count, BOOST_MATH_NAMESPACE::uintmax_t& max_iter, const Policy& pol)
+{
+   max_iter -= count - 1;
+   return BOOST_MATH_NAMESPACE::detail::pair_from_single(policies::raise_domain_error(
+      function,
+      "The function returned NaN at %1%, so the root can not be located", x, pol));
 }
 
 template <class T>
@@ -347,6 +373,15 @@ BOOST_MATH_GPU_ENABLED BOOST_MATH_NAMESPACE::pair<T, T> toms748_solve(F f, const
       return BOOST_MATH_NAMESPACE::make_pair(a, b);
    }
 
+   // A NaN at either end point means there is no sign change to search on
+   if((BOOST_MATH_NAMESPACE::isnan)(fa) || (BOOST_MATH_NAMESPACE::isnan)(fb))
+   {
+      max_iter = 0;
+      return BOOST_MATH_NAMESPACE::detail::pair_from_single(policies::raise_domain_error(
+         function,
+         "The function returned NaN at an end point of the interval, so the root can not be located: %1%", (BOOST_MATH_NAMESPACE::isnan)(fa) ? a : b, pol));
+   }
+
    if(BOOST_MATH_NAMESPACE::sign(fa) * BOOST_MATH_NAMESPACE::sign(fb) > 0)
       return BOOST_MATH_NAMESPACE::detail::pair_from_single(policies::raise_domain_error(
          function, 
@@ -360,7 +395,10 @@ BOOST_MATH_GPU_ENABLED BOOST_MATH_NAMESPACE::pair<T, T> toms748_solve(F f, const
       // On the first step we take a secant step:
       //
       c = detail::secant_interpolate(a, b, fa, fb);
-      detail::bracket(f, a, b, c, fa, fb, d, fd);
+      if(!detail::bracket(f, a, b, c, fa, fb, d, fd))
+      {
+         return detail::toms748_nan_exit(function, d, count, max_iter, pol);
+      }
       --count;
       BOOST_MATH_INSTRUMENT_CODE(" a = " << a << " b = " << b);
 
@@ -372,7 +410,10 @@ BOOST_MATH_GPU_ENABLED BOOST_MATH_NAMESPACE::pair<T, T> toms748_solve(F f, const
          c = detail::quadratic_interpolate(a, b, d, fa, fb, fd, 2);
          e = d;
          fe = fd;
-         detail::bracket(f, a, b, c, fa, fb, d, fd);
+         if(!detail::bracket(f, a, b, c, fa, fb, d, fd))
+         {
+            return detail::toms748_nan_exit(function, d, count, max_iter, pol);
+         }
          --count;
          BOOST_MATH_INSTRUMENT_CODE(" a = " << a << " b = " << b);
       }
@@ -407,7 +448,10 @@ BOOST_MATH_GPU_ENABLED BOOST_MATH_NAMESPACE::pair<T, T> toms748_solve(F f, const
       //
       e = d;
       fe = fd;
-      detail::bracket(f, a, b, c, fa, fb, d, fd);
+      if(!detail::bracket(f, a, b, c, fa, fb, d, fd))
+      {
+         return detail::toms748_nan_exit(function, d, count, max_iter, pol);
+      }
       if((0 == --count) || (fa == 0) || tol(a, b))
          break;
       BOOST_MATH_INSTRUMENT_CODE(" a = " << a << " b = " << b);
@@ -427,7 +471,10 @@ BOOST_MATH_GPU_ENABLED BOOST_MATH_NAMESPACE::pair<T, T> toms748_solve(F f, const
       //
       // Bracket again, and check termination condition, update e:
       //
-      detail::bracket(f, a, b, c, fa, fb, d, fd);
+      if(!detail::bracket(f, a, b, c, fa, fb, d, fd))
+      {
+         return detail::toms748_nan_exit(function, d, count, max_iter, pol);
+      }
       if((0 == --count) || (fa == 0) || tol(a, b))
          break;
       BOOST_MATH_INSTRUMENT_CODE(" a = " << a << " b = " << b);
@@ -454,7 +501,10 @@ BOOST_MATH_GPU_ENABLED BOOST_MATH_NAMESPACE::pair<T, T> toms748_solve(F f, const
       //
       e = d;
       fe = fd;
-      detail::bracket(f, a, b, c, fa, fb, d, fd);
+      if(!detail::bracket(f, a, b, c, fa, fb, d, fd))
+      {
+         return detail::toms748_nan_exit(function, d, count, max_iter, pol);
+      }
       BOOST_MATH_INSTRUMENT_CODE(" a = " << a << " b = " << b);
       BOOST_MATH_INSTRUMENT_CODE(" tol = " << T((fabs(a) - fabs(b)) / fabs(a)));
       if((0 == --count) || (fa == 0) || tol(a, b))
@@ -470,7 +520,10 @@ BOOST_MATH_GPU_ENABLED BOOST_MATH_NAMESPACE::pair<T, T> toms748_solve(F f, const
       //
       e = d;
       fe = fd;
-      detail::bracket(f, a, b, T(a + (b - a) / 2), fa, fb, d, fd);
+      if(!detail::bracket(f, a, b, T(a + (b - a) / 2), fa, fb, d, fd))
+      {
+         return detail::toms748_nan_exit(function, d, count, max_iter, pol);
+      }
       --count;
       BOOST_MATH_INSTRUMENT_CODE("Not converging: Taking a bisection!!!!");
       BOOST_MATH_INSTRUMENT_CODE(" a = " << a << " b = " << b);
@@ -525,6 +578,14 @@ BOOST_MATH_GPU_ENABLED BOOST_MATH_NAMESPACE::pair<T, T> bracket_and_solve_root(F
    T fa = f(a);
    T fb = fa;
    //
+   // NaN has no sign so it can never be bracketed: stop rather than walk to a finite end point
+   //
+   if((BOOST_MATH_NAMESPACE::isnan)(fa))
+   {
+      max_iter = 1;
+      return BOOST_MATH_NAMESPACE::detail::pair_from_single(policies::raise_domain_error(function, "The function returned NaN at %1%, so the root can not be bracketed", a, pol));
+   }
+   //
    // Set up invocation count:
    //
    BOOST_MATH_NAMESPACE::uintmax_t count = max_iter - 1;
@@ -561,6 +622,11 @@ BOOST_MATH_GPU_ENABLED BOOST_MATH_NAMESPACE::pair<T, T> bracket_and_solve_root(F
          b *= factor;
          fb = f(b);
          --count;
+         if((BOOST_MATH_NAMESPACE::isnan)(fb))
+         {
+            max_iter -= count;
+            return BOOST_MATH_NAMESPACE::detail::pair_from_single(policies::raise_domain_error(function, "The function returned NaN at %1%, so the root can not be bracketed", b, pol));
+         }
          BOOST_MATH_INSTRUMENT_CODE("a = " << a << " b = " << b << " fa = " << fa << " fb = " << fb << " count = " << count);
       }
    }
@@ -601,6 +667,11 @@ BOOST_MATH_GPU_ENABLED BOOST_MATH_NAMESPACE::pair<T, T> bracket_and_solve_root(F
          a /= factor;
          fa = f(a);
          --count;
+         if((BOOST_MATH_NAMESPACE::isnan)(fa))
+         {
+            max_iter -= count;
+            return BOOST_MATH_NAMESPACE::detail::pair_from_single(policies::raise_domain_error(function, "The function returned NaN at %1%, so the root can not be bracketed", a, pol));
+         }
          BOOST_MATH_INSTRUMENT_CODE("a = " << a << " b = " << b << " fa = " << fa << " fb = " << fb << " count = " << count);
       }
    }
