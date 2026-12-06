@@ -252,23 +252,29 @@ BOOST_AUTO_TEST_CASE( test_main )
 }
 
 #if defined(TEST_DOUBLE) && !defined(BOOST_MATH_ENABLE_SYCL)
-BOOST_AUTO_TEST_CASE(test_subnormal_complement)
+// Subnormal roots, one for each method of ibeta_inv_imp. References: the incomplete beta inverted at 120 digits.
+BOOST_AUTO_TEST_CASE(test_subnormal_roots)
 {
    BOOST_MATH_CONTROL_FP;
    using namespace boost::math;
-   using no_promotion = policies::policy<policies::promote_double<false>>;
    using limits = std::numeric_limits<double>;
    if (!limits::is_iec559 || limits::digits != 53 || !detail::has_denorm_now<double>())
       return;
 
-   const double min_normal = (limits::min)();
-   double y;
-   ibetac_inv(0.5, 0.05, 3.85e-16, &y, no_promotion());
-   // Reference from inverting the incomplete beta at 120-digit precision.
-   BOOST_CHECK_CLOSE_FRACTION(y / min_normal, 1.896598723255087e-308 / min_normal, 1e-12);
-
-   ibetac_inv(0.5, 0.05, 1e-20, &y, no_promotion());
-   BOOST_CHECK_EQUAL(y, 0.0);
+   const auto check = [](double a, double b, double p, double expected)
+   {
+      const double tolerance = 200 * (std::max)(expected * limits::epsilon(), limits::denorm_min());
+      double y;
+      BOOST_CHECK_LE(std::fabs(ibeta_inv(a, b, p) - expected), tolerance);
+      BOOST_CHECK_EQUAL(ibetac_inv(b, a, p, &y), 1.0);
+      BOOST_CHECK_LE(std::fabs(y - expected), tolerance);
+   };
+   check(0.05, 0.5, 3.85e-16, 1.8965987232550868413e-308); // a, b < 1
+   check(0.75, 0.5, 1e-240, 2.1850693003123775502e-320);   // Student's t
+   check(0.05, 2.0, 3.85e-16, 1.9294281422724144079e-309); // a < 1 < b
+   check(0.05, 6.0, 3.85e-16, 5.4081844487070030361e-310); // a + b > 5
+   check(0.99, 0.5, 1e-310, 1.4827112442215628929e-313);   // a p underflows
+   check(0.05, 0.5, 1e-20, 0.0);
 }
 #endif
 
