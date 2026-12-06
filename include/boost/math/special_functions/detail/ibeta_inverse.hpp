@@ -508,6 +508,47 @@ BOOST_MATH_GPU_ENABLED bool ibeta_inv_small_x_estimate(T a, T b, T p, T* px, con
    return true;
 }
 
+//
+// Subnormal roots: the iteration in ibeta_inv_imp excludes them, and the first
+// term of the series above is exact to rounding there.  Returns true and sets
+// *px when the root is that small.
+//
+template <class T, class Policy>
+BOOST_MATH_GPU_ENABLED bool ibeta_inv_tiny_root(T a, T b, T p, T* px, const Policy&)
+{
+   BOOST_MATH_STD_USING
+
+   typedef typename policies::normalise<Policy, policies::overflow_error<policies::ignore_error> >::type overflow_ignore_policy;
+   //
+   // a B(a, b) > (a + b)^-a / 2, so a larger p than this has a larger root;
+   // for a >= 1 a root that small has p below epsilon, which saves the call to pow:
+   //
+   if(((a >= 1) && (p >= tools::epsilon<T>())) || (b * tools::epsilon<T>() >= 1) || (p > 2 * pow(2 * tools::min_value<T>() * (a + b), a)))
+      return false;
+   T base = a * BOOST_MATH_NAMESPACE::beta(a, b, overflow_ignore_policy());
+   if(!(base > tools::min_value<T>()) || !(BOOST_MATH_NAMESPACE::isfinite)(base))
+      return false;
+   // p * a * B(a, b) can underflow even though x does not:
+   const T c = base * p;
+   T x = (c >= tools::min_value<T>()) ? T(pow(c, 1 / a)) : T(exp((log(p) + log(base)) / a));
+   // A little above the smallest normal value, so that the error of x leaves no root to the iteration that it excludes:
+   if(!(x < tools::min_value<T>() * (1 + 8192 * tools::epsilon<T>())))
+      return false;
+   //
+   // The rounding of 1 / a costs up to log(x) epsilon: a Newton step on x^a = c
+   // gets it back when the residual is more than its own rounding.
+   //
+   const T xa = pow(x, a);
+   if((c >= tools::min_value<T>()) && (xa >= tools::min_value<T>()))
+   {
+      const T r = xa / c - 1;
+      if(fabs(r) > 4 * tools::epsilon<T>())
+         x -= x * (r / a);
+   }
+   *px = x;
+   return true;
+}
+
 template <class T, class Policy>
 BOOST_MATH_GPU_ENABLED T ibeta_inv_imp(T a, T b, T p, T q, const Policy& pol, T* py)
 {
@@ -550,6 +591,19 @@ BOOST_MATH_GPU_ENABLED T ibeta_inv_imp(T a, T b, T p, T q, const Policy& pol, T*
       BOOST_MATH_GPU_SAFE_SWAP(a, b);
       BOOST_MATH_GPU_SAFE_SWAP(p, q);
       invert = true;
+   }
+   //
+   // A root too small for the iteration, at either end (b == 1 is exact below):
+   //
+   T tiny_root;
+   bool tiny_y = false;
+   if((b != 1) && (ibeta_inv_tiny_root(a, b, p, &tiny_root, pol) || (tiny_y = ibeta_inv_tiny_root(b, a, q, &tiny_root, pol))))
+   {
+      if(tiny_y)
+         invert = !invert;
+      if(py)
+         *py = invert ? tiny_root : 1 - tiny_root;
+      return invert ? 1 - tiny_root : tiny_root;
    }
    //
    // Depending upon which approximation method we use, we may end up
