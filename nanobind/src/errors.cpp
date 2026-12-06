@@ -83,7 +83,7 @@ void report(char const* name, error_record record, std::size_t size, bool scalar
          continue;
       error_action a = actions[c];
       if (a == action_default)
-         a = scalar || integer_result ? action_raise : c == overflow_errors ? action_ignore : action_warn;
+         a = integer_result ? action_raise : c == overflow_errors ? action_ignore : scalar ? action_raise : action_warn;
       else if (a == action_warn && integer_result)
          a = action_raise;
       std::string counted = std::string(name) + ": " + what[c] + " in " + std::to_string(record.count[c]) + " of " +

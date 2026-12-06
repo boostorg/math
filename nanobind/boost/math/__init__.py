@@ -25,9 +25,9 @@ def geterr():
 def seterr(*, all=None, domain=None, overflow=None, evaluation=None):
     """Sets, for this thread, what errors do: 'raise', 'warn', 'ignore' or 'default', and returns the old settings.
 
-    domain covers pole, indeterminate-result and rounding errors too. By default scalars raise (ValueError, or
-    OverflowError and RuntimeError for overflow and evaluation errors), and arrays warn once per call and set the
-    failed elements to NaN, except that overflows silently give an infinity.
+    domain covers pole, indeterminate-result and rounding errors too. By default overflows silently give an
+    infinity, as do exact infinities such as tgamma(inf). Otherwise scalars raise (ValueError, or RuntimeError for
+    evaluation errors), and arrays warn once per call and set the failed elements to NaN. Integer results raise by default.
 
     https://www.boost.org/doc/libs/release/libs/math/doc/html/math_toolkit/error_handling.html
     """
