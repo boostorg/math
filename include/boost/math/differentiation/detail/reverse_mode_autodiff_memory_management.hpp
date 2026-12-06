@@ -360,7 +360,7 @@ public:
   {
     for (size_t bid = 0; bid * buffer_size < total_size_; ++bid) {
       RealType* const first = &(*data_[bid])[0];
-      std::fill(first, first + std::min(buffer_size, total_size_ - bid * buffer_size), val);
+      std::fill(first, first + (std::min)(buffer_size, total_size_ - bid * buffer_size), val);
     }
   }
 

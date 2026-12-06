@@ -44,7 +44,9 @@
 #include <type_traits>
 #include <vector>
 #endif
+#ifndef BOOST_MATH_BUFFER_SIZE
 #define BOOST_MATH_BUFFER_SIZE 65536
+#endif
 
 BOOST_MATH_NAMESPACE_BEGIN
 namespace differentiation {
@@ -470,19 +472,12 @@ public:
         node->update_argument_ptr_at(arg_index, node_);
     }
 
-#if defined(__GNUC__) && !defined(__clang__)
-#  pragma GCC diagnostic push
-#  pragma GCC diagnostic ignored "-Wuninitialized" // false positive (GCC 15, long double erf at order 3)
-#endif
     template<class E>
     rvar(const expression<RealType, DerivativeOrder, E> &expr)
     {
         value_ = expr.evaluate();
         make_rvar_from_expr(expr);
     }
-#if defined(__GNUC__) && !defined(__clang__)
-#  pragma GCC diagnostic pop
-#endif
 
     template<typename T,
              typename = std::enable_if_t<is_floating_point_v<T> && !is_same_v<T, RealType>>>
