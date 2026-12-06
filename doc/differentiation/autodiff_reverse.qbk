@@ -74,7 +74,8 @@
     /*
     * The expression graph is stored on a tape. The tape is closely related to the memory manegement
     * system in the library. BOOST_MATH_BUFFER_SIZE is set to 65536. It controls the block size of the
-    * internal memory arena. Its a macro, and can be set at compile time.
+    * internal memory arena. Its a macro, and can be set at compile time. A single node can have at
+    * most buffer_size arguments.
     */
     template<typename RealType, size_t DerivativeOrder, size_t buffer_size = BOOST_MATH_BUFFER_SIZE>
     class gradient_tape {

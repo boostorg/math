@@ -3,6 +3,7 @@
 //      (See accompanying file LICENSE_1_0.txt or copy at
 //           https://www.boost.org/LICENSE_1_0.txt)
 #include "test_autodiff_reverse.hpp"
+#include <stdexcept>
 #include <vector>
 
 template <class T>
@@ -205,6 +206,67 @@ void flat_linear_allocator_test_destruction()
   CHECK_EQUAL(counted::live, 0);
 }
 
+// A contiguous run never straddles a block, and the backward walk visits every element latest first.
+void flat_linear_allocator_test_contiguous()
+{
+  rdiff_detail::flat_linear_allocator<int, 16> a{};
+  CHECK_EQUAL(a.emplace_back_contiguous(0), static_cast<int*>(nullptr));
+  a.emplace_back_n(14);
+  int* run = a.emplace_back_contiguous(3); // 14 + 3 > 16: pads 2, lands at the start of block 1
+  CHECK_EQUAL(a.size(), static_cast<size_t>(19));
+  CHECK_EQUAL(run, &a[16]);
+  for (size_t i = 0; i < a.size(); ++i) {
+    a[i] = static_cast<int>(i);
+  }
+  std::vector<int> seen;
+  CHECK_EQUAL(a.for_each_backward_from(&a[17], [&](int& v) { seen.push_back(v); }), true);
+  CHECK_EQUAL(seen.size(), static_cast<size_t>(18));
+  for (size_t i = 0; i < seen.size(); ++i) {
+    CHECK_EQUAL(seen[i], static_cast<int>(17 - i));
+  }
+  int other = 0;
+  CHECK_EQUAL(a.for_each_backward_from(&other, [&](int&) { seen.clear(); }), false);
+  CHECK_EQUAL(seen.size(), static_cast<size_t>(18));
+  bool threw = false;
+  try {
+    a.emplace_back_contiguous(17);
+  } catch (const std::length_error&) {
+    threw = true;
+  }
+  CHECK_EQUAL(threw, true);
+  // clear() keeps the first block: a pointer into it stays in live storage
+  int* const first = &a[0];
+  a.clear();
+  CHECK_EQUAL(a.capacity(), static_cast<size_t>(16));
+  CHECK_EQUAL(&*a.emplace_back(), first);
+}
+
+// A tape with 16-element blocks: nodes of 3 arguments pad the derivative and argument blocks, and
+// backward() walks several blocks of nodes. Each node is the mean (1/2, 1/4, 1/4) of its predecessor
+// taken three times, so every adjoint is 1.
+void small_block_tape_test()
+{
+  rdiff::gradient_tape<double, 1, 16> tape;
+  auto* x = tape.emplace_leaf_node();
+  tape.add_checkpoint();
+  for (int pass = 0; pass < 2; ++pass) {
+    auto* y = x;
+    for (int k = 0; k < 40; ++k) {
+      auto* node = tape.emplace_active_multi_node(3);
+      for (size_t i = 0; i < 3; ++i) {
+        node->update_derivative_v(i, i == 0 ? 0.5 : 0.25);
+        node->update_argument_ptr_at(i, y);
+      }
+      y = node;
+    }
+    tape.zero_grad();
+    y->update_adjoint_v(1.0);
+    tape.backward_from(y);
+    CHECK_EQUAL(x->get_adjoint_v(), 1.0);
+    tape.rewind_to_last_checkpoint();
+  }
+}
+
 template <class T>
 void second_order_tape_adds_no_first_order_nodes()
 {
@@ -221,6 +283,8 @@ int main()
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) { flat_linear_allocator_test_checkpointing<typename decltype(t)::type>(); });
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, boost::mp11::mp_list<float, double, cpp_bin_float_50>>>([](auto t) { flat_linear_allocator_test_block_reuse<typename decltype(t)::type>(); });
    flat_linear_allocator_test_destruction();
+   flat_linear_allocator_test_contiguous();
+   small_block_tape_test();
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, boost::mp11::mp_list<float, double, cpp_bin_float_50>>>([](auto t) { second_order_tape_adds_no_first_order_nodes<typename decltype(t)::type>(); });
    return boost::math::test::report_errors();
 }
