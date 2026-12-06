@@ -602,6 +602,7 @@ test-suite special_fun :
    [ run test_tgamma_eh.cpp /boost/test//boost_unit_test_framework  ]
    [ run test_trig.cpp test_instances//test_instances pch_light /boost/test//boost_unit_test_framework  ]
    [ run test_zeta.cpp /boost/test//boost_unit_test_framework test_instances//test_instances pch_light  ]
+   [ run test_zeta_non_trivial_type.cpp ]
    [ run test_sinc.cpp /boost/test//boost_unit_test_framework pch_light ]
    [ run test_fibonacci.cpp ]
    [ run test_prime.cpp /boost/test//boost_unit_test_framework ]
