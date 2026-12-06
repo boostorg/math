@@ -213,8 +213,9 @@ class flat_linear_allocator
 {
   /** @brief basically a vector<array<T*, size>>
    * intended to work like a vector that allocates memory in chunks
-   * and doesn't invalidate references: blocks never move and are freed only by
-   * clear(), so a pointer to an element stays valid until the element is rewound past
+   * and doesn't invalidate references: blocks never move, and only clear() frees
+   * them (all but the first), so a pointer to an element stays valid until the
+   * element is rewound past
    * */
 public:
   // store vector of unique pointers to arrays
@@ -316,10 +317,9 @@ public:
   void clear()
   {
     destroy_all();
-    data_.clear();
+    data_.resize(1); // the first block is kept: a stale pointer into it is not into freed memory
     total_size_ = 0;
     checkpoints_.clear();
-    slot(0);
   }
 
   // doesn't delete anything, only sets the current index to zero

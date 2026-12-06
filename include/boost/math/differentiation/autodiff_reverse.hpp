@@ -44,9 +44,7 @@
 #include <type_traits>
 #include <vector>
 #endif
-#ifndef BOOST_MATH_BUFFER_SIZE
 #define BOOST_MATH_BUFFER_SIZE 65536
-#endif
 
 BOOST_MATH_NAMESPACE_BEGIN
 namespace differentiation {
@@ -277,7 +275,8 @@ private:
     argument_nodes_iterator argument_nodes_;
 
 public:
-    friend class gradient_tape<RealType, DerivativeOrder>;
+    template<typename, size_t, size_t>
+    friend class gradient_tape; // of any block size
     friend class rvar<RealType, DerivativeOrder>;
 
     gradient_node() = default;

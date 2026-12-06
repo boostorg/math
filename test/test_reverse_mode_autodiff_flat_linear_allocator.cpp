@@ -234,6 +234,37 @@ void flat_linear_allocator_test_contiguous()
     threw = true;
   }
   CHECK_EQUAL(threw, true);
+  // clear() keeps the first block: a pointer into it stays in live storage
+  int* const first = &a[0];
+  a.clear();
+  CHECK_EQUAL(a.capacity(), static_cast<size_t>(16));
+  CHECK_EQUAL(&*a.emplace_back(), first);
+}
+
+// A tape with 16-element blocks: nodes of 3 arguments pad the derivative and argument blocks, and
+// backward() walks several blocks of nodes. Each node is the mean (1/2, 1/4, 1/4) of its predecessor
+// taken three times, so every adjoint is 1.
+void small_block_tape_test()
+{
+  rdiff::gradient_tape<double, 1, 16> tape;
+  auto* x = tape.emplace_leaf_node();
+  tape.add_checkpoint();
+  for (int pass = 0; pass < 2; ++pass) {
+    auto* y = x;
+    for (int k = 0; k < 40; ++k) {
+      auto* node = tape.emplace_active_multi_node(3);
+      for (size_t i = 0; i < 3; ++i) {
+        node->update_derivative_v(i, i == 0 ? 0.5 : 0.25);
+        node->update_argument_ptr_at(i, y);
+      }
+      y = node;
+    }
+    tape.zero_grad();
+    y->update_adjoint_v(1.0);
+    tape.backward_from(y);
+    CHECK_EQUAL(x->get_adjoint_v(), 1.0);
+    tape.rewind_to_last_checkpoint();
+  }
 }
 
 template <class T>
@@ -253,6 +284,7 @@ int main()
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, boost::mp11::mp_list<float, double, cpp_bin_float_50>>>([](auto t) { flat_linear_allocator_test_block_reuse<typename decltype(t)::type>(); });
    flat_linear_allocator_test_destruction();
    flat_linear_allocator_test_contiguous();
+   small_block_tape_test();
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, boost::mp11::mp_list<float, double, cpp_bin_float_50>>>([](auto t) { second_order_tape_adds_no_first_order_nodes<typename decltype(t)::type>(); });
    return boost::math::test::report_errors();
 }

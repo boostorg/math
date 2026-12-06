@@ -1416,7 +1416,6 @@ test-suite test_reverse_mode_autodiff
         [ run test_reverse_mode_autodiff_comparison_operators.cpp : : : <toolset>gcc-mingw:<cxxflags>-Wa,-mbig-obj <debug-symbols>off <toolset>msvc:<cxxflags>/bigobj release ]
         [ run test_reverse_mode_autodiff_stl_support.cpp : : : <toolset>gcc-mingw:<cxxflags>-Wa,-mbig-obj <debug-symbols>off <toolset>msvc:<cxxflags>/bigobj release ]
         [ run test_reverse_mode_autodiff_basic_math_ops.cpp : : : <toolset>gcc-mingw:<cxxflags>-Wa,-mbig-obj <debug-symbols>off <toolset>msvc:<cxxflags>/bigobj release ]
-        [ run test_reverse_mode_autodiff_basic_math_ops.cpp : : : <toolset>gcc-mingw:<cxxflags>-Wa,-mbig-obj <debug-symbols>off <toolset>msvc:<cxxflags>/bigobj release <define>BOOST_MATH_BUFFER_SIZE=64 : test_reverse_mode_autodiff_basic_math_ops_small_blocks ]
         [ run test_reverse_mode_autodiff_error_functions.cpp : : : <toolset>gcc-mingw:<cxxflags>-Wa,-mbig-obj <debug-symbols>off <toolset>msvc:<cxxflags>/bigobj release ]
     ;
 
