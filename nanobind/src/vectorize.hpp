@@ -9,8 +9,8 @@
 // evaluated in float when np.result_type of the real arguments is float32 (or float16), otherwise in
 // double. Python numbers in give a Python number out, as from the math module; NumPy scalars and 0-d
 // arrays give a NumPy scalar, and arrays an array. Python and NumPy scalars skip the array machinery.
-// Errors follow boost.math.errstate (errors.hpp): by default scalars raise, and for arrays a failed
-// element becomes NaN (an overflow, an infinity) and one RuntimeWarning summarises the failures.
+// Errors follow boost.math.errstate (errors.hpp): by default an overflow gives an infinity, and
+// otherwise scalars raise, and for arrays a failed element becomes NaN and one RuntimeWarning summarises the failures.
 // threads > 1 (0: all cores) splits large arrays across that many threads.
 //
 // Each marker describes one argument: Real is the floating-point type T, Int<I>

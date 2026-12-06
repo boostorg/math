@@ -47,9 +47,11 @@
         T prefix;
         long long e;
         int s;
+        // b - a, which after Kummer's relation is the a we were given:
+        T b_minus_a = b - a;
         if (z < 0)
         {
-           a = b - a;
+           std::swap(a, b_minus_a);
            z = -z;
            prefix = 1;
         }
@@ -65,7 +67,12 @@
            }
            prefix = exp(z - e);
         }
-        if ((fabs(a) < 10) && (fabs(b) < 10))
+        if ((a > 0) && (b > 1) && (fabs(b_minus_a) < 50) && (fabs(b_minus_a) * (std::max)(T(fabs(log(z))), T(fabs(log((std::max)(a, b))))) < tools::log_max_value<T>() / 2))
+        {
+           // Not through lgamma, which loses log(gamma) epsilon:
+           prefix *= pow(z, -b_minus_a) / BOOST_MATH_NAMESPACE::tgamma_delta_ratio(a, b_minus_a, pol);
+        }
+        else if ((fabs(a) < 10) && (fabs(b) < 10))
         {
            prefix *= pow(z, a - b) * BOOST_MATH_NAMESPACE::tgamma(b, pol) / BOOST_MATH_NAMESPACE::tgamma(a, pol);
         }
@@ -91,7 +98,7 @@
         //
         unsigned k = 0;
         T a1_poch(1 - a);
-        T a2_poch(b - a);
+        T a2_poch(b_minus_a);
         T z_mult(1 / z);
         T sum = 0;
         T abs_sum = 0;

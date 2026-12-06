@@ -385,24 +385,25 @@
      }
 
      template <class T, class Policy>
-     T hypergeometric_1F1_large_13_3_6_series(const T& a, const T& b, const T& z, const Policy& pol, long long& log_scaling)
+     T hypergeometric_1F1_large_13_3_6_series(const T& a, const T& b, const T& z, const T& b_minus_a, const Policy& pol, long long& log_scaling)
      {
         BOOST_MATH_STD_USING
         //
         // A&S 13.3.6 is good only when a ~ b, but isn't too fussy on the size of z.
         // So shift b to match a (b shifting seems to be more stable via method of ratios).
+        // The series is a function of b - a, which the caller may know better than b and a give it.
         //
-        int b_shift = itrunc(b - a);
+        int b_shift = itrunc(b_minus_a);
         if ((b_shift < 0) && (b - b_shift != a))
            b_shift -= 1;
         T b_local = b - b_shift;
-        if ((b_local - a - 0.5 <= 0) && (b_local != a))
+        if ((b_minus_a - b_shift - 0.5 <= 0) && (b_local != a))
         {
            // Make sure b_local - a - 0.5 > 0
            b_shift -= 1;
            b_local += 1;
         }
-        T h = BOOST_MATH_NAMESPACE::detail::hypergeometric_1F1_AS_13_3_6(a, b_local, z, T(b_local - a), pol, log_scaling);
+        T h = BOOST_MATH_NAMESPACE::detail::hypergeometric_1F1_AS_13_3_6(a, b_local, z, T(b_minus_a - b_shift), pol, log_scaling);
         return hypergeometric_1F1_shift_on_b(h, a, b_local, z, b_shift, pol, log_scaling);
      }
 
@@ -434,9 +435,12 @@
         // will completely destroy all our digits.
         // Also note that the method fails when b-a is a negative integer unless b is already
         // larger than z and thus does not need shifting.
+        // Within rounding of a negative integer is no better: the shifted b - a then rounds to zero.
         //
         T cost = a + ((b < z) ? T(z - b) : T(0));
-        if((b > 1) && (cost < current_cost) && ((b > z) || !is_negative_integer(b-a)))
+        const T b_minus_a = b - a;
+        const bool near_negative_integer = (b_minus_a < 0.5f) && (fabs(b_minus_a - round(b_minus_a)) < 8 * tools::epsilon<T>() * (fabs(a) + fabs(b)));
+        if((b > 1) && (cost < current_cost) && ((b > z) || !near_negative_integer))
         {
            current_method = method_shifted_series;
            current_cost = cost;
@@ -482,7 +486,7 @@
         case method_gamma:
            return detail::hypergeometric_1F1_large_igamma(a, b, z, T(b - a), pol, log_scaling);
         case method_bessel:
-           return detail::hypergeometric_1F1_large_13_3_6_series(a, b, z, pol, log_scaling);
+           return detail::hypergeometric_1F1_large_13_3_6_series(a, b, z, T(b - a), pol, log_scaling);
         }
         return 0; // We don't get here!
      }
