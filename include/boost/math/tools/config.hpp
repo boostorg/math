@@ -577,7 +577,14 @@ struct non_type {};
 //
 #if defined(BOOST_MATH_STANDALONE) && defined(_GLIBCXX_USE_FLOAT128) && defined(__GNUC__) && defined(__GNUC_MINOR__) && defined(__GNUC_PATCHLEVEL__) && !defined(__STRICT_ANSI__) \
    && !defined(BOOST_MATH_DISABLE_FLOAT128) && !defined(BOOST_MATH_USE_FLOAT128)
-#  define BOOST_MATH_USE_FLOAT128
+// Matches the BOOST_HAS_FLOAT128 detection in Boost.Config, which also requires the libquadmath header
+#  if defined(__has_include)
+#    if __has_include(<quadmath.h>)
+#      define BOOST_MATH_USE_FLOAT128
+#    endif
+#  else
+#    define BOOST_MATH_USE_FLOAT128
+#  endif
 #elif defined(BOOST_HAS_FLOAT128) && !defined(BOOST_MATH_USE_FLOAT128) && !defined(BOOST_MATH_DISABLE_FLOAT128)
 #  define BOOST_MATH_USE_FLOAT128
 #endif
