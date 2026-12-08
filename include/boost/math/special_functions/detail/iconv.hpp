@@ -26,6 +26,12 @@ template <class T, class Policy>
 BOOST_MATH_GPU_ENABLED inline int iconv_imp(T v, Policy const& pol, BOOST_MATH_NAMESPACE::false_type const&)
 {
    BOOST_MATH_STD_USING
+   // As above: NaN and out of range values give 0 rather than raising a rounding error in iround:
+   const T limit {static_cast<T>((BOOST_MATH_NAMESPACE::numeric_limits<int>::max)())};
+   if (!(v > -limit && v < limit))
+   {
+      return 0;
+   }
    return iround(v, pol);
 }
 
