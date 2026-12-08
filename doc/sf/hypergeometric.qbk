@@ -520,17 +520,23 @@ If ['p_abs_error] is not provided, and the error estimate shows that more than h
 likely to be wrong (the relative error estimate is larger than the square root of machine epsilon), then an __evaluation_error is raised
 rather than returning a result which is wrong in most of its digits.
 
-For Gauss [sub 2]F[sub 1] with built-in real floating-point types, the function
-can continue the series to negative arguments outside the unit disk. If either
+For Gauss [sub 2]F[sub 1] with real arguments, the function uses analytic
+continuation outside the unit disk and near `z = 1`. If either
 numerator parameter is strictly between zero and the denominator parameter,
 the [@https://dlmf.nist.gov/15.6.E1 Euler integral] gives a real value for
-all finite negative arguments. The implementation also uses this integral near
-`z = 1` and uses Gauss summation at `z = 1` when the integral converges.
-Terminating Gauss series can be evaluated for negative arguments outside the
-unit disk. For other parameters, [@https://dlmf.nist.gov/15.8.E1 Pfaff's
-transformation] can continue the series on `-4 <= z < -1` when the denominator
-parameter is outside its poles. Arguments on the cut `z > 1` remain outside
-the domain of this real implementation.
+finite negative arguments. The implementation also uses this integral near
+`z = 1` and Gauss summation at `z = 1` when the integral converges.
+For large parameters near `z = 1`, the quadrature can report an
+__evaluation_error if it cannot meet its tolerance.
+
+Terminating Gauss series are polynomials and can be evaluated on either side
+of the unit disk if they terminate before a denominator vanishes. Other Gauss
+functions have a branch cut at `z > 1` and this real implementation rejects
+those arguments. [@https://dlmf.nist.gov/15.8.E1 Pfaff's transformation] covers
+additional parameters on `-4 <= z < -1` when the denominator is outside its
+poles. The transformed series can lose accuracy through cancellation,
+especially for negative denominator parameters. The usual error estimate and
+evaluation-error policy apply.
 
 The `hypergeometric_pFq_precision` functions will calculate `pFq` to a specified number of decimal places, and if `timeout`
 is reached then they raise an __evaluation_error.  Note that while these functions are defined as templates, they
@@ -563,6 +569,7 @@ result.  For other /p/ and /q/ values, predicting the exact locations of the max
 simply restart summation at the point where each b[sub j] passes the origin: this will eventually reach
 all the significant terms of the sum, but the key word may well be "eventually".
 
+The series raises an __evaluation_error if it exhausts the iteration limit.
 The error term /p_abs_error/ is normally simply the sum of the absolute values of each term multiplied
 by machine epsilon for type `Real`.  However,
 if it was necessary for the summation to skip forward, then /p_abs_error/ is adjusted to account for the

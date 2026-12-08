@@ -1,3 +1,4 @@
+// Copyright Pablo Brubeck 2026.
 // Distributed under the Boost Software License, Version 1.0.
 // (See accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
@@ -9,6 +10,7 @@
 #include <boost/math/quadrature/gauss_kronrod.hpp>
 #include <boost/math/special_functions/beta.hpp>
 #include <boost/math/special_functions/fpclassify.hpp>
+#include <boost/math/special_functions/log1p.hpp>
 #ifndef BOOST_MATH_BUILD_MODULE
 #include <algorithm>
 #include <array>
@@ -23,7 +25,6 @@ template <class Real, class Policy>
 std::pair<Real, Real> hypergeometric_2F1_euler(Real a, Real b, Real c, Real z, const Policy& pol)
 {
    BOOST_MATH_STD_USING
-   using std::log1p;
    const char* function = "boost::math::hypergeometric_pFq<%1%>";
    const Real d = c - b;
    const Real normalization = BOOST_MATH_NAMESPACE::lbeta(b, d, pol);
@@ -41,17 +42,20 @@ std::pair<Real, Real> hypergeometric_2F1_euler(Real a, Real b, Real c, Real z, c
    // Use t = exp(u) / (1 + exp(u)) in the Euler integral (DLMF 15.6.1),
    // normalized by 1/B(b,c-b) for the ordinary Gauss function. The
    // transitions of t and (1-z)t / (1-zt) occur at 0 and -log(1-z).
-   const Real shift = log1p(-z);
-   const auto softplus = [](Real u) -> Real {
-      return (std::max)(u, Real(0)) + log1p(exp(-abs(u)));
+   const Real shift = BOOST_MATH_NAMESPACE::log1p(Real(-z), pol);
+   const auto log1p_exp_neg_abs = [&](const Real& u) -> Real {
+      return BOOST_MATH_NAMESPACE::log1p(Real(exp(-abs(u))), pol);
+   };
+   const auto softplus = [&](const Real& u) -> Real {
+      return (std::max)(u, Real(0)) + log1p_exp_neg_abs(u);
    };
    const auto log_weight = [&](Real u) -> Real {
       const Real shifted = u + shift;
-      const Real correction = log1p(exp(-abs(u)));
+      const Real correction = log1p_exp_neg_abs(u);
       const Real log_factor = (u >= 0 && shifted >= 0)
-         ? shift + log1p(exp(-shifted)) - correction
-         : softplus(shifted) - softplus(u);
-      const Real log_density = u < 0 ? b * u : -d * u;
+         ? Real(shift + log1p_exp_neg_abs(shifted) - correction)
+         : Real(softplus(shifted) - softplus(u));
+      const Real log_density = u < 0 ? Real(b * u) : Real(-d * u);
       return log_density - c * correction - a * log_factor;
    };
 
@@ -68,8 +72,8 @@ std::pair<Real, Real> hypergeometric_2F1_euler(Real a, Real b, Real c, Real z, c
       const Real t = exp(-softplus(-u));
       const Real complement = exp(-softplus(u));
       const Real difference = u >= 0
-         ? complement - exp(-softplus(u + shift))
-         : exp(-softplus(-u - shift)) - t;
+         ? Real(complement - exp(-softplus(u + shift)))
+         : Real(exp(-softplus(-u - shift)) - t);
       const Real derivative = (b / derivative_scale) * complement
          - (d / derivative_scale) * t - (a / derivative_scale) * difference;
       if (derivative > 0)
@@ -125,7 +129,7 @@ std::pair<Real, Real> hypergeometric_2F1_euler_shifted(Real a, Real b, Real c, R
    const Real shifted_c = c + shift;
    for (unsigned k = 0; k <= shift; ++k)
    {
-      auto term = hypergeometric_2F1_euler(a + k, b + k, shifted_c + k, z, pol);
+      auto term = hypergeometric_2F1_euler(Real(a + k), Real(b + k), Real(shifted_c + k), z, pol);
       result += coefficient * term.first;
       norm += coefficient * term.second;
       if (k < shift)
