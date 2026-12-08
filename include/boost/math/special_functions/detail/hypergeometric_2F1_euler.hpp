@@ -62,10 +62,11 @@ std::pair<Real, Real> hypergeometric_2F1_euler(Real a, Real b, Real c, Real z, c
    // The derivative of the log weight has one zero. In t, its numerator
    // is quadratic and has opposite signs at 0 and 1.
    const Real center = log(b) - log(d);
+   const Real transition = -shift;
    const Real margin = 8 + log1p(abs(a)) - log((std::min)(Real(1), (std::min)(b, d)));
-   Real lo = (std::min)(center, (std::min)(Real(0), -shift)) - margin;
-   Real hi = (std::max)(center, (std::max)(Real(0), -shift)) + margin;
-   const Real derivative_scale = (std::max)(abs(a), (std::max)(b, d));
+   Real lo = (std::min)(center, (std::min)(Real(0), transition)) - margin;
+   Real hi = (std::max)(center, (std::max)(Real(0), transition)) + margin;
+   const Real derivative_scale = (std::max)(Real(abs(a)), (std::max)(b, d));
    for (int i = 0; i < 32; ++i)
    {
       const Real u = (lo + hi) / 2;
@@ -85,7 +86,7 @@ std::pair<Real, Real> hypergeometric_2F1_euler(Real a, Real b, Real c, Real z, c
    const Real scale = log_weight(mode);
    const auto integrand = [&](Real u) -> Real { return exp(log_weight(u) - scale); };
 
-   std::array<Real, 3> points = {{Real(0), -shift, mode}};
+   std::array<Real, 3> points = {{Real(0), transition, mode}};
    std::sort(points.begin(), points.end());
    static const quadrature::exp_sinh<Real, Policy> tails;
    const Real epsilon = policies::get_epsilon<Real, Policy>();

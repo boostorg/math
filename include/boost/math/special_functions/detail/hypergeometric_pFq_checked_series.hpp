@@ -137,7 +137,7 @@
 #  pragma GCC diagnostic pop
 #endif
 
-     template <class Seq, class Real, class Policy, class Terminal>
+     template <bool ReportIterationLimit = true, class Seq, class Real, class Policy, class Terminal>
      std::pair<Real, Real> hypergeometric_pFq_checked_series_impl(const Seq& aj, const Seq& bj, const Real& z, const Policy& pol, const Terminal& termination, long long& log_scale)
      {
         BOOST_MATH_STD_USING
@@ -176,7 +176,7 @@
                  Real r = policies::raise_domain_error("boost::math::hypergeometric_pFq", "Got p == 1 and q == 0 and |z| > 1, result is imaginary", z, pol);
                  return std::make_pair(r, r);
               }
-              std::pair<Real, Real> r = hypergeometric_pFq_checked_series_impl(aj, bj, Real(1 / z), pol, termination, log_scale);
+              std::pair<Real, Real> r = hypergeometric_pFq_checked_series_impl<ReportIterationLimit>(aj, bj, Real(1 / z), pol, termination, log_scale);
               
               #if (defined(__GNUC__) && __GNUC__ == 13)
               Real mul = pow(-z, Real(-*aj.begin()));
@@ -237,7 +237,7 @@
                        const Real exponent = use_a ? a : b;
                        const Real other = use_a ? b : a;
                        long long transformed_scale = 0;
-                       auto transformed = hypergeometric_pFq_checked_series_impl(
+                       auto transformed = hypergeometric_pFq_checked_series_impl<ReportIterationLimit>(
                           std::initializer_list<Real>{exponent, Real(c - other)},
                           std::initializer_list<Real>{c}, Real(z / (z - 1)), pol, termination, transformed_scale);
                        const Real scale = Real(transformed_scale) - exponent * BOOST_MATH_NAMESPACE::log1p(Real(-z), pol);
@@ -305,7 +305,11 @@
         while (true)
         {
            if (termination(k))
-              return iteration_failure();
+           {
+              if (ReportIterationLimit)
+                 return iteration_failure();
+              break;
+           }
            for (auto ai = aj.begin(); ai != aj.end(); ++ai)
            {
               term *= *ai + k;
@@ -582,7 +586,11 @@
                         break;
                   }
                   if (((diff > tol) || terms_are_growing) && termination(k - s))
-                     return iteration_failure();
+                  {
+                     if (ReportIterationLimit)
+                        return iteration_failure();
+                     break;
+                  }
                } while ((diff > tol) || terms_are_growing);
 
                //std::cout << "Norm loop result = " << std::setprecision(35) << boost::multiprecision::mpfr_float_50(loop_result)* exp(boost::multiprecision::mpfr_float_50(loop_scale)) << std::endl;
@@ -703,7 +711,11 @@
                   }
                   diff = fabs(term / loop_result);
                   if (((diff > tol) || (fabs(term) > fabs(term_m1))) && termination(s - k))
-                     return iteration_failure();
+                  {
+                     if (ReportIterationLimit)
+                        return iteration_failure();
+                     break;
+                  }
                } while ((diff > tol) || (fabs(term) > fabs(term_m1)));
 
                //std::cout << "Norm loop result = " << std::setprecision(35) << boost::multiprecision::mpfr_float_50(loop_result)* exp(boost::multiprecision::mpfr_float_50(loop_scale)) << std::endl;
@@ -769,7 +781,8 @@
      {
         BOOST_MATH_STD_USING
         iteration_terminator term(BOOST_MATH_NAMESPACE::policies::get_max_series_iterations<Policy>());
-        std::pair<Real, Real> result = hypergeometric_pFq_checked_series_impl(aj, bj, z, pol, term, log_scale);
+        // The dedicated 1F1 implementation retains the scaled sum and its cancellation check.
+        std::pair<Real, Real> result = hypergeometric_pFq_checked_series_impl<false>(aj, bj, z, pol, term, log_scale);
         //
         // Check to see how many digits we've lost, if it's more than half, raise an evaluation error -
         // this is an entirely arbitrary cut off, but not unreasonable.

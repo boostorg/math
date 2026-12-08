@@ -6,6 +6,7 @@
 #include "test_pFq.hpp"
 
 #include <boost/multiprecision/cpp_bin_float.hpp>
+#include <boost/multiprecision/cpp_dec_float.hpp>
 
 #if defined(_MSC_FULL_VER) && (_MSC_FULL_VER < 190023026)
 //
@@ -80,12 +81,18 @@ BOOST_AUTO_TEST_CASE(test_gauss_continuation)
    using Real = boost::multiprecision::cpp_bin_float_50;
    BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({Real(-2), Real(3)}, {Real(4)}, Real(2)), Real(2) / 5, Real("1e-47"));
    BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({Real(2), Real(3)}, {Real(3)}, Real(-3)), Real(1) / 16, Real("1e-47"));
+
+   using Decimal = boost::multiprecision::cpp_dec_float_50;
+   BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({Decimal(1), Decimal(1)}, {Decimal(2)}, Decimal(-1)),
+      Decimal(log(Decimal(2))), Decimal("1e-47"));
 }
 
 BOOST_AUTO_TEST_CASE(test_pFq_iteration_limit)
 {
    using boost::math::hypergeometric_pFq;
    using short_series = boost::math::policies::policy<boost::math::policies::max_series_iterations<10>>;
+   BOOST_CHECK_THROW(hypergeometric_pFq({2.}, {3.}, 100., static_cast<double*>(nullptr), short_series{}),
+      boost::math::evaluation_error);
    BOOST_CHECK_THROW(hypergeometric_pFq({2., 3.}, {-0.5}, 0.8, static_cast<double*>(nullptr), short_series{}),
       boost::math::evaluation_error);
    BOOST_CHECK_THROW(hypergeometric_pFq({1., 2., 3.}, {4., 5.}, 0.8, static_cast<double*>(nullptr), short_series{}),
