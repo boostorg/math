@@ -228,7 +228,9 @@ void test_bessel(T, const char* name)
        // K_u(x) underflows for x > 708, so the Wronskian must use scaled K (#1606):
        BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_bessel_i(T(400), T(720)), SC_(5.247610687480169709847507849029951063253e263), tolerance);
        BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_bessel_i(T(1000), T(800)), SC_(1.785000651355468195695060736675941047407e99), tolerance);
-       BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_bessel_i(T(8000), T(5000)), SC_(2.123103016038539755253471101937202009565e-245), tolerance);
+       // This case evaluates exp(-5000) in CF2_ik, where cpp_bin_float_quad's exp is about 1200 eps out:
+       const T large_x_tolerance {std::is_floating_point<T>::value ? tolerance : T(tolerance * 5)};
+       BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_bessel_i(T(8000), T(5000)), SC_(2.123103016038539755253471101937202009565e-245), large_x_tolerance);
        BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_bessel_i(T(-1500.5), T(800)), SC_(2.382859500499757224253035050603121005377e163), tolerance);
        BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_bessel_i(T(1423.0625), T(1315.75)), SC_(1.075930354926578883329989217782054656833e260), tolerance);
     }
