@@ -203,25 +203,6 @@ For large |/a/| and /az/ < 0 the function oscillates like cos(/x/) with /x/ = 2[
 relation when /z/ < 0), and the error is about /x/[epsilon] of its amplitude: the effect of rounding /a/.  An
 __evaluation_error is raised once that reaches a tenth of the amplitude.
 
-When -/a/ is too large for recurrences on /a/ and /b/[super 2] < -/a/, small /z/ > 0 uses Tricomi's Bessel series and larger /z/
-the Airy-type uniform expansion of Frenzen and Wong in the form given by
-[@https://arxiv.org/abs/1609.00829 Gil, Segura and Temme], with cos([pi]/a/) Ai + sin([pi]/a/) Bi for non-integer /a/
-([@https://dlmf.nist.gov/13.21#iii DLMF 13.21(iii)]).  With [nu] = 2/b/ - 4/a/, the turning point of the oscillation, the
-expansion is taken to its terms in 1\/[nu][super 2], which leaves a truncation error of about
-4 (1 + (1 + (/b/-1)[super 4])[nu]\/8/z/)[super 2]\/[nu][super 4] of the amplitude: that is all the accuracy types much wider than `double` get.
-Where that exceeds the rounding error of the phase, the expansion is evaluated for /b/ in \[0.5, 2.5) and
-followed by the recurrence on /b/.  For /z/ > [nu] the recurrence is only stable upwards for integer /a/ and downwards otherwise;
-in the other direction Miller's algorithm is used, or close to the turning point, where that does not converge,
-the recurrence on /a/ and /b/ together.
-In types of up to 64 bits the same is used for smaller -/a/ once that truncation error is below the rounding error of the phase,
-which is about -/az/ > 10[super 6] in `double`, and for /a/ < -100 when /z/ - /b/ is beyond the reach of the recurrences.
-In every case only up to the turning point in /b/ at /b/[super 2] = -4/az/.  Nearly all of this range overflows,
-so it is of use through `log_hypergeometric_1F1`.
-
-Well beyond that turning point, for /b/[super 2] > -8/az/ and /b/ > 0, the function is the minimal solution of the recurrence on /b/
-upwards: the series is summed in double-word arithmetic at /b/ + /N/ with /N/ = -/az/\/8 - /b/, where it cancels little, and the
-recurrence is run downwards.
-
 [h4 Known Issues]
 
 This function is still very much the subject of active research, 
@@ -448,6 +429,25 @@ For /a/ or /b/ < 0 and if all the direct methods have failed, then we use variou
 For ['[sub 1]F[sub 1](-a, b, z)] we can use backwards recursion on /a/ as long as ['b > z], otherwise a more complex scheme is required
 which starts from ['[sub 1]F[sub 1](-a + N, b + M, z)], and recurses backwards in up to 3 stages: first on /a/, then on /a/ and /b/ together,
 and finally on /b/ alone.
+
+When -/a/ is too large for recurrences on /a/ and /b/[super 2] < -/a/, small /z/ > 0 uses Tricomi's Bessel series and larger /z/
+the Airy-type uniform expansion of Frenzen and Wong in the form given by
+[@https://arxiv.org/abs/1609.00829 Gil, Segura and Temme], with cos([pi]/a/) Ai + sin([pi]/a/) Bi for non-integer /a/
+([@https://dlmf.nist.gov/13.21#iii DLMF 13.21(iii)]).  With [nu] = 2/b/ - 4/a/, the turning point of the oscillation, the
+expansion is taken to its terms in 1\/[nu][super 2], which leaves a truncation error of about
+4 (1 + (1 + (/b/-1)[super 4])[nu]\/8/z/)[super 2]\/[nu][super 4] of the amplitude: that is all the accuracy types much wider than `double` get.
+Where that exceeds the rounding error of the phase, the expansion is evaluated for /b/ in \[0.5, 2.5) and
+followed by the recurrence on /b/.  For /z/ > [nu] the recurrence is only stable upwards for integer /a/ and downwards otherwise;
+in the other direction Miller's algorithm is used, or close to the turning point, where that does not converge,
+the recurrence on /a/ and /b/ together.
+In types of up to 64 bits the same is used for smaller -/a/ once that truncation error is below the rounding error of the phase,
+which is about -/az/ > 10[super 6] in `double`, and for /a/ < -100 when /z/ - /b/ is beyond the reach of the recurrences.
+In every case only up to the turning point in /b/ at /b/[super 2] = -4/az/.  Nearly all of this range overflows,
+so it is of use through `log_hypergeometric_1F1`.
+
+Well beyond that turning point, for /b/[super 2] > -8/az/ and /b/ > 0, the function is the minimal solution of the recurrence on /b/
+upwards: the defining series is summed in double-word arithmetic at /b/ + /N/ with /N/ = -/az/\/8 - /b/, where it cancels little, and the
+recurrence is run downwards.
 
 For /b < 0/ we have no good methods in some domains (see the unsolved issues above).
 However in some circumstances we can either use:
