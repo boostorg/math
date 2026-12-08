@@ -14,10 +14,16 @@
 #ifndef BOOST_MATH_BUILD_MODULE
 #include <array>
 #include <cstdint>
+#include <initializer_list>
+#include <limits>
+#include <type_traits>
 #endif
 #include <boost/math/special_functions/gamma.hpp>
 #include <boost/math/special_functions/expm1.hpp>
 #include <boost/math/special_functions/detail/hypergeometric_series.hpp>
+#ifndef BOOST_MATH_HAS_NVRTC
+#include <boost/math/special_functions/detail/hypergeometric_2F1_euler.hpp>
+#endif
 
   BOOST_MATH_NAMESPACE_BEGIN namespace detail {
 
@@ -187,16 +193,91 @@
            }
         }
 
+        bool sum_to_termination = false;
         if (aj.size() > bj.size())
         {
            if (aj.size() == bj.size() + 1)
            {
-              if (fabs(z) > 1)
+              bool terminating_2F1 = false;
+#ifndef BOOST_MATH_HAS_NVRTC
+              if constexpr (std::is_floating_point<Real>::value)
+              {
+                 if (aj.size() == 2 && (z <= -1 || (z > Real(0.9) && z <= 1)) && (BOOST_MATH_NAMESPACE::isfinite)(z))
+                 {
+                    auto i = aj.begin();
+                    const Real a = *i++;
+                    const Real b = *i;
+                    const Real c = *bj.begin();
+                    const bool finite = (BOOST_MATH_NAMESPACE::isfinite)(a)
+                       && (BOOST_MATH_NAMESPACE::isfinite)(b) && (BOOST_MATH_NAMESPACE::isfinite)(c);
+                    terminating_2F1 = finite && ((a <= 0 && floor(a) == a) || (b <= 0 && floor(b) == b));
+                    if (finite && !terminating_2F1)
+                    {
+                       if (a == c || b == c)
+                       {
+                          if (c > 0 || floor(c) != c)
+                          {
+                             const Real exponent = a == c ? b : a;
+                             if (z < 1 || exponent < 0)
+                             {
+                                const Real result = z == 1 ? Real(0) : exp(-exponent * std::log1p(-z));
+                                return {result, result};
+                             }
+                          }
+                       }
+                       if (0 < b && b < c)
+                          return hypergeometric_2F1_euler(a, b, c, z, pol);
+                       if (0 < a && a < c)
+                          return hypergeometric_2F1_euler(b, a, c, z, pol);
+                       if (z > 0 && z < 1 && c > 0 && a >= c && b >= c)
+                       {
+                          // For positive parameters and z, raising c gives a sum with
+                          // positive coefficients. Limit the number of integrals.
+                          const Real smaller = (std::min)(a, b);
+                          if (smaller - c < 8)
+                             return hypergeometric_2F1_euler_shifted((std::max)(a, b), smaller, c, z,
+                                static_cast<unsigned>(smaller - c) + 1, pol);
+                       }
+                       if (z < -1 && z >= -4 && (c > 0 || floor(c) != c))
+                       {
+                          // Pfaff's transformation maps this interval into [1/2, 4/5].
+                          // Use the Euler integral above when available, since it has
+                          // no cancellation and does not need a restricted interval.
+                          // Use the wider built-in type when available because
+                          // the transformed series can have significant cancellation.
+                          using work_type = std::conditional_t<
+                             (std::numeric_limits<Real>::digits < std::numeric_limits<long double>::digits),
+                             long double, Real>;
+                          const bool use_a = abs(a) <= abs(b);
+                          const work_type exponent = use_a ? a : b;
+                          const work_type other = use_a ? b : a;
+                          const work_type argument = z;
+                          long long transformed_scale = 0;
+                          auto transformed = hypergeometric_pFq_checked_series_impl(
+                             std::initializer_list<work_type>{exponent, c - other},
+                             std::initializer_list<work_type>{c}, work_type(argument / (argument - 1)), pol, termination, transformed_scale);
+                          const work_type scale = work_type(transformed_scale) - exponent * std::log1p(-argument);
+                          const auto rescale = [scale](work_type value) -> Real {
+                             if (value == 0)
+                                return Real(value);
+                             const work_type magnitude = exp(log(abs(value)) + scale);
+                             return Real(value < 0 ? -magnitude : magnitude);
+                          };
+                          return {rescale(transformed.first), rescale(transformed.second)};
+                       }
+                    }
+                 }
+              }
+#endif
+              if (fabs(z) > 1 && !terminating_2F1)
               {
                  Real r = policies::raise_domain_error("boost::math::hypergeometric_pFq", "Got p == q+1 and |z| > 1, series does not converge", z, pol);
                  return std::make_pair(r, r);
               }
-              if (fabs(z) == 1)
+              // Outside the unit disk a small polynomial term does not bound
+              // the omitted terms. Sum until the numerator vanishes.
+              sum_to_termination = z < -1 && terminating_2F1;
+              if (fabs(z) == 1 && !terminating_2F1)
               {
                  Real s = 0;
                  for (auto i = bj.begin(); i != bj.end(); ++i)
@@ -222,8 +303,20 @@
            }
         }
 
-        while (!termination(k))
+        while (true)
         {
+           if (termination(k))
+           {
+              if (aj.size() == 2 && bj.size() == 1)
+              {
+                 const Real failure = policies::raise_evaluation_error("boost::math::hypergeometric_pFq<%1%>",
+                    "The Gauss series did not converge within the iteration limit, last result was %1%.",
+                    Real(result * exp(Real(log_scale))), pol);
+                 log_scale = 0;
+                 return {failure, failure};
+              }
+              break;
+           }
            for (auto ai = aj.begin(); ai != aj.end(); ++ai)
            {
               term *= *ai + k;
@@ -274,7 +367,7 @@
               local_scaling -= log_scaling_factor;
            }
            */
-           if ((abs(result * tol) > abs(term)) && (abs(term0) > abs(term)))
+           if (!sum_to_termination && (abs(result * tol) > abs(term)) && (abs(term0) > abs(term)))
               break;
            if (abs_result * tol > abs(result))
            {

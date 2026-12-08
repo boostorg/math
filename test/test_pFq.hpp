@@ -65,6 +65,9 @@ bool has_negative_ab(const Seq& a, const Seq& b)
 template <class T>
 void check_pFq_result(const T& result, const T& norm, const T& expect, const std::initializer_list<T>& a, const std::initializer_list<T>& b, const T& z)
 {
+   if (result == 0 && expect == 0)
+      return; // The relative error estimate is undefined when the result rounds to zero.
+
    //
    // Ideally the error rate we calculate from comparing norm to result
    // should be larger than the actual error.  However, in practice even

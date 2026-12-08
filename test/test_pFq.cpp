@@ -48,3 +48,38 @@ BOOST_AUTO_TEST_CASE( test_main )
 #endif
 }
 
+#if !defined(DISABLE_TESTS) && (!defined(TEST) || TEST == 3)
+BOOST_AUTO_TEST_CASE(test_gauss_continuation)
+{
+   using boost::math::hypergeometric_pFq;
+   constexpr double tolerance = 1e-12;
+
+   // F(1,1;2;z) = -log(1-z)/z, including the two slow series limits.
+   for (double z : {-1e300, -1e50, -1e8, -2.0, -1.0, 0.99, std::nextafter(1.0, 0.0)})
+      BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({1., 1.}, {2.}, z), -std::log1p(-z) / z, tolerance);
+
+   // Euler's transformation reduces this case to (1+4z)/(1-z)^(7/2).
+   BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({1.5, 2.5}, {0.5}, -3.), -11. / 128., tolerance);
+   BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({-2., 3.}, {4.}, -4.), 1. + 6. + 3. * 16. / 5., tolerance);
+   BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({-2., 3.}, {-3.}, -4.), 25., tolerance);
+
+   // High-precision mpmath references for exact and almost integer parameter differences.
+   const double offset = std::ldexp(1., -44);
+   BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({2.25, 1.25}, {4.75}, -1e50), 1.3929635875138252e-62, tolerance);
+   BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({2.25, 1.25 - offset}, {4.75}, -1e50), 1.3929635875228083e-62, tolerance);
+   const double near_one = 1 - std::ldexp(1., -40);
+   BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({1.25, 1.5}, {0.75}, near_one), 1.8442399445203515e24, tolerance);
+   BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({1.25, 1.5}, {0.75 - offset}, near_one), 1.8442399445234162e24, tolerance);
+
+   BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({1., 1.}, {3.}, 1.), 2., tolerance);
+   BOOST_CHECK_THROW(hypergeometric_pFq({1., 1.}, {2.}, 1.), std::domain_error);
+   BOOST_CHECK_THROW(hypergeometric_pFq({1., 1.}, {2.}, 2.), std::domain_error);
+   BOOST_CHECK_THROW(hypergeometric_pFq({1., 2.}, {-3.}, -4.), std::domain_error);
+
+   // A series outside the continuation conditions must signal an exhausted budget.
+   using short_series = boost::math::policies::policy<boost::math::policies::max_series_iterations<10>>;
+   BOOST_CHECK_THROW(hypergeometric_pFq({2., 3.}, {-0.5}, 0.8, static_cast<double*>(nullptr), short_series{}),
+      boost::math::evaluation_error);
+}
+#endif
+

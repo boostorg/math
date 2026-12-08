@@ -520,6 +520,18 @@ If ['p_abs_error] is not provided, and the error estimate shows that more than h
 likely to be wrong (the relative error estimate is larger than the square root of machine epsilon), then an __evaluation_error is raised
 rather than returning a result which is wrong in most of its digits.
 
+For Gauss [sub 2]F[sub 1] with built-in real floating-point types, the function
+can continue the series to negative arguments outside the unit disk. If either
+numerator parameter is strictly between zero and the denominator parameter,
+the [@https://dlmf.nist.gov/15.6.E1 Euler integral] gives a real value for
+all finite negative arguments. The implementation also uses this integral near
+`z = 1` and uses Gauss summation at `z = 1` when the integral converges.
+Terminating Gauss series can be evaluated for negative arguments outside the
+unit disk. For other parameters, [@https://dlmf.nist.gov/15.8.E1 Pfaff's
+transformation] can continue the series on `-4 <= z < -1` when the denominator
+parameter is outside its poles. Arguments on the cut `z > 1` remain outside
+the domain of this real implementation.
+
 The `hypergeometric_pFq_precision` functions will calculate `pFq` to a specified number of decimal places, and if `timeout`
 is reached then they raise an __evaluation_error.  Note that while these functions are defined as templates, they
 require type `Real` to be a *variable-precision* floating-point type: in practice the only type currently supported
