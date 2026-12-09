@@ -521,22 +521,30 @@ likely to be wrong (the relative error estimate is larger than the square root o
 rather than returning a result which is wrong in most of its digits.
 
 For Gauss [sub 2]F[sub 1] with real arguments, the function uses analytic
-continuation outside the unit disk and near `z = 1`. If either
-numerator parameter is strictly between zero and the denominator parameter,
-the [@https://dlmf.nist.gov/15.6.E1 Euler integral] gives a real value for
-finite negative arguments. The implementation also uses this integral near
-`z = 1` and Gauss summation at `z = 1` when the integral converges.
-For large parameters near `z = 1`, the quadrature can report an
-__evaluation_error if it cannot meet its tolerance.
+continuation, so every `z < 1` is supported when the denominator parameter is
+outside its poles, and `z = 1` when the series converges there
+(Gauss's summation theorem). Terminating Gauss series are polynomials and can
+also be evaluated at `z > 1` if they terminate before a denominator vanishes.
+Other Gauss functions have a branch cut at `z > 1` and this real
+implementation rejects those arguments.
 
-Terminating Gauss series are polynomials and can be evaluated on either side
-of the unit disk if they terminate before a denominator vanishes. Other Gauss
-functions have a branch cut at `z > 1` and this real implementation rejects
-those arguments. [@https://dlmf.nist.gov/15.8.E1 Pfaff's transformation] covers
-additional parameters on `-4 <= z < -1` when the denominator is outside its
-poles. The transformed series can lose accuracy through cancellation,
-especially for negative denominator parameters. The usual error estimate and
-evaluation-error policy apply.
+Where the Gauss series converges quickly it is summed first, and a
+transformation replaces it only if it has lost digits to cancellation: the
+choice is made by comparing the error estimates.
+[@https://dlmf.nist.gov/15.8.E1 Pfaff's transformation] maps `z < 0` to
+`z / (z - 1)`, and for `z > 1/2` the function is a sum of two series in
+`1 - z` ([@https://dlmf.nist.gov/15.8.E4 DLMF 15.8.4]), or a single series
+with logarithmic terms ([@https://dlmf.nist.gov/15.8.E10 DLMF 15.8.10]) when
+`c - a - b` is an integer. If these cancel too, and either numerator parameter
+is strictly between zero and the denominator parameter, the
+[@https://dlmf.nist.gov/15.6.E1 Euler integral] is evaluated by quadrature,
+which is accurate but much slower, and can report an __evaluation_error for
+large parameters if it cannot meet its tolerance.
+
+The two series in `1 - z` cancel when `c - a - b` is close to an integer
+without being one, and for `z < 0` every transformation can cancel when both
+numerator parameters are large and the denominator parameter is negative.
+The usual error estimate and evaluation-error policy apply.
 
 The `hypergeometric_pFq_precision` functions will calculate `pFq` to a specified number of decimal places, and if `timeout`
 is reached then they raise an __evaluation_error.  Note that while these functions are defined as templates, they

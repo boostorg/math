@@ -73,6 +73,27 @@ BOOST_AUTO_TEST_CASE(test_gauss_continuation)
    BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({1.25, 1.5}, {0.75}, near_one), 1.8442399445203515e24, tolerance);
    BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({1.25, 1.5}, {0.75 - offset}, near_one), 1.8442399445234162e24, tolerance);
 
+   // Parameters outside the Euler integral, against mpmath. The differences
+   // a - b or c - a - b are integers in the rows marked "log".
+   const double connection[][5] = {
+      {2.5, 3.25, 1.5, -50., -3.1712752911363387454e-6},
+      {2.5, 4.5, 1.25, -10., 0.000056349109125235209211},      // log
+      {3.5, 3.5, 1.25, -2.5, -0.00034783668264907227565},      // log
+      {1.5, 2.25, -0.5, -7., -0.1256056465156377445},
+      {1.5, 2.25, -0.5, -1e30, -6.0873844958241299417e-67},
+      {1.5, 0.25, -2.5, 0.99, -745019537.67385029156},
+      {-0.5, -1.5, 1., 0.95, 1.6656304729352478719},            // log
+      {-0.5, 1.5, 1., 0.99, -1.0591126580579621702},            // log
+      {2.5, 1.25, -0.25, 0.95, -3639793.2250658558487},         // log
+      {-0.5, -1.5, 1., 1., 1.6976527263135502482},              // Gauss summation
+      {9.75, 7.75, 2.125, -0.375, 0.0039001490663634865985},   // the series at z cancels
+      {8.5, -7., 3.75, 0.9995, -0.000045058794445257152924},   // polynomial
+   };
+   for (const auto& row : connection)
+      BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({row[0], row[1]}, {row[2]}, row[3]), row[4], tolerance);
+   // The series at z has no correct digits here and Pfaff's transformation loses three.
+   BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({5.5, 5.25}, {-5.5}, -0.8125), -4.5225419468685424323, 1e-12);
+
    BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({1., 1.}, {3.}, 1.), 2., tolerance);
    BOOST_CHECK_THROW(hypergeometric_pFq({1., 1.}, {2.}, 1.), std::domain_error);
    BOOST_CHECK_THROW(hypergeometric_pFq({1., 1.}, {2.}, 2.), std::domain_error);
@@ -81,6 +102,16 @@ BOOST_AUTO_TEST_CASE(test_gauss_continuation)
    using Real = boost::multiprecision::cpp_bin_float_50;
    BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({Real(-2), Real(3)}, {Real(4)}, Real(2)), Real(2) / 5, Real("1e-47"));
    BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({Real(2), Real(3)}, {Real(3)}, Real(-3)), Real(1) / 16, Real("1e-47"));
+
+   // The logarithmic series needs digamma(-1/2) = 2 - euler - 2 log(2).
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::digamma(Real(-0.5)),
+      2 - boost::math::constants::euler<Real>() - 2 * boost::math::constants::ln_two<Real>(), Real("1e-47"));
+   BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({Real(2.5), Real(4.5)}, {Real(1.25)}, Real(-10)),
+      Real("0.00005634910912523520921076414529359281407753646825869502541"), Real("1e-45"));
+   BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({Real(-0.5), Real(1.5)}, {Real(1)}, Real(0.9375)),
+      Real("-0.4180049505308842749496625343495742993451828814799945031"), Real("1e-45"));
+   BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({Real(1.5), Real(0.75)}, {Real(-2.5)}, Real(0.9375)),
+      Real("-6051443.5"), Real("1e-45"));
 
    using Decimal = boost::multiprecision::cpp_dec_float_50;
    BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({Decimal(1), Decimal(1)}, {Decimal(2)}, Decimal(-1)),

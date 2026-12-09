@@ -42,5 +42,8 @@ BENCHMARK_CAPTURE(hypergeometric_2F1, shifted_euler, 2.25, 2.5, 1.75, 0.99);
 BENCHMARK_CAPTURE(hypergeometric_2F1, negative_euler, 1.25, 0.75, 2.5, -2.0);
 BENCHMARK_CAPTURE(hypergeometric_2F1, far_negative_euler, 1.25, 0.75, 2.5, -1e6);
 BENCHMARK_CAPTURE(hypergeometric_2F1, pfaff, 2.25, 2.5, 1.75, -3.0);
+BENCHMARK_CAPTURE(hypergeometric_2F1, connection, 2.25, 2.5, 1.75, -50.0);
+BENCHMARK_CAPTURE(hypergeometric_2F1, connection_log, 2.25, 4.25, 1.75, -50.0);
+BENCHMARK_CAPTURE(hypergeometric_2F1, connection_near_one, 2.25, 2.5, -1.75, 0.99);
 
 BENCHMARK_MAIN();
