@@ -382,6 +382,8 @@ void test_spots(T, const char* name = nullptr)
          a = ldexp(static_cast<T>(1), 44);
          root_a = ldexp(static_cast<T>(1), 22);
          BOOST_CHECK_CLOSE(::boost::math::lgamma_q(a, a + 40 * root_a), static_cast<T>(-804.603355793058098167983313856739004853690732214167888971700L), tolerance);
+         // Nearer to x = 2a the series in log1pmx is slow to converge, so the prefix doesn't use it:
+         BOOST_CHECK_CLOSE(::boost::math::lgamma_q(a, a + 7 * (a / 8)), static_cast<T>(-4334562303190.69403542123899151423152506470190367727880569304L), tolerance);
       }
    }
 

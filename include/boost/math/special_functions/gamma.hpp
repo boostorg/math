@@ -1923,7 +1923,9 @@ BOOST_MATH_GPU_ENABLED T log_regularised_gamma_prefix(T a, T x, const Policy& po
       return a * log(x) - x - BOOST_MATH_NAMESPACE::lgamma(a, pol);
    T agh = a + static_cast<T>(Lanczos::g()) - T(0.5);
    T d = ((x - a) - static_cast<T>(Lanczos::g()) + T(0.5)) / agh;
-   return a * BOOST_MATH_NAMESPACE::log1pmx(d, pol) + x * static_cast<T>(0.5 - Lanczos::g()) / agh
+   // For d > 1/2 only about two bits cancel in log1p(d) - d, and the series in log1pmx gets slow as d grows:
+   T log_term = d > T(0.5) ? T(BOOST_MATH_NAMESPACE::log1p(d, pol) - d) : T(BOOST_MATH_NAMESPACE::log1pmx(d, pol));
+   return a * log_term + x * static_cast<T>(0.5 - Lanczos::g()) / agh
       + (log(agh) - 1) / 2 - log(Lanczos::lanczos_sum_expG_scaled(a));
 }
 
