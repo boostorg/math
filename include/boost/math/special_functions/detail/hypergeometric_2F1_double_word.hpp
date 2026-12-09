@@ -38,7 +38,7 @@ public:
    // The exponential, logarithm and reciprocal gamma function below are good to twice the precision of double.
    static bool has_functions()
    {
-      return std::numeric_limits<Real>::is_specialized && std::numeric_limits<Real>::radix == 2 && std::numeric_limits<Real>::digits <= 53;
+      return std::numeric_limits<Real>::is_specialized && std::numeric_limits<Real>::radix == 2 && std::numeric_limits<Real>::digits == 53;
    }
 
    // The Gauss series, truncated at `tolerance` relative to its sum, and a bound on its rounding error in units of epsilon.

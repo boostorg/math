@@ -56,6 +56,7 @@ void test_spots_1F0()
    BOOST_CHECK_THROW(boost::math::hypergeometric_pFq_precision({ mp_type(-3.25) }, {}, mp_type(2), 20), std::domain_error);
 
    // 2F1(1, 1; 2; z) = -log(1 - z) / z near z = 1, at one precision and then at a higher one.
+   const unsigned default_precision = mp_type::default_precision();
    for (unsigned digits : { 20u, 200u })
    {
       const mp_type z = mp_type(19) / 20;
@@ -63,6 +64,7 @@ void test_spots_1F0()
       mp_type::default_precision(digits + 10);
       BOOST_CHECK_CLOSE_FRACTION(found, mp_type(-log1p(mp_type(-z)) / z), pow(mp_type(10), -static_cast<int>(digits)));
    }
+   mp_type::default_precision(default_precision);
 }
 
 void test_spots_0F1()

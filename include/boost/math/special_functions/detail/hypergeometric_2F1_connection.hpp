@@ -193,10 +193,20 @@ std::pair<Real, Real> hypergeometric_2F1_connection(const double_word<Real>& a_w
       }
    }
    Real gain = 1;
-   const Real prefactor = hypergeometric_2F1_gamma_ratio(c, Real(1), a, b, pol, &gain) * power() * (fmod(s, Real(2)) == 0 ? -1 : 1);
+   Real prefactor = hypergeometric_2F1_gamma_ratio(c, Real(1), a, b, pol, &gain) * power() * (fmod(s, Real(2)) == 0 ? -1 : 1);
    Real term = s < max_factorial<Real>::value
       ? Real(1 / unchecked_factorial<Real>(itrunc(s, pol)))
       : Real(exp(-BOOST_MATH_NAMESPACE::lgamma(Real(s + 1), pol)));
+   if (prefactor != 0 && !((BOOST_MATH_NAMESPACE::isfinite)(prefactor) && term != 0))
+   {
+      // Gamma(c) overflows against x^s / s!: one exponential for all of them.
+      int sa, sb;
+      const Real la = BOOST_MATH_NAMESPACE::lgamma(a, &sa, pol), lb = BOOST_MATH_NAMESPACE::lgamma(b, &sb, pol);
+      const Real lc = BOOST_MATH_NAMESPACE::lgamma(c, pol), ls = BOOST_MATH_NAMESPACE::lgamma(Real(s + 1), pol);
+      prefactor = sa * sb * (fmod(s, Real(2)) == 0 ? -1 : 1) * exp(lc - la - lb + s * log(x) - ls) * (1 + s_error * log(x) + s * x_error);
+      gain = 1 + abs(la) + abs(lb) + abs(lc) + abs(ls) + abs(s * log(x));
+      term = 1;
+   }
    const Real euler_psi = BOOST_MATH_NAMESPACE::digamma(Real(1), pol);
    const Real psi_s = BOOST_MATH_NAMESPACE::digamma(Real(s + 1), pol);
    const Real psi_a = BOOST_MATH_NAMESPACE::digamma(Real(a + s), pol);

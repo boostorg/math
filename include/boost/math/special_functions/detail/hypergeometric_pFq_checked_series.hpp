@@ -322,8 +322,9 @@
                        if (s > 0)
                        {
                           // Gauss's summation theorem, DLMF 15.4.20.
-                          const Real sum = hypergeometric_2F1_gamma_ratio(c, s, Real(c - a), Real(c - b), pol);
-                          return {sum, Real(abs(sum))};
+                          Real gain = 1;
+                          const Real sum = hypergeometric_2F1_gamma_ratio(c, s, Real(c - a), Real(c - b), pol, &gain);
+                          return {sum, Real(abs(sum) * gain)};
                        }
                     }
                     else
@@ -331,8 +332,18 @@
                        // The series is too slow near the unit circle unless it terminates.
                        const bool slow = fabs(z) > Real(0.9) && !terminating_2F1;
                        value_and_norm f = slow ? transformed() : series(a, b, c, z);
+                       // A polynomial at one of its zeros.
+                       if (terminating_2F1 && f.first == 0)
+                          return f;
                        if (!slow && loss(f) > tolerable_loss)
                           f = better(f, transformed());
+                       else if (fabs(z) < Real(0.99) && loss(f) > tolerable_loss)
+                       {
+                          // The slow series after all; its truncation error is the last term over 1 - |z|.
+                          value_and_norm g = series(a, b, c, z);
+                          g.second /= 1 - fabs(z);
+                          f = better(f, g);
+                       }
                        if (Continue2F1 == 2)
                           return f;
                        if (loss(f) > tolerable_loss && (!std::numeric_limits<Real>::is_specialized || std::numeric_limits<Real>::radix == 2))
@@ -353,7 +364,7 @@
                                 g = wide.series(word{ exponent, Real(0) }, other, word{ c, Real(0) }, arithmetic.divide(word{ z, Real(0) }, arithmetic.negate(one_minus_z)), pol);
                              if (functions && z < -1 && loss(g) > tolerable_loss)
                                 g = better(g, wide.connection(word{ exponent, Real(0) }, other, c, arithmetic.divide(word{ Real(1), Real(0) }, one_minus_z), pol));
-                             const Real mul = pow(Real(1 - z), Real(-exponent));
+                             const Real mul = pow(one_minus_z.hi, Real(-exponent)) * (1 - exponent * one_minus_z.lo / one_minus_z.hi);
                              g.first *= mul;
                              g.second *= mul;
                              f = better(f, g);
@@ -361,7 +372,7 @@
                        }
                        if ((euler || shifted) && loss(f) > tolerable_loss)
                           f = better(f, quadrature());
-                       if (abs(f.first) < tol * f.second)
+                       if (!(abs(f.first) >= tol * f.second))
                           f.first = policies::raise_evaluation_error("boost::math::hypergeometric_pFq<%1%>",
                              "Cancellation is so severe that no bits in the result are correct, last result was %1%", f.first, pol);
                        return f;

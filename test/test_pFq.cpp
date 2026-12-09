@@ -109,6 +109,10 @@ BOOST_AUTO_TEST_CASE(test_gauss_continuation)
 
    // The series at z has no correct digits here and Pfaff's transformation loses three: double-word series.
    BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({5.5, 5.25}, {-5.5}, -0.8125), -4.5225419468685424323, tolerance);
+   // A polynomial at its zero, and Gamma(c) beyond the largest factorial.
+   BOOST_CHECK_EQUAL(hypergeometric_pFq({-1.0, 3.0}, {1.5}, 0.5), 0.0);
+   BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({-0.5, -0.5}, {200.0}, 0.995), 1.0012445224741972847, 1e-12);
+   BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({-0.5, -0.5}, {172.0}, 0.95), 1.0013817656810293, tolerance);
 
    BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({1., 1.}, {3.}, 1.), 2., tolerance);
    BOOST_CHECK_THROW(hypergeometric_pFq({1., 1.}, {2.}, 1.), std::domain_error);
