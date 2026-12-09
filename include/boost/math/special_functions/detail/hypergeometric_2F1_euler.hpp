@@ -23,13 +23,13 @@ BOOST_MATH_NAMESPACE_BEGIN
 namespace detail {
 
 template <class Real, class Policy>
-const quadrature::exp_sinh<Real, Policy>& hypergeometric_2F1_euler_tails(const std::true_type&)
+const quadrature::exp_sinh<Real, Policy>& hypergeometric_2F1_euler_tails(std::true_type)
 {
    static const quadrature::exp_sinh<Real, Policy> tails;
    return tails;
 }
 template <class Real, class Policy>
-quadrature::exp_sinh<Real, Policy> hypergeometric_2F1_euler_tails(const std::false_type&)
+quadrature::exp_sinh<Real, Policy> hypergeometric_2F1_euler_tails(std::false_type)
 {
    return quadrature::exp_sinh<Real, Policy>();
 }

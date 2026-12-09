@@ -87,12 +87,7 @@ template <class T>
 class two_product
 {
 public:
-   two_product() : fused(is_fused()), splitter(0)
-   {
-      BOOST_MATH_STD_USING
-      if (!fused)
-         splitter = ldexp(T(1), (tools::digits<T>() + 1) / 2) + 1;
-   }
+   two_product() : two_product(is_fused()) {}
    void operator()(const T& a, const T& b, T& p, T& e) const
    {
       if (fused)
@@ -116,6 +111,12 @@ public:
       return (((ah * bh - ab) + ah * bl) + al * bh) + al * bl;
    }
 private:
+   explicit two_product(bool fused_) : fused(fused_), splitter(0)
+   {
+      BOOST_MATH_STD_USING
+      if (!fused)
+         splitter = ldexp(T(1), (tools::digits<T>() + 1) / 2) + 1;
+   }
    void split(const T& t, T& hi, T& lo) const
    {
       const T g = splitter * t;
@@ -132,8 +133,22 @@ private:
          T one = static_cast<int>(volatile_one);
          T eps = tools::epsilon<T>();
          T x = one + eps;
-         T eps_squared = 0;
-         return two_product_fma::evaluate(x, x, T(-(one + 2 * eps)), eps_squared, 0) && (eps_squared != 0);
+         T e = 0;
+         if (!two_product_fma::evaluate(x, x, T(-(one + 2 * eps)), e, 0) || (e == 0))
+            return false;
+         // mingw-w64's fmal passes that, but sums its partial products with a rounding each, so check full
+         // mantissas against the unfused path too:
+         const two_product unfused(false);
+         for (int k = 3; k < 67; k += 2)
+         {
+            const T a = one / k, b = one + one / (k + 4), ab = a * b;
+            T p = 0;
+            two_product_fma::evaluate(a, b, T(0), p, 0);
+            two_product_fma::evaluate(a, b, T(-ab), e, 0);
+            if ((p != ab) || (e != unfused.error(a, b, ab)))
+               return false;
+         }
+         return true;
       }();
       return result;
    }
