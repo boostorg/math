@@ -397,6 +397,18 @@ BOOST_MATH_GPU_ENABLED inline T upper_gamma_fraction(T a, T z, T eps)
    return 1 / (z - a + 1 + BOOST_MATH_NAMESPACE::tools::continued_fraction_a(f, eps));
 }
 
+template <class T, class Policy>
+BOOST_MATH_GPU_ENABLED inline T upper_gamma_fraction(T a, T z, T eps, const Policy& pol)
+{
+   // As above, but for when a and z may be close: at z = a this needs O(sqrt(a)) terms,
+   // so limit them in the same way as for a series.
+   upper_incomplete_gamma_fract<T> f(a, z);
+   BOOST_MATH_NAMESPACE::uintmax_t max_terms = policies::get_max_series_iterations<Policy>();
+   T result = 1 / (z - a + 1 + BOOST_MATH_NAMESPACE::tools::continued_fraction_a(f, eps, max_terms));
+   policies::check_series_iterations<T>("boost::math::detail::upper_gamma_fraction<%1%>(%1%, %1%)", max_terms, pol);
+   return result;
+}
+
 template <class T>
 struct lower_incomplete_gamma_series
 {
@@ -1392,9 +1404,14 @@ BOOST_MATH_GPU_ENABLED T gamma_incomplete_imp_final(T a, T x, bool normalised, b
    {
       eval_method = 6;
    }
-   else if ((x > 1000) && ((a < x) || (fabs(a - 50) / x < 1)))
+   else if ((x > 1000) && (a <= x / 2))
    {
-      // calculate Q via asymptotic approximation:
+      //
+      // Calculate Q via asymptotic approximation. Each term is (a - k) / x times the last,
+      // so near x = a this needs O(sqrt(x)) terms, which is slow, loses accuracy, and for
+      // very large x exceeds the iteration limit. Temme's expansion or the continued
+      // fraction is used there instead, see below.
+      //
       invert = !invert;
       eval_method = 7;
    }
@@ -1447,7 +1464,11 @@ BOOST_MATH_GPU_ENABLED T gamma_incomplete_imp_final(T a, T x, bool normalised, b
             // errors from the dominant erfc term as it's (inexact) argument
             // increases in magnitude.
             //
-            if(20 / a > sigma * sigma)
+            // That isn't so when a is very large: the series for P needs O(1 / sigma) terms,
+            // and the prefix they both use loses up to a * epsilon once |x - a| > 10 * sqrt(a),
+            // so use Temme's expansion wherever sigma is small:
+            //
+            if((20 / a > sigma * sigma) || (sigma < 0.02f))
                use_temme = true;
          }
          else if(policies::digits<T, Policy>() <= 64)
@@ -1611,7 +1632,7 @@ BOOST_MATH_GPU_ENABLED T gamma_incomplete_imp_final(T a, T x, bool normalised, b
          if(p_derivative)
             *p_derivative = result;
          if(result != 0)
-            result *= upper_gamma_fraction(a, x, policies::get_epsilon<T, Policy>());
+            result *= upper_gamma_fraction(a, x, policies::get_epsilon<T, Policy>(), pol);
          break;
       }
    case 5:
@@ -1818,6 +1839,12 @@ BOOST_MATH_GPU_ENABLED T gamma_incomplete_imp(T a, T x, bool normalised, bool in
    return gamma_incomplete_imp_final(T(a), T(x), normalised, invert, pol, p_derivative);
 }
 
+// Forward declarations of the log of regularised_gamma_prefix, which is defined below.
+template <class T, class Policy, class Lanczos>
+BOOST_MATH_GPU_ENABLED T log_regularised_gamma_prefix(T a, T x, const Policy& pol, const Lanczos&);
+template <class T, class Policy>
+BOOST_MATH_GPU_ENABLED T log_regularised_gamma_prefix(T a, T x, const Policy& pol, const lanczos::undefined_lanczos&);
+
 // Calculate log of incomplete gamma function
 template <class T, class Policy>
 BOOST_MATH_GPU_ENABLED T lgamma_incomplete_imp(T a, T x, const Policy& pol)
@@ -1838,6 +1865,26 @@ BOOST_MATH_GPU_ENABLED T lgamma_incomplete_imp(T a, T x, const Policy& pol)
 
    if (((x > 1000) || (x > tools::log_max_value<T>() - 10)) && (a + 50 < x))
    {
+      if (a > x / 2)
+      {
+         //
+         // Near x = a the expansion below needs O(sqrt(x)) terms, and a * log(x) - x - lgamma(a)
+         // cancels, so use log(Q), or the continued fraction in logs. As in lgamma_incomplete_lower_imp,
+         // the latter is more accurate except where gamma_q uses Temme's expansion or there's no
+         // Lanczos approximation for the prefix, and works where Q underflows:
+         //
+         typedef typename lanczos::lanczos<T, Policy>::type lanczos_type;
+         constexpr bool accurate_log_prefix = !BOOST_MATH_NAMESPACE::is_same<lanczos_type, lanczos::undefined_lanczos>::value;
+         const bool has_temme = BOOST_MATH_NAMESPACE::numeric_limits<T>::is_specialized && (policies::digits<T, Policy>() <= 113);
+         if (!accurate_log_prefix || (has_temme && (x - a < 0.02f * a)))
+         {
+            typedef typename policies::normalise<Policy, policies::underflow_error<policies::ignore_error> >::type quiet_policy;
+            T q = gamma_q(a, x, quiet_policy());
+            if (q >= tools::min_value<T>())
+               return log(q);
+         }
+         return log_regularised_gamma_prefix(a, x, pol, lanczos_type()) + log(upper_gamma_fraction(a, x, policies::get_epsilon<T, Policy>(), pol));
+      }
       //
       // Take the logarithmic version of the asymtotic expansion:
       //
@@ -1931,9 +1978,12 @@ BOOST_MATH_GPU_ENABLED T lgamma_incomplete_lower_imp(T a, T x, const Policy& pol
       // large a it is more accurate than log(P), since log P is far better conditioned than P
       // there. For smaller a, or without a Lanczos approximation for the prefix, log(P) is the
       // more accurate of the two.
+      // Near x = a, though, the series is slow to converge, and (where it's available) gamma_p uses
+      // Temme's expansion, so log(P) is both faster and more accurate.
       typedef typename lanczos::lanczos<T, Policy>::type lanczos_type;
       constexpr bool accurate_log_prefix = !BOOST_MATH_NAMESPACE::is_same<lanczos_type, lanczos::undefined_lanczos>::value;
-      if(accurate_log_prefix && (x < a) && (a > 1000))
+      const bool has_temme = BOOST_MATH_NAMESPACE::numeric_limits<T>::is_specialized && (policies::digits<T, Policy>() <= 113);
+      if(accurate_log_prefix && (x < a) && (a > 1000) && (!has_temme || (a - x > 0.02f * a)))
          return log_regularised_gamma_prefix(a, x, pol, lanczos_type()) + log(detail::lower_gamma_series(a, x, pol) / a);
       typedef typename policies::normalise<Policy, policies::underflow_error<policies::ignore_error> >::type quiet_policy;
       T p = gamma_p(a, x, quiet_policy());

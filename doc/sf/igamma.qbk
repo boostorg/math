@@ -283,10 +283,10 @@ relations given by Temme.  The zone where these expansions are used is
    
 And:
 
-   (a > 200) && (fabs(x-a)/a < 4.5/sqrt(a))
+   (a > 200) && ((fabs(x-a)/a < 4.5/sqrt(a)) || (fabs(x-a)/a < 0.02))
    
 The latter range is valid for all types up to 128-bit long doubles, and
-is designed to ensure that the result is larger than 10[super -6], the 
+its first part is designed to ensure that the result is larger than 10[super -6], the
 first range is used only for types up to 80-bit long doubles.  These
 domains are narrower than the ones recommended by either Temme or Didonato
 and Morris.  However, using a wider range results in large and inexact
@@ -295,6 +295,11 @@ resulting in significantly larger error rates.  In other words there is a
 fine trade off here between efficiency and error.  The current limits should
 keep the number of terms required by (4) and (5) to no more than ~20
 at double precision.
+
+The limit of 0.02 is only the wider of the two for /a/ greater than 50000.
+There the series (4) is slow to converge, and the leading power terms
+of both (4) and (5), see below, lose accuracy for `fabs(x-a) > 10*sqrt(a)`, so the
+expansion is the more accurate choice however small the result is.
 
 For the normalised incomplete gamma functions, calculation of the 
 leading power terms is central to the accuracy of the function.
@@ -325,11 +330,14 @@ The natural log of the normalized upper incomplete gamma function is computed
 as expected except when the normalized upper incomplete gamma function 
 begins to underflow. This approximately occurs at 
 
-   ((x > 1000) && ((a < x) || (fabs(a - 50) / x < 1))) || ((x > log_max_value<T>() - 10) && (x > a))
+   ((x > 1000) || (x > log_max_value<T>() - 10)) && (a + 50 < x)
 
 in which case an expansion, for large x, of the (non-normalised) upper 
-incomplete gamma function is used. The return is then normalised by subtracting
-the log of the gamma function and adding /a log(x)-x-log(x)/.  
+incomplete gamma function is used if /a <= x/2/. The return is then normalised by subtracting
+the log of the gamma function and adding /a log(x)-x-log(x)/.  Closer to /x = a/ that
+expansion needs O([radic]x) terms, so instead the result is the log of the continued
+fraction (5), with its power terms also calculated in logs, except where Temme's
+expansion gives the normalized upper incomplete gamma function to full accuracy.
 
 `ligamma` and `ligamma_lower` take the logarithm of `tgamma(a, z)` or `tgamma_lower(a, z)` where that is representable.
 Otherwise they add `lgamma(a)` to the logarithm of the regularized function, or of `log1p` of minus its complement when that
