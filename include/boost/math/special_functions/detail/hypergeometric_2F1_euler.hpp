@@ -15,11 +15,24 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <type_traits>
 #include <utility>
 #endif
 
 BOOST_MATH_NAMESPACE_BEGIN
 namespace detail {
+
+template <class Real, class Policy>
+const quadrature::exp_sinh<Real, Policy>& hypergeometric_2F1_euler_tails(const std::true_type&)
+{
+   static const quadrature::exp_sinh<Real, Policy> tails;
+   return tails;
+}
+template <class Real, class Policy>
+quadrature::exp_sinh<Real, Policy> hypergeometric_2F1_euler_tails(const std::false_type&)
+{
+   return quadrature::exp_sinh<Real, Policy>();
+}
 
 template <class Real, class Policy>
 std::pair<Real, Real> hypergeometric_2F1_euler(Real a, Real b, Real c, Real z, const Policy& pol)
@@ -88,7 +101,8 @@ std::pair<Real, Real> hypergeometric_2F1_euler(Real a, Real b, Real c, Real z, c
 
    std::array<Real, 3> points = {{Real(0), transition, mode}};
    std::sort(points.begin(), points.end());
-   static const quadrature::exp_sinh<Real, Policy> tails;
+   // The nodes are fixed at construction, so only a type of fixed precision can share them between calls.
+   const auto& tails = hypergeometric_2F1_euler_tails<Real, Policy>(std::is_floating_point<Real>());
    const Real epsilon = policies::get_epsilon<Real, Policy>();
    // Allow for rounding in the logarithmic weight and the quadrature error estimate.
    const Real tolerance = 256 * epsilon;
@@ -109,12 +123,10 @@ std::pair<Real, Real> hypergeometric_2F1_euler(Real a, Real b, Real c, Real z, c
       }
    }
 
-   const Real result = exp(log(integral) + (scale - normalization));
+   // A quadrature that misses its tolerance is left for the caller to reject by its error estimate.
    if (!(integral > 0) || !(error <= tolerance * integral))
-   {
-      Real failure = policies::raise_evaluation_error(function, "Euler integration did not converge, last result was %1%.", result, pol);
-      return {failure, failure};
-   }
+      return {integral, tools::max_value<Real>()};
+   const Real result = exp(log(integral) + (scale - normalization));
    return {result, result * (1 + error / (epsilon * integral))};
 }
 

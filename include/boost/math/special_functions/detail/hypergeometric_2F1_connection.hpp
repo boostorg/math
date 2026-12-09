@@ -8,11 +8,13 @@
 
 #include <boost/math/special_functions/digamma.hpp>
 #include <boost/math/special_functions/factorials.hpp>
+#include <boost/math/special_functions/fpclassify.hpp>
 #include <boost/math/special_functions/gamma.hpp>
 #include <boost/math/tools/compensated_arithmetic.hpp>
 #ifndef BOOST_MATH_BUILD_MODULE
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <utility>
 #endif
 
@@ -49,65 +51,109 @@ Real hypergeometric_2F1_gamma_ratio(const Real& c, const Real& s, const Real& p,
    return sc * ss * sp * sq * exp(lc + ls - lp - lq);
 }
 
-// The Gauss series in double-word arithmetic, for where it cancels: the sum
-// and, as for the other series, a bound on its error in units of epsilon.
-// The parameters are double words so that differences such as c - b, and
-// Pfaff's z / (z - 1), are not rounded: near a zero of the function that
-// rounding alone would cost as many digits as the cancellation.
+// The Gauss series for |x| < 1 and its sum of absolute terms, summed past
+// the last sign change of a + n, b + n and c + n: when c is just above a
+// negative integer the largest term is the one after c + n passes zero,
+// however small the terms before it. No rescaling: not finite on overflow.
+//
+// The arguments of a transformed series are rounded: the low word of each
+// parameter is the rounding error of its high word, and the argument is
+// x (1 + x_error). The sum is corrected for these to first order, with the
+// derivatives of each term. Near a zero of the function the corrections are
+// as large as the sum.
 template <class Real, class Policy>
-std::pair<Real, Real> hypergeometric_2F1_double_word_series(const double_word<Real>& a, const double_word<Real>& b,
-   const double_word<Real>& c, const double_word<Real>& z, const Policy&)
+std::pair<Real, Real> hypergeometric_2F1_plain_series(const double_word<Real>& a, const double_word<Real>& b,
+   const double_word<Real>& c, const Real& x, const Real& x_error, const Policy&)
 {
    BOOST_MATH_STD_USING
-   const double_word_arithmetic<Real> arithmetic;
    const Real epsilon = policies::get_epsilon<Real, Policy>();
    const Real crossing = (std::max)(Real(-c.hi), (std::max)(Real(-a.hi), Real(-b.hi)));
-   double_word<Real> term{ Real(1), Real(0) }, sum = term;
-   Real abs_sum = 1;
-   Real n = 0;
+   const bool rounded = a.lo != 0 || b.lo != 0 || c.lo != 0 || x_error != 0;
+   Real term = 1, sum = 1, abs_sum = 1, n = 0;
+   Real derivative = 0, correction = 0;
    for (std::uintmax_t iterations = policies::get_max_series_iterations<Policy>(); iterations; --iterations, ++n)
    {
-      const double_word<Real> numerator = arithmetic.multiply(arithmetic.multiply(arithmetic.add(a, n), arithmetic.add(b, n)), z);
-      if (numerator.hi == 0)
-         return {sum.hi, Real(fabs(sum.hi) + 16 * (n + 1) * epsilon * abs_sum)};
-      const double_word<Real> denominator = arithmetic.multiply(arithmetic.add(c, n), Real(n + 1));
-      term = arithmetic.divide(arithmetic.multiply(term, numerator), denominator);
-      sum = arithmetic.add(sum, term);
-      abs_sum += fabs(term.hi);
-      // Past the last sign change of the parameters the ratios of the terms tend to z monotonically.
-      const Real ratio = (std::max)(Real(fabs(numerator.hi / denominator.hi)), Real(fabs(z.hi)));
-      if (n > crossing && ratio < 1 && fabs(term.hi) * ratio <= (1 - ratio) * epsilon * fabs(sum.hi) / 8)
-         return {sum.hi, Real(fabs(sum.hi) + 16 * (n + 1) * epsilon * abs_sum)};
+      // Where c + n nearly vanishes the low word is no small correction, but there the sum is exact and it can be added.
+      const Real an = a.hi + n, bn = b.hi + n, c_sum = c.hi + n, cn = c_sum + c.lo, c_error = c.lo - (cn - c_sum);
+      const Real ratio = an * bn * x / (cn * (n + 1));
+      if (ratio == 0)
+         return {Real(sum + correction), abs_sum};
+      term *= ratio;
+      sum += term;
+      abs_sum += fabs(term);
+      if (rounded)
+      {
+         // The relative change of this term.
+         derivative += a.lo / an + b.lo / bn - c_error / cn + x_error;
+         correction += term * derivative;
+      }
+      // Past the crossing the ratios tend to x monotonically.
+      const Real bound = (std::max)(Real(fabs(ratio)), Real(fabs(x)));
+      if (n > crossing && bound < 1 && fabs(term) * bound <= (1 - bound) * epsilon * fabs(sum) / 8)
+         return {Real(sum + correction), abs_sum};
    }
-   return {sum.hi, tools::max_value<Real>()};
+   return {sum, std::numeric_limits<Real>::infinity()};
 }
 
 // F(a,b;c;1-x) from series in x for 0 < x < 1/2. If a or b is a
-// non-positive integer then c-a-b must not be an integer. `series(a, b, c, x)` sums the Gauss series and
-// returns the sum and the sum of the absolute values of its terms.
+// non-positive integer then c-a-b must not be an integer.
+// `ca`, `cb` and `s` are c - a, c - b and c - a - b. Each double word is a
+// rounded value and its rounding error, as for the series above; at small x
+// the errors of s and x are multiplied by log(x) in x^s.
+// `series(a, b, c, x)` sums the Gauss series with rescaling and returns the
+// sum and the sum of the absolute values of its terms.
 template <class Real, class Policy, class Series>
-std::pair<Real, Real> hypergeometric_2F1_connection(Real a, Real b, const Real& c, const Real& x, const Policy& pol, const Series& series)
+std::pair<Real, Real> hypergeometric_2F1_connection(const double_word<Real>& a_word, const double_word<Real>& b_word,
+   const double_word<Real>& ca, const double_word<Real>& cb, const Real& c, const double_word<Real>& s_word,
+   const double_word<Real>& x_word, const Policy& pol, const Series& series)
 {
    BOOST_MATH_STD_USING
-   Real s = c - a - b;
+   using word = double_word<Real>;
+   const Real x = x_word.hi, x_error = x_word.lo / x_word.hi;
+   Real a = a_word.hi, b = b_word.hi, s = s_word.hi, s_error = s_word.lo;
+   const auto power = [&]() -> Real { return pow(x, s) * (1 + s_error * log(x) + s * x_error); };
    if (floor(s) != s)
    {
+      const auto sum = [&](const word& p, const word& q, const word& r) {
+         const std::pair<Real, Real> f = hypergeometric_2F1_plain_series(p, q, r, x, x_error, pol);
+         return (BOOST_MATH_NAMESPACE::isfinite)(f.first) && (BOOST_MATH_NAMESPACE::isfinite)(f.second) ? f : series(p.hi, q.hi, r.hi, x);
+      };
       // DLMF 15.8.4.
       Real norm1 = 1;
       Real norm2 = 1;
-      const Real g1 = hypergeometric_2F1_gamma_ratio(c, s, Real(c - a), Real(c - b), pol, &norm1);
-      const Real g2 = hypergeometric_2F1_gamma_ratio(c, Real(-s), a, b, pol, &norm2) * pow(x, s);
+      Real g1 = hypergeometric_2F1_gamma_ratio(c, s, ca.hi, cb.hi, pol, &norm1);
+      Real g2 = hypergeometric_2F1_gamma_ratio(c, Real(-s), a, b, pol, &norm2) * power();
+      // The same corrections for the gamma functions: Gamma(t + error) / Gamma(t), to first order
+      // apart from the factor of the nearest pole, which is exact.
+      const auto change = [&](const Real& t, const Real& error) -> Real {
+         if (error == 0)
+            return 1;
+         Real factor = 1, psi = BOOST_MATH_NAMESPACE::digamma(t, pol);
+         const Real distance = t - floor(t + Real(0.5));
+         if (t < Real(0.5) && distance != 0)
+         {
+            factor = distance / (distance + error);
+            psi += 1 / distance;
+         }
+         return factor * (1 + psi * error);
+      };
+      if (g1 != 0)
+         g1 *= change(s, s_error) / (change(ca.hi, ca.lo) * change(cb.hi, cb.lo));
+      if (g2 != 0)
+         g2 *= change(Real(-s), Real(-s_error)) / (change(a, a_word.lo) * change(b, b_word.lo));
       Real value = 0;
       Real norm = 0;
       if (g2 != 0)
       {
-         const std::pair<Real, Real> f2 = series(Real(c - a), Real(c - b), Real(1 + s), x);
+         const Real above = 1 + s;
+         const std::pair<Real, Real> f2 = sum(ca, cb, word{ above, Real(two_sum_error(Real(1), s, above) + s_error) });
          value += g2 * f2.first;
          norm += abs(g2) * norm2 * f2.second;
       }
       if (g1 != 0)
       {
-         const std::pair<Real, Real> f1 = series(a, b, Real(1 - s), x);
+         const Real below = 1 - s;
+         const std::pair<Real, Real> f1 = sum(a_word, b_word, word{ below, Real(two_sum_error(Real(1), Real(-s), below) - s_error) });
          value += g1 * f1.first;
          norm += abs(g1) * norm1 * f1.second;
       }
@@ -118,10 +164,11 @@ std::pair<Real, Real> hypergeometric_2F1_connection(Real a, Real b, const Real& 
    if (s < 0)
    {
       // Euler's transformation, DLMF 15.8.1.
-      scale = pow(x, s);
-      a = c - a;
-      b = c - b;
+      scale = power();
+      a = ca.hi;
+      b = cb.hi;
       s = -s;
+      s_error = -s_error;
       if (hypergeometric_2F1_is_pole(a) || hypergeometric_2F1_is_pole(b))
       {
          const std::pair<Real, Real> polynomial = series(a, b, c, Real(1 - x));
@@ -146,7 +193,7 @@ std::pair<Real, Real> hypergeometric_2F1_connection(Real a, Real b, const Real& 
       }
    }
    Real gain = 1;
-   const Real prefactor = hypergeometric_2F1_gamma_ratio(c, Real(1), a, b, pol, &gain) * pow(x, s) * (fmod(s, Real(2)) == 0 ? -1 : 1);
+   const Real prefactor = hypergeometric_2F1_gamma_ratio(c, Real(1), a, b, pol, &gain) * power() * (fmod(s, Real(2)) == 0 ? -1 : 1);
    Real term = s < max_factorial<Real>::value
       ? Real(1 / unchecked_factorial<Real>(itrunc(s, pol)))
       : Real(exp(-BOOST_MATH_NAMESPACE::lgamma(Real(s + 1), pol)));

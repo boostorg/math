@@ -22,6 +22,7 @@
 #include <boost/math/special_functions/detail/hypergeometric_series.hpp>
 #include <boost/math/special_functions/detail/hypergeometric_2F1_euler.hpp>
 #include <boost/math/special_functions/detail/hypergeometric_2F1_connection.hpp>
+#include <boost/math/special_functions/detail/hypergeometric_2F1_double_word.hpp>
 
   BOOST_MATH_NAMESPACE_BEGIN namespace detail {
 
@@ -138,7 +139,9 @@
 #  pragma GCC diagnostic pop
 #endif
 
-     template <bool ReportIterationLimit = true, bool Continue2F1 = true, class Seq, class Real, class Policy, class Terminal>
+     // Continue2F1: 0 sums the series as it is, 1 continues the Gauss function, and 2 does so in working
+     // precision only, for arguments that a transformation has already rounded.
+     template <bool ReportIterationLimit = true, int Continue2F1 = 1, class Seq, class Real, class Policy, class Terminal>
      std::pair<Real, Real> hypergeometric_pFq_checked_series_impl(const Seq& aj, const Seq& bj, const Real& z, const Policy& pol, const Terminal& termination, long long& log_scale)
      {
         BOOST_MATH_STD_USING
@@ -227,10 +230,10 @@
                        return (BOOST_MATH_NAMESPACE::isfinite)(ratio) ? ratio : tools::max_value<Real>();
                     };
                     const auto better = [&](const value_and_norm& u, const value_and_norm& v) { return loss(v) < loss(u) ? v : u; };
-                    const Real tolerable_loss = 64;
+                    const Real tolerable_loss = 8;
                     const auto series = [&](const Real& p, const Real& q, const Real& r, const Real& x) {
                        long long scale = 0;
-                       value_and_norm f = hypergeometric_pFq_checked_series_impl<ReportIterationLimit, false>(
+                       value_and_norm f = hypergeometric_pFq_checked_series_impl<ReportIterationLimit, 0>(
                           std::initializer_list<Real>{p, q}, std::initializer_list<Real>{r}, x, pol, termination, scale);
                        if (scale != 0)
                        {
@@ -253,15 +256,29 @@
                     };
                     // Pfaff's transformation maps z < 0 to w = z / (z - 1) in (0, 1).
                     // For w > 0.9 the series is in 1 - w = 1 / (1 - z), which is formed directly.
+                    using word = double_word<Real>;
+                    const double_word_arithmetic<Real> arithmetic;
                     const auto pfaff = [&](const Real& exponent, const Real& other) {
+                       // The rounding errors of 1 - z, z / (z - 1) and c - other are carried into the series and the powers.
+                       const word one_minus_z = arithmetic.two_sum(Real(1), Real(-z));
+                       const word difference = arithmetic.two_sum(c, Real(-other)), s = arithmetic.two_sum(other, Real(-exponent));
+                       const bool polynomial = hypergeometric_2F1_is_pole(exponent) || hypergeometric_2F1_is_pole(difference.hi);
                        long long scale = 0;
-                       const bool polynomial = hypergeometric_2F1_is_pole(exponent) || hypergeometric_2F1_is_pole(Real(c - other));
-                       value_and_norm f = z < -9 && !(polynomial && floor(Real(other - exponent)) == other - exponent)
-                          ? hypergeometric_2F1_connection(exponent, Real(c - other), c, Real(1 / (1 - z)), pol, series)
-                          : hypergeometric_pFq_checked_series_impl<ReportIterationLimit>(
-                             std::initializer_list<Real>{exponent, Real(c - other)},
-                             std::initializer_list<Real>{c}, Real(z / (z - 1)), pol, termination, scale);
-                       Real mul = pow(Real(1 - z), Real(-exponent));
+                       value_and_norm f;
+                       if (z < -1 && !(polynomial && floor(s.hi) == s.hi))
+                          f = hypergeometric_2F1_connection(word{ exponent, Real(0) }, difference, arithmetic.two_sum(c, Real(-exponent)),
+                             word{ other, Real(0) }, c, s, arithmetic.divide(word{ Real(1), Real(0) }, one_minus_z), pol, series);
+                       else
+                       {
+                          const word w = arithmetic.divide(word{ z, Real(0) }, arithmetic.negate(one_minus_z));
+                          if (w.hi <= Real(0.5))
+                             f = hypergeometric_2F1_plain_series(word{ exponent, Real(0) }, difference, word{ c, Real(0) }, w.hi, Real(w.lo / w.hi), pol);
+                          if (!(w.hi <= Real(0.5)) || !(BOOST_MATH_NAMESPACE::isfinite)(f.first) || !(BOOST_MATH_NAMESPACE::isfinite)(f.second))
+                             f = hypergeometric_pFq_checked_series_impl<ReportIterationLimit, 2>(
+                                std::initializer_list<Real>{exponent, difference.hi},
+                                std::initializer_list<Real>{c}, w.hi, pol, termination, scale);
+                       }
+                       Real mul = pow(one_minus_z.hi, Real(-exponent)) * (1 - exponent * one_minus_z.lo / one_minus_z.hi);
                        if (scale != 0)
                           mul *= exp(Real(scale));
                        f.first *= mul;
@@ -271,9 +288,14 @@
                     const auto transformed = [&]() {
                        value_and_norm f;
                        const Real s = c - a - b;
+                       const auto connect = [&]() {
+                          const word ca = arithmetic.two_sum(c, Real(-a));
+                          return hypergeometric_2F1_connection(word{ a, Real(0) }, word{ b, Real(0) }, ca, arithmetic.two_sum(c, Real(-b)), c,
+                             arithmetic.add(ca, Real(-b)), arithmetic.two_sum(Real(1), Real(-z)), pol, series);
+                       };
                        const bool connection = !terminating_2F1 || floor(s) != s;
                        if (z > Real(0.5))
-                          f = connection ? hypergeometric_2F1_connection(a, b, c, Real(1 - z), pol, series) : series(a, b, c, z);
+                          f = connection ? connect() : series(a, b, c, z);
                        else if (z > 0)
                        {
                           // Euler's transformation, DLMF 15.8.1.
@@ -282,7 +304,7 @@
                           f.first *= mul;
                           f.second *= mul;
                           if (z > Real(0.3) && connection && loss(f) > tolerable_loss)
-                             f = better(f, hypergeometric_2F1_connection(a, b, c, Real(1 - z), pol, series));
+                             f = better(f, connect());
                        }
                        else
                        {
@@ -311,25 +333,30 @@
                        value_and_norm f = slow ? transformed() : series(a, b, c, z);
                        if (!slow && loss(f) > tolerable_loss)
                           f = better(f, transformed());
+                       if (Continue2F1 == 2)
+                          return f;
                        if (loss(f) > tolerable_loss && (!std::numeric_limits<Real>::is_specialized || std::numeric_limits<Real>::radix == 2))
                        {
-                          using word = double_word<Real>;
-                          const double_word_arithmetic<Real> arithmetic;
+                          const hypergeometric_2F1_double_word<Real> wide;
+                          const bool functions = wide.has_functions() && (std::max)(Real(fabs(a)), (std::max)(Real(fabs(b)), Real(fabs(c)))) < 50;
                           if (!slow)
-                             f = better(f, hypergeometric_2F1_double_word_series(word{ a, Real(0) }, word{ b, Real(0) }, word{ c, Real(0) }, word{ z, Real(0) }, pol));
-                          else if (z < 0 && z >= -9)
+                             f = better(f, wide.series(word{ a, Real(0) }, word{ b, Real(0) }, word{ c, Real(0) }, word{ z, Real(0) }, pol));
+                          if (z > Real(0.5) && functions && loss(f) > tolerable_loss)
+                             f = better(f, wide.connection(word{ a, Real(0) }, word{ b, Real(0) }, c, word{ Real(1 - z), Real(0) }, pol));
+                          for (int second = 0; second < 2 && z < 0 && loss(f) > tolerable_loss; ++second)
                           {
-                             const word w = arithmetic.divide(word{ z, Real(0) }, arithmetic.two_sum(z, Real(-1)));
-                             for (int second = 0; second < 2; ++second)
-                             {
-                                const Real exponent = second ? b : a;
-                                value_and_norm g = hypergeometric_2F1_double_word_series(word{ exponent, Real(0) },
-                                   arithmetic.two_sum(c, Real(second ? -a : -b)), word{ c, Real(0) }, w, pol);
-                                const Real mul = pow(Real(1 - z), Real(-exponent));
-                                g.first *= mul;
-                                g.second *= mul;
-                                f = better(f, g);
-                             }
+                             // Pfaff's transformation, with 1 - z and c - b exact.
+                             const Real exponent = second ? b : a;
+                             const word other = arithmetic.two_sum(c, Real(second ? -a : -b)), one_minus_z = arithmetic.two_sum(Real(1), Real(-z));
+                             value_and_norm g{ f.first, tools::max_value<Real>() };
+                             if (z >= -9)
+                                g = wide.series(word{ exponent, Real(0) }, other, word{ c, Real(0) }, arithmetic.divide(word{ z, Real(0) }, arithmetic.negate(one_minus_z)), pol);
+                             if (functions && z < -1 && loss(g) > tolerable_loss)
+                                g = better(g, wide.connection(word{ exponent, Real(0) }, other, c, arithmetic.divide(word{ Real(1), Real(0) }, one_minus_z), pol));
+                             const Real mul = pow(Real(1 - z), Real(-exponent));
+                             g.first *= mul;
+                             g.second *= mul;
+                             f = better(f, g);
                           }
                        }
                        if ((euler || shifted) && loss(f) > tolerable_loss)

@@ -46,5 +46,6 @@ BENCHMARK_CAPTURE(hypergeometric_2F1, connection, 2.25, 2.5, 1.75, -50.0);
 BENCHMARK_CAPTURE(hypergeometric_2F1, connection_log, 2.25, 4.25, 1.75, -50.0);
 BENCHMARK_CAPTURE(hypergeometric_2F1, connection_near_one, 2.25, 2.5, -1.75, 0.99);
 BENCHMARK_CAPTURE(hypergeometric_2F1, double_word, 9.0625, 13.625, 4.5, -0.6875);
+BENCHMARK_CAPTURE(hypergeometric_2F1, double_word_connection, 2.5, 4.5 + 0x1p-30, 1.25, -10.0);
 
 BENCHMARK_MAIN();

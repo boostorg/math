@@ -91,6 +91,22 @@ BOOST_AUTO_TEST_CASE(test_gauss_continuation)
    };
    for (const auto& row : connection)
       BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({row[0], row[1]}, {row[2]}, row[3]), row[4], tolerance);
+   // Differences within 2^-30 or 2^-44 of an integer, where the two series in 1 - z cancel,
+   // then inputs 2^-22 from a zero in z: both need the connection formula in double-word arithmetic.
+   const double close = std::ldexp(1., -30), closer = std::ldexp(1., -44);
+   const double double_word[][5] = {
+      {2.5, 4.5 + close, 1.25, -10., 0.000056349109115499781806},
+      {-0.5, 1.5, 1 + close, 0.95, -0.50126790834721806867},
+      {-0.5, 1.5 + closer, 1., 1 - close, -6.2283708553671551644},
+      {2.5, 1.25, -0.25 - closer, 0.95, -3639793.225066122445},
+      {4.8125, -4.5625, -0.3125, 0.9609415699321281, 0.00025190725704221193093},
+      {-2.3125, -1.5625, -3.9375, 0.96361782660818, -1.3292619097150563138e-6},
+      {-1.0625, -3.8125, 4.4375, -16.31622490427579, 6.4030919493792580674e-6},
+      {4.0625, 2.4375, -0.6875, -22.859039039355896, -9.6292525745764218599e-11},
+   };
+   for (const auto& row : double_word)
+      BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({row[0], row[1]}, {row[2]}, row[3]), row[4], tolerance);
+
    // The series at z has no correct digits here and Pfaff's transformation loses three: double-word series.
    BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({5.5, 5.25}, {-5.5}, -0.8125), -4.5225419468685424323, tolerance);
 

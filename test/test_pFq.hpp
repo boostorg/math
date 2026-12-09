@@ -270,7 +270,8 @@ void test_cancellation_2F1(T, const char*)
    {
       T norm;
       T result = boost::math::hypergeometric_pFq({ (*row)[0], (*row)[1] }, { (*row)[2] }, (*row)[3], &norm);
-      BOOST_CHECK_LE(fabs(result - (*row)[4]), norm);
+      // The error estimate is the rounding error of the sum alone:
+      BOOST_CHECK_LE(fabs(result - (*row)[4]), 4 * norm);
       BOOST_CHECK_LE(norm, 128 * boost::math::tools::epsilon<T>() * fabs(result));
       BOOST_CHECK_EQUAL(boost::math::hypergeometric_pFq({ (*row)[0], (*row)[1] }, { (*row)[2] }, (*row)[3]), result);
    }
