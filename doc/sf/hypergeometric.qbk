@@ -520,6 +520,33 @@ If ['p_abs_error] is not provided, and the error estimate shows that more than h
 likely to be wrong (the relative error estimate is larger than the square root of machine epsilon), then an __evaluation_error is raised
 rather than returning a result which is wrong in most of its digits.
 
+For Gauss [sub 2]F[sub 1] with real arguments, the function uses analytic
+continuation, so every `z < 1` is supported when the denominator parameter is
+outside its poles, and `z = 1` when the series converges there
+(Gauss's summation theorem). Terminating Gauss series are polynomials and can
+also be evaluated at `z > 1` if they terminate before a denominator vanishes.
+Other Gauss functions have a branch cut at `z > 1` and this real
+implementation rejects those arguments.
+
+Where the Gauss series converges quickly it is summed first, and a
+transformation replaces it only if it has lost digits to cancellation: the
+choice is made by comparing the error estimates.
+[@https://dlmf.nist.gov/15.8.E1 Pfaff's transformation] maps `z < 0` to
+`z / (z - 1)`, and for `z > 1/2` the function is a sum of two series in
+`1 - z` ([@https://dlmf.nist.gov/15.8.E4 DLMF 15.8.4]), or a single series
+with logarithmic terms ([@https://dlmf.nist.gov/15.8.E10 DLMF 15.8.10]) when
+`c - a - b` is an integer. Each is summed in working precision first.
+They cancel near a zero of the function, and the two series in `1 - z` also
+cancel when `c - a - b` is close to an integer without being one. The same
+formulas are then evaluated in double-word arithmetic, which for `double`
+recovers full precision in both cases; types wider than `double` have this
+for `-9 <= z <= 0.9` only. Failing that, if either numerator parameter
+is strictly between zero and the denominator parameter, the
+[@https://dlmf.nist.gov/15.6.E1 Euler integral] is evaluated by quadrature,
+which is much slower.
+
+The usual error estimate and evaluation-error policy apply.
+
 The `hypergeometric_pFq_precision` functions will calculate `pFq` to a specified number of decimal places, and if `timeout`
 is reached then they raise an __evaluation_error.  Note that while these functions are defined as templates, they
 require type `Real` to be a *variable-precision* floating-point type: in practice the only type currently supported
@@ -551,6 +578,7 @@ result.  For other /p/ and /q/ values, predicting the exact locations of the max
 simply restart summation at the point where each b[sub j] passes the origin: this will eventually reach
 all the significant terms of the sum, but the key word may well be "eventually".
 
+The series raises an __evaluation_error if it exhausts the iteration limit.
 The error term /p_abs_error/ is normally simply the sum of the absolute values of each term multiplied
 by machine epsilon for type `Real`.  However,
 if it was necessary for the summation to skip forward, then /p_abs_error/ is adjusted to account for the

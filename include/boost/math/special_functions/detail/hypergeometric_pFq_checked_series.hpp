@@ -12,12 +12,17 @@
 #endif
 
 #ifndef BOOST_MATH_BUILD_MODULE
+#include <algorithm>
 #include <array>
 #include <cstdint>
+#include <initializer_list>
 #endif
 #include <boost/math/special_functions/gamma.hpp>
 #include <boost/math/special_functions/expm1.hpp>
 #include <boost/math/special_functions/detail/hypergeometric_series.hpp>
+#include <boost/math/special_functions/detail/hypergeometric_2F1_euler.hpp>
+#include <boost/math/special_functions/detail/hypergeometric_2F1_connection.hpp>
+#include <boost/math/special_functions/detail/hypergeometric_2F1_double_word.hpp>
 
   BOOST_MATH_NAMESPACE_BEGIN namespace detail {
 
@@ -134,7 +139,9 @@
 #  pragma GCC diagnostic pop
 #endif
 
-     template <class Seq, class Real, class Policy, class Terminal>
+     // Continue2F1: 0 sums the series as it is, 1 continues the Gauss function, and 2 does so in working
+     // precision only, for arguments that a transformation has already rounded.
+     template <bool ReportIterationLimit = true, int Continue2F1 = 1, class Seq, class Real, class Policy, class Terminal>
      std::pair<Real, Real> hypergeometric_pFq_checked_series_impl(const Seq& aj, const Seq& bj, const Real& z, const Policy& pol, const Terminal& termination, long long& log_scale)
      {
         BOOST_MATH_STD_USING
@@ -173,7 +180,7 @@
                  Real r = policies::raise_domain_error("boost::math::hypergeometric_pFq", "Got p == 1 and q == 0 and |z| > 1, result is imaginary", z, pol);
                  return std::make_pair(r, r);
               }
-              std::pair<Real, Real> r = hypergeometric_pFq_checked_series_impl(aj, bj, Real(1 / z), pol, termination, log_scale);
+              std::pair<Real, Real> r = hypergeometric_pFq_checked_series_impl<ReportIterationLimit>(aj, bj, Real(1 / z), pol, termination, log_scale);
               
               #if (defined(__GNUC__) && __GNUC__ == 13)
               Real mul = pow(-z, Real(-*aj.begin()));
@@ -187,16 +194,200 @@
            }
         }
 
+        bool sum_to_termination = false;
         if (aj.size() > bj.size())
         {
            if (aj.size() == bj.size() + 1)
            {
-              if (fabs(z) > 1)
+              bool terminating_2F1 = false;
+              if (aj.size() == 2 && (BOOST_MATH_NAMESPACE::isfinite)(z))
+              {
+                 auto i = aj.begin();
+                 const Real a = *i++;
+                 const Real b = *i;
+                 const Real c = *bj.begin();
+                 const bool finite = (BOOST_MATH_NAMESPACE::isfinite)(a)
+                    && (BOOST_MATH_NAMESPACE::isfinite)(b) && (BOOST_MATH_NAMESPACE::isfinite)(c);
+                 terminating_2F1 = finite && (hypergeometric_2F1_is_pole(a) || hypergeometric_2F1_is_pole(b));
+                 if (Continue2F1 && finite && z <= 1 && !hypergeometric_2F1_is_pole(c))
+                 {
+                    if (a == c || b == c)
+                    {
+                       const Real exponent = a == c ? b : a;
+                       if (z < 1 || exponent < 0)
+                       {
+                          const Real binomial = z == 1 ? Real(0)
+                             : Real(exp(-exponent * BOOST_MATH_NAMESPACE::log1p(Real(-z), pol)));
+                          return {binomial, binomial};
+                       }
+                    }
+                    // The Gauss series is slow near the unit circle and can cancel
+                    // anywhere, so each transformation is judged by the ratio of
+                    // the sum of its absolute terms to its result.
+                    using value_and_norm = std::pair<Real, Real>;
+                    const auto loss = [](const value_and_norm& v) -> Real {
+                       const Real ratio = v.second / abs(v.first);
+                       return (BOOST_MATH_NAMESPACE::isfinite)(ratio) ? ratio : tools::max_value<Real>();
+                    };
+                    const auto better = [&](const value_and_norm& u, const value_and_norm& v) { return loss(v) < loss(u) ? v : u; };
+                    const Real tolerable_loss = 8;
+                    const auto series = [&](const Real& p, const Real& q, const Real& r, const Real& x) {
+                       long long scale = 0;
+                       value_and_norm f = hypergeometric_pFq_checked_series_impl<ReportIterationLimit, 0>(
+                          std::initializer_list<Real>{p, q}, std::initializer_list<Real>{r}, x, pol, termination, scale);
+                       if (scale != 0)
+                       {
+                          const Real mul = exp(Real(scale));
+                          f.first *= mul;
+                          f.second *= mul;
+                       }
+                       return f;
+                    };
+                    // The quadratures are accurate but slow, so they are the last resort.
+                    const bool euler = (0 < b && b < c) || (0 < a && a < c);
+                    const Real smaller = (std::min)(a, b);
+                    // Raising c gives a sum of Euler integrals with positive coefficients here.
+                    const bool shifted = z > Real(0.9) && c > 0 && smaller >= c && smaller - c < 8;
+                    const auto quadrature = [&]() {
+                       if (shifted)
+                          return hypergeometric_2F1_euler_shifted((std::max)(a, b), smaller, c, z,
+                             static_cast<unsigned>(itrunc(Real(smaller - c), pol)) + 1, pol);
+                       return 0 < b && b < c ? hypergeometric_2F1_euler(a, b, c, z, pol) : hypergeometric_2F1_euler(b, a, c, z, pol);
+                    };
+                    // Pfaff's transformation maps z < 0 to w = z / (z - 1) in (0, 1).
+                    // For w > 0.9 the series is in 1 - w = 1 / (1 - z), which is formed directly.
+                    using word = double_word<Real>;
+                    const double_word_arithmetic<Real> arithmetic;
+                    const auto pfaff = [&](const Real& exponent, const Real& other) {
+                       // The rounding errors of 1 - z, z / (z - 1) and c - other are carried into the series and the powers.
+                       const word one_minus_z = arithmetic.two_sum(Real(1), Real(-z));
+                       const word difference = arithmetic.two_sum(c, Real(-other)), s = arithmetic.two_sum(other, Real(-exponent));
+                       const bool polynomial = hypergeometric_2F1_is_pole(exponent) || hypergeometric_2F1_is_pole(difference.hi);
+                       long long scale = 0;
+                       value_and_norm f;
+                       if (z < -1 && !(polynomial && floor(s.hi) == s.hi))
+                          f = hypergeometric_2F1_connection(word{ exponent, Real(0) }, difference, arithmetic.two_sum(c, Real(-exponent)),
+                             word{ other, Real(0) }, c, s, arithmetic.divide(word{ Real(1), Real(0) }, one_minus_z), pol, series);
+                       else
+                       {
+                          const word w = arithmetic.divide(word{ z, Real(0) }, arithmetic.negate(one_minus_z));
+                          if (w.hi <= Real(0.5))
+                             f = hypergeometric_2F1_plain_series(word{ exponent, Real(0) }, difference, word{ c, Real(0) }, w.hi, Real(w.lo / w.hi), pol);
+                          if (!(w.hi <= Real(0.5)) || !(BOOST_MATH_NAMESPACE::isfinite)(f.first) || !(BOOST_MATH_NAMESPACE::isfinite)(f.second))
+                             f = hypergeometric_pFq_checked_series_impl<ReportIterationLimit, 2>(
+                                std::initializer_list<Real>{exponent, difference.hi},
+                                std::initializer_list<Real>{c}, w.hi, pol, termination, scale);
+                       }
+                       Real mul = pow(one_minus_z.hi, Real(-exponent)) * (1 - exponent * one_minus_z.lo / one_minus_z.hi);
+                       if (scale != 0)
+                          mul *= exp(Real(scale));
+                       f.first *= mul;
+                       f.second *= mul;
+                       return f;
+                    };
+                    const auto transformed = [&]() {
+                       value_and_norm f;
+                       const Real s = c - a - b;
+                       const auto connect = [&]() {
+                          const word ca = arithmetic.two_sum(c, Real(-a));
+                          return hypergeometric_2F1_connection(word{ a, Real(0) }, word{ b, Real(0) }, ca, arithmetic.two_sum(c, Real(-b)), c,
+                             arithmetic.add(ca, Real(-b)), arithmetic.two_sum(Real(1), Real(-z)), pol, series);
+                       };
+                       const bool connection = !terminating_2F1 || floor(s) != s;
+                       if (z > Real(0.5))
+                          f = connection ? connect() : series(a, b, c, z);
+                       else if (z > 0)
+                       {
+                          // Euler's transformation, DLMF 15.8.1.
+                          f = series(Real(c - a), Real(c - b), c, z);
+                          const Real mul = pow(Real(1 - z), s);
+                          f.first *= mul;
+                          f.second *= mul;
+                          if (z > Real(0.3) && connection && loss(f) > tolerable_loss)
+                             f = better(f, connect());
+                       }
+                       else
+                       {
+                          const bool a_first = hypergeometric_2F1_is_pole(Real(c - b))
+                             || (!hypergeometric_2F1_is_pole(Real(c - a)) && abs(a) <= abs(b));
+                          f = a_first ? pfaff(a, b) : pfaff(b, a);
+                          if (loss(f) > tolerable_loss)
+                             f = better(f, a_first ? pfaff(b, a) : pfaff(a, b));
+                       }
+                       return f;
+                    };
+                    if (z == 1)
+                    {
+                       const Real s = c - a - b;
+                       if (s > 0)
+                       {
+                          // Gauss's summation theorem, DLMF 15.4.20.
+                          Real gain = 1;
+                          const Real sum = hypergeometric_2F1_gamma_ratio(c, s, Real(c - a), Real(c - b), pol, &gain);
+                          return {sum, Real(abs(sum) * gain)};
+                       }
+                    }
+                    else
+                    {
+                       // The series is too slow near the unit circle unless it terminates.
+                       const bool slow = fabs(z) > Real(0.9) && !terminating_2F1;
+                       value_and_norm f = slow ? transformed() : series(a, b, c, z);
+                       // A polynomial at one of its zeros.
+                       if (terminating_2F1 && f.first == 0)
+                          return f;
+                       if (!slow && loss(f) > tolerable_loss)
+                          f = better(f, transformed());
+                       else if (fabs(z) < Real(0.99) && loss(f) > tolerable_loss)
+                       {
+                          // The slow series after all; its truncation error is the last term over 1 - |z|.
+                          value_and_norm g = series(a, b, c, z);
+                          g.second /= 1 - fabs(z);
+                          f = better(f, g);
+                       }
+                       if (Continue2F1 == 2)
+                          return f;
+                       if (loss(f) > tolerable_loss && (!std::numeric_limits<Real>::is_specialized || std::numeric_limits<Real>::radix == 2))
+                       {
+                          const hypergeometric_2F1_double_word<Real> wide;
+                          const bool functions = wide.has_functions() && (std::max)(Real(fabs(a)), (std::max)(Real(fabs(b)), Real(fabs(c)))) < 50;
+                          if (!slow)
+                             f = better(f, wide.series(word{ a, Real(0) }, word{ b, Real(0) }, word{ c, Real(0) }, word{ z, Real(0) }, pol));
+                          if (z > Real(0.5) && functions && loss(f) > tolerable_loss)
+                             f = better(f, wide.connection(word{ a, Real(0) }, word{ b, Real(0) }, c, word{ Real(1 - z), Real(0) }, pol));
+                          for (int second = 0; second < 2 && z < 0 && loss(f) > tolerable_loss; ++second)
+                          {
+                             // Pfaff's transformation, with 1 - z and c - b exact.
+                             const Real exponent = second ? b : a;
+                             const word other = arithmetic.two_sum(c, Real(second ? -a : -b)), one_minus_z = arithmetic.two_sum(Real(1), Real(-z));
+                             value_and_norm g{ f.first, tools::max_value<Real>() };
+                             if (z >= -9)
+                                g = wide.series(word{ exponent, Real(0) }, other, word{ c, Real(0) }, arithmetic.divide(word{ z, Real(0) }, arithmetic.negate(one_minus_z)), pol);
+                             if (functions && z < -1 && loss(g) > tolerable_loss)
+                                g = better(g, wide.connection(word{ exponent, Real(0) }, other, c, arithmetic.divide(word{ Real(1), Real(0) }, one_minus_z), pol));
+                             const Real mul = pow(one_minus_z.hi, Real(-exponent)) * (1 - exponent * one_minus_z.lo / one_minus_z.hi);
+                             g.first *= mul;
+                             g.second *= mul;
+                             f = better(f, g);
+                          }
+                       }
+                       if ((euler || shifted) && loss(f) > tolerable_loss)
+                          f = better(f, quadrature());
+                       if (!(abs(f.first) >= tol * f.second))
+                          f.first = policies::raise_evaluation_error("boost::math::hypergeometric_pFq<%1%>",
+                             "Cancellation is so severe that no bits in the result are correct, last result was %1%", f.first, pol);
+                       return f;
+                    }
+                 }
+              }
+              if (fabs(z) > 1 && !terminating_2F1)
               {
                  Real r = policies::raise_domain_error("boost::math::hypergeometric_pFq", "Got p == q+1 and |z| > 1, series does not converge", z, pol);
                  return std::make_pair(r, r);
               }
-              if (fabs(z) == 1)
+              // Outside the unit disk a small polynomial term does not bound
+              // the omitted terms. Sum until the numerator vanishes.
+              sum_to_termination = fabs(z) > 1 && terminating_2F1;
+              if (fabs(z) == 1 && !terminating_2F1)
               {
                  Real s = 0;
                  for (auto i = bj.begin(); i != bj.end(); ++i)
@@ -222,8 +413,31 @@
            }
         }
 
-        while (!termination(k))
+        const auto iteration_failure = [&]() {
+           constexpr auto function = "boost::math::hypergeometric_pFq<%1%>";
+           // With positive terms the partial sum already proves overflow.
+           if (z > 0 && result > 0 && log(result) + Real(log_scale) > tools::log_max_value<Real>()
+              && std::all_of(aj.begin(), aj.end(), [](const Real& value) { return value > 0; })
+              && std::all_of(bj.begin(), bj.end(), [](const Real& value) { return value > 0; }))
+           {
+              log_scale = 0;
+              const Real overflow = policies::raise_overflow_error<Real>(function, nullptr, pol);
+              return std::make_pair(overflow, overflow);
+           }
+           const Real partial_sum = result * exp(Real(log_scale));
+           log_scale = 0;
+           const Real failure = policies::raise_evaluation_error(function,
+              "The series did not converge within the iteration limit, last result was %1%.", partial_sum, pol);
+           return std::make_pair(failure, Real(abs(failure)));
+        };
+        while (true)
         {
+           if (termination(k))
+           {
+              if (ReportIterationLimit)
+                 return iteration_failure();
+              break;
+           }
            for (auto ai = aj.begin(); ai != aj.end(); ++ai)
            {
               term *= *ai + k;
@@ -274,7 +488,7 @@
               local_scaling -= log_scaling_factor;
            }
            */
-           if ((abs(result * tol) > abs(term)) && (abs(term0) > abs(term)))
+           if (!sum_to_termination && (abs(result * tol) > abs(term)) && (abs(term0) > abs(term)))
               break;
            if (abs_result * tol > abs(result))
            {
@@ -283,6 +497,8 @@
               // avoid false positives when result transiently drops to near zero then rebounds.
               if (have_no_correct_bits)
               {
+                 if (!Continue2F1)
+                    return std::make_pair(result, abs_result); // The caller tries a transformation.
                  // We have no correct bits in the result... just give up!
                  result = BOOST_MATH_NAMESPACE::policies::raise_evaluation_error("boost::math::hypergeometric_pFq<%1%>", "Cancellation is so severe that no bits in the result are correct, last result was %1%", Real(result * exp(Real(log_scale))), pol);
                  return std::make_pair(result, result);
@@ -499,7 +715,13 @@
                      if (d < BOOST_MATH_NAMESPACE::policies::get_epsilon<Real, Policy>())
                         break;
                   }
-               } while (!termination(k - s) && ((diff > BOOST_MATH_NAMESPACE::policies::get_epsilon<Real, Policy>()) || terms_are_growing));
+                  if (((diff > tol) || terms_are_growing) && termination(k - s))
+                  {
+                     if (ReportIterationLimit)
+                        return iteration_failure();
+                     break;
+                  }
+               } while ((diff > tol) || terms_are_growing);
 
                //std::cout << "Norm loop result = " << std::setprecision(35) << boost::multiprecision::mpfr_float_50(loop_result)* exp(boost::multiprecision::mpfr_float_50(loop_scale)) << std::endl;
                //
@@ -618,7 +840,13 @@
                      loop_scale -= log_scaling_factor;
                   }
                   diff = fabs(term / loop_result);
-               } while (!termination(s - k) && ((diff > BOOST_MATH_NAMESPACE::policies::get_epsilon<Real, Policy>()) || (fabs(term) > fabs(term_m1))));
+                  if (((diff > tol) || (fabs(term) > fabs(term_m1))) && termination(s - k))
+                  {
+                     if (ReportIterationLimit)
+                        return iteration_failure();
+                     break;
+                  }
+               } while ((diff > tol) || (fabs(term) > fabs(term_m1)));
 
                //std::cout << "Norm loop result = " << std::setprecision(35) << boost::multiprecision::mpfr_float_50(loop_result)* exp(boost::multiprecision::mpfr_float_50(loop_scale)) << std::endl;
                //
@@ -683,7 +911,8 @@
      {
         BOOST_MATH_STD_USING
         iteration_terminator term(BOOST_MATH_NAMESPACE::policies::get_max_series_iterations<Policy>());
-        std::pair<Real, Real> result = hypergeometric_pFq_checked_series_impl(aj, bj, z, pol, term, log_scale);
+        // The dedicated 1F1 implementation retains the scaled sum and its cancellation check.
+        std::pair<Real, Real> result = hypergeometric_pFq_checked_series_impl<false>(aj, bj, z, pol, term, log_scale);
         //
         // Check to see how many digits we've lost, if it's more than half, raise an evaluation error -
         // this is an entirely arbitrary cut off, but not unreasonable.

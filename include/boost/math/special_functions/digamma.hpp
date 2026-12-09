@@ -851,7 +851,7 @@ T digamma_imp(T x, const BOOST_MATH_NAMESPACE::integral_constant<int, 0>* t, con
       }
       result += sum;
    }
-   else if(floor(two_x) == two_x)
+   else if((x > 0) && (floor(two_x) == two_x))
    {
       //
       // Special case for half integer arguments, see:
