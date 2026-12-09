@@ -71,7 +71,7 @@ std::pair<Real, Real> hypergeometric_2F1_plain_series(const double_word<Real>& a
    const bool rounded = a.lo != 0 || b.lo != 0 || c.lo != 0 || x_error != 0;
    Real term = 1, sum = 1, abs_sum = 1, n = 0;
    Real derivative = 0, correction = 0;
-   for (std::uintmax_t iterations = policies::get_max_series_iterations<Policy>(); iterations; --iterations, ++n)
+   for (std::uintmax_t iterations = policies::get_max_series_iterations<Policy>(); iterations; --iterations, n += 1)
    {
       // Where c + n nearly vanishes the low word is no small correction, but there the sum is exact and it can be added.
       const Real an = a.hi + n, bn = b.hi + n, c_sum = c.hi + n, cn = c_sum + c.lo, c_error = c.lo - (cn - c_sum);
@@ -187,7 +187,7 @@ std::pair<Real, Real> hypergeometric_2F1_connection(const double_word<Real>& a_w
       {
          value += term;
          norm += abs(term) * gain;
-         if (++n >= s)
+         if ((n += 1) >= s)
             break;
          term *= (a + n - 1) * (b + n - 1) * x / (n * (n - s));
       }
@@ -208,7 +208,7 @@ std::pair<Real, Real> hypergeometric_2F1_connection(const double_word<Real>& a_w
    std::uintmax_t iterations = policies::get_max_series_iterations<Policy>();
    Real sum = 0;
    Real sum_abs = 0;
-   for (Real n = 0;; ++n)
+   for (Real n = 0;; n += 1)
    {
       sum += term * h;
       sum_abs += abs(term) * (abs(h) + h_scale);

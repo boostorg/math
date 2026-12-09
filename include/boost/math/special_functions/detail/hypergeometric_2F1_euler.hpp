@@ -102,7 +102,7 @@ std::pair<Real, Real> hypergeometric_2F1_euler(Real a, Real b, Real c, Real z, c
    std::array<Real, 3> points = {{Real(0), transition, mode}};
    std::sort(points.begin(), points.end());
    // The nodes are fixed at construction, so only a type of fixed precision can share them between calls.
-   const auto& tails = hypergeometric_2F1_euler_tails<Real, Policy>(std::is_floating_point<Real>());
+   decltype(auto) tails = hypergeometric_2F1_euler_tails<Real, Policy>(std::is_floating_point<Real>());
    const Real epsilon = policies::get_epsilon<Real, Policy>();
    // Allow for rounding in the logarithmic weight and the quadrature error estimate.
    const Real tolerance = 256 * epsilon;

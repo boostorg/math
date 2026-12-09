@@ -52,7 +52,7 @@ public:
       sum = term;
       Real abs_sum = 1;
       Real n = 0;
-      for (std::uintmax_t iterations = policies::get_max_series_iterations<Policy>(); iterations; --iterations, ++n)
+      for (std::uintmax_t iterations = policies::get_max_series_iterations<Policy>(); iterations; --iterations, n += 1)
       {
          const word numerator = w.multiply(w.multiply(w.add(a, n), w.add(b, n)), z);
          slack = 16 * (n + 1) * epsilon * abs_sum;
@@ -204,11 +204,11 @@ public:
       if (n > 1)
       {
          word product{ Real(1), Real(0) };
-         for (Real j = 1; j < n; ++j)
+         for (Real j = 1; j < n; j += 1)
             product = w.multiply(product, w.add(u, j));
          return w.divide(r, product);
       }
-      for (Real j = n; j <= 0; ++j)
+      for (Real j = n; j <= 0; j += 1)
          r = w.multiply(r, w.add(u, j));
       return r;
    }
