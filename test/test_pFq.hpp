@@ -260,7 +260,7 @@ void test_cancellation_2F1(T, const char*)
    //
    // https://github.com/boostorg/math/issues/1522
    // The series here cancel so badly that most of the digits in their sums are wrong, so these are
-   // evaluated by Pfaff's transformation and the Euler integral.  Reference values calculated with Arb:
+   // summed in double-word arithmetic.  Reference values calculated with Arb:
    //
    static const std::array<std::array<T, 5>, 2> data = { {
       { SC_(9.0625), SC_(13.625), SC_(4.5), SC_(-0.6875), SC_(2.107503713242693781171923454116933960691675630871e-5) },
@@ -270,9 +270,8 @@ void test_cancellation_2F1(T, const char*)
    {
       T norm;
       T result = boost::math::hypergeometric_pFq({ (*row)[0], (*row)[1] }, { (*row)[2] }, (*row)[3], &norm);
-      // The Euler integral reports an error of about one epsilon, which is a little optimistic:
-      BOOST_CHECK_LE(fabs(result - (*row)[4]), 4 * norm);
-      BOOST_CHECK_LE(norm, 2000 * boost::math::tools::epsilon<T>() * fabs(result));
+      BOOST_CHECK_LE(fabs(result - (*row)[4]), norm);
+      BOOST_CHECK_LE(norm, 128 * boost::math::tools::epsilon<T>() * fabs(result));
       BOOST_CHECK_EQUAL(boost::math::hypergeometric_pFq({ (*row)[0], (*row)[1] }, { (*row)[2] }, (*row)[3]), result);
    }
 }

@@ -535,15 +535,18 @@ choice is made by comparing the error estimates.
 `z / (z - 1)`, and for `z > 1/2` the function is a sum of two series in
 `1 - z` ([@https://dlmf.nist.gov/15.8.E4 DLMF 15.8.4]), or a single series
 with logarithmic terms ([@https://dlmf.nist.gov/15.8.E10 DLMF 15.8.10]) when
-`c - a - b` is an integer. If these cancel too, and either numerator parameter
+`c - a - b` is an integer. If these cancel too, the Gauss series at `z`, or at
+`z / (z - 1)` for `-9 <= z < -0.9`, is summed in double-word arithmetic, which
+recovers results that are small because the function is close to a zero.
+Failing that, if either numerator parameter
 is strictly between zero and the denominator parameter, the
 [@https://dlmf.nist.gov/15.6.E1 Euler integral] is evaluated by quadrature,
 which is accurate but much slower, and can report an __evaluation_error for
 large parameters if it cannot meet its tolerance.
 
 The two series in `1 - z` cancel when `c - a - b` is close to an integer
-without being one, and for `z < 0` every transformation can cancel when both
-numerator parameters are large and the denominator parameter is negative.
+without being one, and near a zero of the function: for `z > 0.9` and `z < -9`
+there is no double-word fallback.
 The usual error estimate and evaluation-error policy apply.
 
 The `hypergeometric_pFq_precision` functions will calculate `pFq` to a specified number of decimal places, and if `timeout`

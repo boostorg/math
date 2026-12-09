@@ -9,6 +9,7 @@
 #include <boost/math/special_functions/digamma.hpp>
 #include <boost/math/special_functions/factorials.hpp>
 #include <boost/math/special_functions/gamma.hpp>
+#include <boost/math/tools/compensated_arithmetic.hpp>
 #ifndef BOOST_MATH_BUILD_MODULE
 #include <algorithm>
 #include <cstdint>
@@ -46,6 +47,39 @@ Real hypergeometric_2F1_gamma_ratio(const Real& c, const Real& s, const Real& p,
    if (norm)
       *norm *= 1 + abs(lc) + abs(ls) + abs(lp) + abs(lq);
    return sc * ss * sp * sq * exp(lc + ls - lp - lq);
+}
+
+// The Gauss series in double-word arithmetic, for where it cancels: the sum
+// and, as for the other series, a bound on its error in units of epsilon.
+// The parameters are double words so that differences such as c - b, and
+// Pfaff's z / (z - 1), are not rounded: near a zero of the function that
+// rounding alone would cost as many digits as the cancellation.
+template <class Real, class Policy>
+std::pair<Real, Real> hypergeometric_2F1_double_word_series(const double_word<Real>& a, const double_word<Real>& b,
+   const double_word<Real>& c, const double_word<Real>& z, const Policy&)
+{
+   BOOST_MATH_STD_USING
+   const double_word_arithmetic<Real> arithmetic;
+   const Real epsilon = policies::get_epsilon<Real, Policy>();
+   const Real crossing = (std::max)(Real(-c.hi), (std::max)(Real(-a.hi), Real(-b.hi)));
+   double_word<Real> term{ Real(1), Real(0) }, sum = term;
+   Real abs_sum = 1;
+   Real n = 0;
+   for (std::uintmax_t iterations = policies::get_max_series_iterations<Policy>(); iterations; --iterations, ++n)
+   {
+      const double_word<Real> numerator = arithmetic.multiply(arithmetic.multiply(arithmetic.add(a, n), arithmetic.add(b, n)), z);
+      if (numerator.hi == 0)
+         return {sum.hi, Real(fabs(sum.hi) + 16 * (n + 1) * epsilon * abs_sum)};
+      const double_word<Real> denominator = arithmetic.multiply(arithmetic.add(c, n), Real(n + 1));
+      term = arithmetic.divide(arithmetic.multiply(term, numerator), denominator);
+      sum = arithmetic.add(sum, term);
+      abs_sum += fabs(term.hi);
+      // Past the last sign change of the parameters the ratios of the terms tend to z monotonically.
+      const Real ratio = (std::max)(Real(fabs(numerator.hi / denominator.hi)), Real(fabs(z.hi)));
+      if (n > crossing && ratio < 1 && fabs(term.hi) * ratio <= (1 - ratio) * epsilon * fabs(sum.hi) / 8)
+         return {sum.hi, Real(fabs(sum.hi) + 16 * (n + 1) * epsilon * abs_sum)};
+   }
+   return {sum.hi, tools::max_value<Real>()};
 }
 
 // F(a,b;c;1-x) from series in x for 0 < x < 1/2. If a or b is a

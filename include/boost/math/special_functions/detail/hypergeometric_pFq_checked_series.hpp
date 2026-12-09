@@ -292,7 +292,7 @@
                           if (loss(f) > tolerable_loss)
                              f = better(f, a_first ? pfaff(b, a) : pfaff(a, b));
                        }
-                       return (euler || shifted) && loss(f) > tolerable_loss ? better(f, quadrature()) : f;
+                       return f;
                     };
                     if (z == 1)
                     {
@@ -311,6 +311,29 @@
                        value_and_norm f = slow ? transformed() : series(a, b, c, z);
                        if (!slow && loss(f) > tolerable_loss)
                           f = better(f, transformed());
+                       if (loss(f) > tolerable_loss && (!std::numeric_limits<Real>::is_specialized || std::numeric_limits<Real>::radix == 2))
+                       {
+                          using word = double_word<Real>;
+                          const double_word_arithmetic<Real> arithmetic;
+                          if (!slow)
+                             f = better(f, hypergeometric_2F1_double_word_series(word{ a, Real(0) }, word{ b, Real(0) }, word{ c, Real(0) }, word{ z, Real(0) }, pol));
+                          else if (z < 0 && z >= -9)
+                          {
+                             const word w = arithmetic.divide(word{ z, Real(0) }, arithmetic.two_sum(z, Real(-1)));
+                             for (int second = 0; second < 2; ++second)
+                             {
+                                const Real exponent = second ? b : a;
+                                value_and_norm g = hypergeometric_2F1_double_word_series(word{ exponent, Real(0) },
+                                   arithmetic.two_sum(c, Real(second ? -a : -b)), word{ c, Real(0) }, w, pol);
+                                const Real mul = pow(Real(1 - z), Real(-exponent));
+                                g.first *= mul;
+                                g.second *= mul;
+                                f = better(f, g);
+                             }
+                          }
+                       }
+                       if ((euler || shifted) && loss(f) > tolerable_loss)
+                          f = better(f, quadrature());
                        if (abs(f.first) < tol * f.second)
                           f.first = policies::raise_evaluation_error("boost::math::hypergeometric_pFq<%1%>",
                              "Cancellation is so severe that no bits in the result are correct, last result was %1%", f.first, pol);

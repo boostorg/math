@@ -91,8 +91,8 @@ BOOST_AUTO_TEST_CASE(test_gauss_continuation)
    };
    for (const auto& row : connection)
       BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({row[0], row[1]}, {row[2]}, row[3]), row[4], tolerance);
-   // The series at z has no correct digits here and Pfaff's transformation loses three.
-   BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({5.5, 5.25}, {-5.5}, -0.8125), -4.5225419468685424323, 1e-12);
+   // The series at z has no correct digits here and Pfaff's transformation loses three: double-word series.
+   BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({5.5, 5.25}, {-5.5}, -0.8125), -4.5225419468685424323, tolerance);
 
    BOOST_CHECK_CLOSE_FRACTION(hypergeometric_pFq({1., 1.}, {3.}, 1.), 2., tolerance);
    BOOST_CHECK_THROW(hypergeometric_pFq({1., 1.}, {2.}, 1.), std::domain_error);
