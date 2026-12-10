@@ -336,6 +336,58 @@ void test_spots(T, const char* name = nullptr)
    }
 
    //
+   // Large a with x close to a, see gamma_incomplete_imp_final: the series that were used here need
+   // O(sqrt(a)) terms, so they lost accuracy as a grew, and from a ~ 2e10 threw an evaluation_error.
+   // The tests 12 * sqrt(a) from a check that x^a e^-x / tgamma(a), which is inaccurate there, isn't
+   // used instead. real_concept has no Temme expansion, so nearest to a it sums thousands of terms of
+   // the continued fraction, hence the extra tolerance. All the arguments are exactly representable. Arb:
+   //
+   {
+      T a = ldexp(static_cast<T>(1), 40);
+      T root_a = ldexp(static_cast<T>(1), 20);
+      BOOST_CHECK_CLOSE(::boost::math::gamma_q(a, a + root_a / 2), static_cast<T>(0.308537454787073606007578070114269360471989971483342659099988L), tolerance * tolerance_tgamma_extra);
+      BOOST_CHECK_CLOSE(::boost::math::lgamma_q(a, a + root_a / 2), static_cast<T>(-1.17591203364779086591400463977096974705860012874621633505511L), tolerance * tolerance_tgamma_extra);
+      BOOST_CHECK_CLOSE(::boost::math::lgamma_p(a, a + root_a / 2), static_cast<T>(-0.368946293895359002940579784157839211403409204390384362148209L), tolerance * tolerance_tgamma_extra);
+      BOOST_CHECK_CLOSE(::boost::math::gamma_q(a, a + 2 * root_a), static_cast<T>(0.0227501834379527365108616407635711274746619064102920404661909L), tolerance);
+      BOOST_CHECK_CLOSE(::boost::math::lgamma_q(a, a + 2 * root_a), static_cast<T>(-3.78318207041097141345545707348252454995896595206509082005250L), tolerance);
+      BOOST_CHECK_CLOSE(::boost::math::gamma_q(a, a + 5 * root_a), static_cast<T>(2.86662914832599509613643098731993006956993504345069131034811e-7L), tolerance);
+      BOOST_CHECK_CLOSE(::boost::math::gamma_p(a, a + 5 * root_a), static_cast<T>(0.999999713337085167400490386356901268006993043006495654930869L), tolerance);
+      BOOST_CHECK_CLOSE(::boost::math::lgamma_q(a, a + 5 * root_a), static_cast<T>(-15.0649588242458708687066801777381693822988170619399017939007L), tolerance);
+      BOOST_CHECK_CLOSE(::boost::math::lgamma_p(a, a + 5 * root_a), static_cast<T>(-2.86662955920420732011327800445494360326263610221303788253470e-7L), tolerance);
+      BOOST_CHECK_CLOSE(::boost::math::gamma_q(a, a + 12 * root_a), static_cast<T>(1.77745808502618020134798049447955821254091825687193342925577e-33L), tolerance * 5);
+      if (std::is_floating_point<T>::value)
+      {
+         // real_concept still uses the series for x < a, and if it has 113 bits for x = a too:
+         BOOST_CHECK_CLOSE(::boost::math::gamma_q(a, a), static_cast<T>(0.499999873179664484203753886257050894781764355575260163612047L), tolerance);
+         BOOST_CHECK_CLOSE(::boost::math::gamma_p(a, a), static_cast<T>(0.500000126820335515796246113742949105218235644424739836387953L), tolerance);
+         BOOST_CHECK_CLOSE(::boost::math::lgamma_p(a, a - root_a / 2), static_cast<T>(-1.17591148953950955484062574448437956512069914582884540019341L), tolerance);
+         BOOST_CHECK_CLOSE(::boost::math::lgamma_p(a, a - 2 * root_a), static_cast<T>(-3.78318659696037332354088123423691731227649292499447015414214L), tolerance);
+         BOOST_CHECK_CLOSE(::boost::math::gamma_q(a, a - 5 * root_a), static_cast<T>(0.999999713359770706873929533284032259204686602806288728431077L), tolerance);
+         BOOST_CHECK_CLOSE(::boost::math::gamma_p(a, a - 5 * root_a), static_cast<T>(2.86640229293126070466715967740795313397193711271568922686586e-7L), tolerance);
+         BOOST_CHECK_CLOSE(::boost::math::lgamma_q(a, a - 5 * root_a), static_cast<T>(-2.86640270374444445447193773436249044289114695122104728554601e-7L), tolerance);
+         BOOST_CHECK_CLOSE(::boost::math::lgamma_p(a, a - 5 * root_a), static_cast<T>(-15.0650379640158781455424521120136789495622523421133499355860L), tolerance);
+         BOOST_CHECK_CLOSE(::boost::math::gamma_p(a, a - 12 * root_a), static_cast<T>(1.77550665827721444145191309105774220450807133540165273003960e-33L), tolerance * 5);
+      }
+
+      // Fewer terms than the iteration limit, but as doubles these were still thousands of eps out:
+      a = ldexp(static_cast<T>(1), 30);
+      root_a = ldexp(static_cast<T>(1), 15);
+      BOOST_CHECK_CLOSE(::boost::math::gamma_q(a, a + root_a / 2), static_cast<T>(0.308534852682415994867565187492517438554572533542208107346236L), tolerance * tolerance_tgamma_extra);
+      BOOST_CHECK_CLOSE(::boost::math::lgamma_q(a, a + root_a / 2), static_cast<T>(-1.17592046735847964194980344735981031171982218595015082960242L), tolerance * tolerance_tgamma_extra);
+      if (std::is_floating_point<T>::value)
+      {
+         BOOST_CHECK_CLOSE(::boost::math::gamma_p(a, a - 5 * root_a), static_cast<T>(2.86288791275351959608401885246519311540462729902873287265665e-7L), tolerance);
+
+         // Here Q underflows as a double. real_concept has no Lanczos approximation, so log(Q) cancels:
+         a = ldexp(static_cast<T>(1), 44);
+         root_a = ldexp(static_cast<T>(1), 22);
+         BOOST_CHECK_CLOSE(::boost::math::lgamma_q(a, a + 40 * root_a), static_cast<T>(-804.603355793058098167983313856739004853690732214167888971700L), tolerance);
+         // Nearer to x = 2a the series in log1pmx is slow to converge, so the prefix doesn't use it:
+         BOOST_CHECK_CLOSE(::boost::math::lgamma_q(a, a + 7 * (a / 8)), static_cast<T>(-4334562303190.69403542123899151423152506470190367727880569304L), tolerance);
+      }
+   }
+
+   //
    // Coverage:
    //
 #ifndef BOOST_MATH_NO_EXCEPTIONS
