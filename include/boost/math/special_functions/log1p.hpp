@@ -80,6 +80,31 @@ namespace detail
      log1p_series& operator=(const log1p_series&) = delete;
   };
 
+  //
+  // s^3 / 3 + s^5 / 5 + ... = atanh(s) - s. With s = x / (2 + x), log(1 + x) - x is twice this
+  // less x * s, and the terms shrink like s^2 where those of log1p_series shrink like x:
+  //
+  template <class T>
+  struct log1pmx_series
+  {
+     typedef T result_type;
+
+     BOOST_MATH_GPU_ENABLED log1pmx_series(T s)
+        : k(1), m_mult(s * s), m_prod(s){}
+
+     BOOST_MATH_GPU_ENABLED T operator()()
+     {
+        m_prod *= m_mult;
+        k += 2;
+        return m_prod / k;
+     }
+
+  private:
+     int k;
+     const T m_mult;
+     T m_prod;
+  };
+
 // Algorithm log1p is part of C99, but is not yet provided by many compilers.
 //
 // This version uses a Taylor series expansion for 0.5 > x > epsilon, which may
@@ -353,19 +378,19 @@ BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T>::type
       return -policies::raise_overflow_error<T>(function, nullptr, pol);
 
    result_type a = abs(result_type(x));
-   if(a > result_type(0.95f))
+   if((a > result_type(0.95f)) || (x < T(-0.8f)))
       return log(1 + result_type(x)) - result_type(x);
    // Note that without numeric_limits specialisation support,
    // epsilon just returns zero, and our "optimisation" will always fail:
    if(a < tools::epsilon<result_type>())
       return -x * x / 2;
-   BOOST_MATH_NAMESPACE::detail::log1p_series<T> s(x);
-   s();
+   const result_type s = x / (2 + result_type(x));
+   BOOST_MATH_NAMESPACE::detail::log1pmx_series<result_type> series(s);
    BOOST_MATH_NAMESPACE::uintmax_t max_iter = policies::get_max_series_iterations<Policy>();
 
-   T result = BOOST_MATH_NAMESPACE::tools::sum_series(s, policies::get_epsilon<T, Policy>(), max_iter);
+   result_type result = 2 * BOOST_MATH_NAMESPACE::tools::sum_series(series, policies::get_epsilon<result_type, Policy>(), max_iter) - x * s;
 
-   policies::check_series_iterations<T>(function, max_iter, pol);
+   policies::check_series_iterations<result_type>(function, max_iter, pol);
    return result;
 }
 

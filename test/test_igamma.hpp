@@ -388,6 +388,17 @@ void test_spots(T, const char* name = nullptr)
    }
 
    //
+   // More than 10 * sqrt(a) from a, x^a e^-x / tgamma(a) was computed as pow(x / (a + g - 1/2), a) and
+   // lost a * epsilon. Nearer to a than that, the series for P stopped up to 40 epsilon short of Q. Arb:
+   //
+   {
+      T a = ldexp(static_cast<T>(1), 18);
+      BOOST_CHECK_CLOSE(::boost::math::gamma_q(a, a + 5632), static_cast<T>(4.48207321073925003590720994695817604879798517485524500120929e-28L), tolerance * 10);
+      BOOST_CHECK_CLOSE(::boost::math::gamma_p(a, a - 5632), static_cast<T>(7.92055884117780266146331058457838515911328314077879620741928e-29L), tolerance * 10);
+      BOOST_CHECK_CLOSE(::boost::math::gamma_q(static_cast<T>(65536), static_cast<T>(64000)), static_cast<T>(0.999999999258590612751919794000261641588513677629883250196878L), boost::math::tools::epsilon<T>() * 500);
+   }
+
+   //
    // Coverage:
    //
 #ifndef BOOST_MATH_NO_EXCEPTIONS

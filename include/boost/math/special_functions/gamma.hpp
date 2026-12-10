@@ -409,34 +409,31 @@ BOOST_MATH_GPU_ENABLED inline T upper_gamma_fraction(T a, T z, T eps, const Poli
    return result;
 }
 
-template <class T>
-struct lower_incomplete_gamma_series
-{
-private:
-   T a, z, result;
-public:
-   typedef T result_type;
-   BOOST_MATH_GPU_ENABLED lower_incomplete_gamma_series(T a1, T z1) : a(a1), z(z1), result(1){}
-
-   BOOST_MATH_GPU_ENABLED T operator()()
-   {
-      T r = result;
-      a += 1;
-      result *= z/a;
-      return r;
-   }
-};
-
 template <class T, class Policy>
 BOOST_MATH_GPU_ENABLED inline T lower_gamma_series(T a, T z, const Policy& pol, T init_value = 0)
 {
    // Multiply result by ((z^a) * (e^-z) / a) to get the full
    // lower incomplete integral. Then divide by tgamma(a)
    // to get the normalised value.
-   lower_incomplete_gamma_series<T> s(a, z);
+   //
+   // Returns init_value + 1 + z / (a + 1) + z^2 / ((a + 1)(a + 2)) + ... Near z = a the terms shrink
+   // slowly, so those left out can come to far more than the last one added: stop on a bound for their
+   // sum instead. The caller sets init_value to -a / prefix for Q, where the result is -a Q / prefix.
+   // Where P is small the terms are tiny next to that, so they're added to each other first.
+   //
+   BOOST_MATH_STD_USING
    BOOST_MATH_NAMESPACE::uintmax_t max_iter = policies::get_max_series_iterations<Policy>();
+   BOOST_MATH_NAMESPACE::uintmax_t counter = max_iter;
    T factor = policies::get_epsilon<T, Policy>();
-   T result = BOOST_MATH_NAMESPACE::tools::sum_series(s, factor, max_iter, init_value);
+   T result = 1, term = 1;
+   do
+   {
+      a += 1;
+      term *= z / a;
+      result += term;
+   } while ((term * z > factor * fabs(init_value + result) * (a + 1 - z)) && --counter);
+   result += init_value;
+   max_iter -= counter;
    policies::check_series_iterations<T>("boost::math::detail::lower_gamma_series<%1%>(%1%)", max_iter, pol);
    return result;
 }
@@ -1077,11 +1074,15 @@ BOOST_MATH_GPU_ENABLED T regularised_gamma_prefix(T a, T z, const Policy& pol, c
          return pow(z, a) * exp(-z) / gamma_imp(a, pol, l);
       }
    }
-   else if((fabs(d*d*a) <= 100) && (a > 150))
+   else if((fabs(d) < 0.5f) && (a > 150))
    {
-      // special case for large a and a ~ z.
+      //
+      // Special case for large a and a ~ z: here z - a is exact, where pow(z / agh, a)
+      // turns the rounding of z / agh into a relative error of a * epsilon.
+      //
       prefix = a * BOOST_MATH_NAMESPACE::log1pmx(d, pol) + z * static_cast<T>(0.5 - Lanczos::g()) / agh;
-      prefix = exp(prefix);
+      T scale = sqrt(agh / BOOST_MATH_NAMESPACE::constants::e<T>()) / Lanczos::lanczos_sum_expG_scaled(a);
+      return prefix > tools::log_min_value<T>() ? T(exp(prefix) * scale) : T(exp(prefix + log(scale)));
    }
    else
    {
@@ -1465,7 +1466,6 @@ BOOST_MATH_GPU_ENABLED T gamma_incomplete_imp_final(T a, T x, bool normalised, b
             // increases in magnitude.
             //
             // That isn't so when a is very large: the series for P needs O(1 / sigma) terms,
-            // and the prefix they both use loses up to a * epsilon once |x - a| > 10 * sqrt(a),
             // so use Temme's expansion wherever sigma is small:
             //
             if((20 / a > sigma * sigma) || (sigma < 0.02f))
