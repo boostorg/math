@@ -297,9 +297,8 @@ keep the number of terms required by (4) and (5) to no more than ~20
 at double precision.
 
 The limit of 0.02 is only the wider of the two for /a/ greater than 50000.
-There the series (4) is slow to converge, and the leading power terms
-of both (4) and (5), see below, lose accuracy for `fabs(x-a) > 10*sqrt(a)`, so the
-expansion is the more accurate choice however small the result is.
+There the series (4) is slow to converge, so the
+expansion is the better choice however small the result is.
 
 For the normalised incomplete gamma functions, calculation of the 
 leading power terms is central to the accuracy of the function.
@@ -318,7 +317,7 @@ errors can be avoided by using:
 
 16) [equation igamma13]
 
-when /a-x/ is small and a and x are large.  There is still a subtraction
+when /a/ is greater than 150 and /x/ is within about 50% of it.  There is still a subtraction
 and therefore some cancellation errors - but the terms are small so the absolute
 error will be small - and it is absolute rather than relative error that 
 counts in the argument to the /exp/ function.  Note that for sufficiently
