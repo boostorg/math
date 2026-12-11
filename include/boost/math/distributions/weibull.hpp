@@ -18,6 +18,8 @@
 #include <boost/math/special_functions/gamma.hpp>
 #include <boost/math/special_functions/log1p.hpp>
 #include <boost/math/special_functions/expm1.hpp>
+#include <boost/math/tools/rational.hpp>
+#include <boost/math/tools/big_constant.hpp>
 #include <boost/math/distributions/detail/common_error_handling.hpp>
 #include <boost/math/distributions/complement.hpp>
 
@@ -359,6 +361,32 @@ BOOST_MATH_GPU_ENABLED inline RealType variance(const weibull_distribution<RealT
    {
       return result;
    }
+   if((shape >= 8) && (policies::digits<RealType, Policy>() <= 64))
+   {
+      // The gamma functions below cancel like shape^-2 (shape^-3 and shape^-4 for the skewness and kurtosis),
+      // so use Chebyshev interpolants in 1 / shape on [0, 1/8], accurate to 2^-64, here of variance * (shape / scale)^2:
+      BOOST_MATH_STATIC const RealType a[17] = {
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 1.644934066848226436469e0),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -4.303077228549151602046e0),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 1.171833917721886740978e1),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -2.653141916463592804942e1),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 5.767611285893503903617e1),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -1.206254076816656095766e2),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 2.476583961483774971332e2),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -5.026496179392162466644e2),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 1.013649031351556221274e3),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -2.036503083688958287517e3),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 4.080924097860977139288e3),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -8.141402605535523904943e3),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 1.598553784292929606380e4),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -2.977425487938720522339e4),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 4.833654622289745509720e4),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -5.828628628964753022908e4),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 3.730500443263936055636e4),
+      };
+      result = scale / shape;
+      return result * result * tools::evaluate_polynomial(a, RealType(1 / shape));
+   }
    result = BOOST_MATH_NAMESPACE::tgamma(1 + 1 / shape, Policy());
    result *= -result;
    result += BOOST_MATH_NAMESPACE::tgamma(1 + 2 / shape, Policy());
@@ -422,6 +450,31 @@ BOOST_MATH_GPU_ENABLED inline RealType skewness(const weibull_distribution<RealT
    {
       return result;
    }
+   if((shape >= 8) && (policies::digits<RealType, Policy>() <= 64))
+   {
+      BOOST_MATH_STATIC const RealType a[19] = {
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -1.139547099404648657490e0),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 5.966612412667091225319e0),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -1.227978665898369272426e1),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 3.622426785110092719403e1),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -1.060770959225471524335e2),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 3.155488264400893609693e2),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -9.425587636665680574183e2),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 2.821493589438588940915e3),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -8.454611353085449556024e3),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 2.534669825567988513168e4),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -7.598904222925291007873e4),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 2.274868693332358397065e5),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -6.763418427662435121249e5),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 1.964374844609232184551e6),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -5.368606244857251125426e6),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 1.292361170025747179703e7),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -2.481137348464130617269e7),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 3.263150806938194279142e7),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -2.145625441487328225924e7),
+      };
+      return tools::evaluate_polynomial(a, RealType(1 / shape));
+   }
 
    RealType g1 = BOOST_MATH_NAMESPACE::tgamma(1 + 1 / shape, Policy());
    RealType g2 = BOOST_MATH_NAMESPACE::tgamma(1 + 2 / shape, Policy());
@@ -445,6 +498,34 @@ BOOST_MATH_GPU_ENABLED inline RealType kurtosis_excess(const weibull_distributio
    RealType result = 0;
    if(false == detail::check_weibull(function, scale, shape, &result, Policy()))
       return result;
+   if((shape >= 8) && (policies::digits<RealType, Policy>() <= 64))
+   {
+      BOOST_MATH_STATIC const RealType a[22] = {
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 2.399999999999999999997e0),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -2.891768834079962469804e1),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 1.526160330055421995248e2),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -6.664483298159435027805e2),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 2.877876767654476901822e3),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -1.212083074855005207599e4),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 5.032642871167906227690e4),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -2.068298455129836505527e5),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 8.438957353502269938416e5),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -3.425297546690017637761e6),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 1.384979660493318948479e7),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -5.583098707071129941252e7),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 2.243341236305659476065e8),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -8.957965654616225139436e8),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 3.521021436396860034818e9),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -1.333373496611931520028e10),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 4.687093836067070087196e10),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -1.450615019401447529648e11),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 3.694510585982005935251e11),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -7.090919306022661860210e11),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, 8.954968522811007224979e11),
+         BOOST_MATH_BIG_CONSTANT(RealType, 64, -5.511814930481035298948e11),
+      };
+      return tools::evaluate_polynomial(a, RealType(1 / shape));
+   }
 
    RealType g1 = BOOST_MATH_NAMESPACE::tgamma(1 + 1 / shape, Policy());
    RealType g2 = BOOST_MATH_NAMESPACE::tgamma(1 + 2 / shape, Policy());

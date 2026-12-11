@@ -385,6 +385,14 @@ void test_spots(RealType)
     entropy(dist)
     , expected_entropy, tolerance);
 
+   // Large shapes, where the gamma function formulas cancel; values from mpmath:
+   BOOST_CHECK_CLOSE(variance(weibull_distribution<RealType>(8, 2)), static_cast<RealType>(0.0780926573410885231567311865485974111L), tolerance);
+   BOOST_CHECK_CLOSE(skewness(weibull_distribution<RealType>(8, 2)), static_cast<RealType>(-0.533726388057892532452002362693603297L), tolerance);
+   BOOST_CHECK_CLOSE(kurtosis_excess(weibull_distribution<RealType>(8, 2)), static_cast<RealType>(0.327675513396118354129930588900307334L), tolerance * 10);
+   BOOST_CHECK_CLOSE(variance(weibull_distribution<RealType>(10000, 2)), static_cast<RealType>(6.5780155051289505629595076926913562e-8L), tolerance);
+   BOOST_CHECK_CLOSE(skewness(weibull_distribution<RealType>(10000, 2)), static_cast<RealType>(-1.13895056092503487490942969409239378L), tolerance);
+   BOOST_CHECK_CLOSE(kurtosis_excess(weibull_distribution<RealType>(10000, 2)), static_cast<RealType>(2.3971097566600894296527006176509361L), tolerance);
+
    //
    // Special cases:
    //
