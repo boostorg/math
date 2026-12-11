@@ -184,6 +184,10 @@ void test_spots(RealType)
       static_cast<RealType>(3), //
       tol5eps);
 
+    // pow(scale, shape) overflows, the density does not:
+    BOOST_CHECK_CLOSE_FRACTION(pdf(pareto_distribution<RealType>(10, 400), static_cast<RealType>(10.5L)),
+      static_cast<RealType>(1.27394613129748597488285290995999318171e-7L), 100 * tol5eps);
+
    // cdf
    BOOST_CHECK_EQUAL( // x = scale
       cdf(pareto_distribution<RealType>(1, 1), 1),

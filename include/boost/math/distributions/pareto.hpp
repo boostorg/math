@@ -199,6 +199,10 @@ BOOST_MATH_NAMESPACE_BEGIN
         return 0;
       }
       result = shape * pow(scale, shape) / pow(x, shape+1);
+      if (!(result > 0) || !(BOOST_MATH_NAMESPACE::isfinite)(result))
+      { // A power overflowed or underflowed; less accurate, but the ratio does neither:
+        result = shape * pow(scale / x, shape) / x;
+      }
       return result;
     } // pdf
 

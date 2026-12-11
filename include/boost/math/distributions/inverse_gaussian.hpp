@@ -667,7 +667,7 @@ BOOST_MATH_GPU_ENABLED inline RealType kurtosis(const inverse_gaussian_distribut
 {
   RealType scale = dist.scale();
   RealType  mean = dist.mean();
-  RealType result = 15 * mean / scale -3;
+  RealType result = 15 * mean / scale + 3;
   return result;
 }
 
