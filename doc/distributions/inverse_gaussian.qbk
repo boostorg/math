@@ -150,7 +150,7 @@ are used for the inverse gaussian function.
 [[variance][[mu][cubed]/[lambda]] ]
 [[skewness][3 [sqrt] ([mu]/[lambda])] ]
 [[kurtosis_excess][15[mu]/[lambda]] ]
-[[kurtosis][12[mu]/[lambda]] ]
+[[kurtosis][3 + 15[mu]/[lambda]] ]
 ] [/table]
 
 [h4 References]

@@ -176,7 +176,7 @@ void test_spots(RealType)
     static_cast<RealType>(2.449490L), tolerance);
   // kurtosis:
   BOOST_CHECK_CLOSE_FRACTION(kurtosis(dist),
-    static_cast<RealType>(10-3), tolerance);
+    static_cast<RealType>(10+3), tolerance);
   BOOST_CHECK_CLOSE_FRACTION(kurtosis_excess(dist),
     static_cast<RealType>(10), tolerance);
   BOOST_CHECK_EQUAL(logpdf(dist, RealType(0)), -std::numeric_limits<RealType>::infinity());
