@@ -24,6 +24,7 @@ as the policy asks (it used to return a real value whatever the policy), and the
 /k/ when p is exactly `cdf(dist, k)`.  To restore the old behavior define `BOOST_MATH_DISCRETE_QUANTILE_POLICY` as
 `integer_round_outwards`, or pass `discrete_quantile<integer_round_outwards>` in a policy (with `discrete_quantile<real>`
 for the old geometric results).
+* Add `padua_points`, `padua_lebesgue_weights` and `padua_interpolant`: the four families of Padua points on a rectangle with their cubature weights for the Chebyshev and the Lebesgue measures, and the interpolant of total degree n with its `integrate()`, see [@https://github.com/boostorg/math/issues/1713 1713].
 
 [h4 Math-4.2.1 (Boost-1.86)]
 
