@@ -33,3 +33,32 @@ if(BOOST_MATH_WASM_RELAXED_SIMD)
   target_compile_options(boost_math PRIVATE -mrelaxed-simd -fno-slp-vectorize)
 endif()
 
+
+# The build directory is an npm package: npm pack there makes the tarball. boost_math.d.ts is embind's own:
+# link with --emit-tsd boost_math.d.ts (needs tsc) to regenerate it.
+foreach(f boost_math.d.ts package.json README.md)
+  configure_file(${f} ${f} COPYONLY)
+endforeach()
+set(emscripten_license ${EMSCRIPTEN_ROOT_PATH}/LICENSE)
+if(NOT EXISTS ${emscripten_license})
+  set(emscripten_license ${EMSCRIPTEN_ROOT_PATH}/../LICENSE)  # Homebrew
+endif()
+set(musl_license ${EMSCRIPTEN_ROOT_PATH}/system/lib/libc/musl/COPYRIGHT)
+if(EXISTS ${emscripten_license} AND EXISTS ${musl_license})
+  file(READ ${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE boost_license)
+  file(READ ${emscripten_license} emscripten_license)
+  file(READ ${musl_license} musl_license)
+  file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/LICENSE "Boost.Math is distributed under the Boost Software License:\n\n${boost_license}
+==============================================================================
+
+boost_math.mjs and boost_math.wasm include Emscripten's runtime, whose license follows.
+
+${emscripten_license}
+==============================================================================
+
+boost_math.wasm includes musl libc, whose copyright notice follows.
+
+${musl_license}")
+else()
+  message(WARNING "Emscripten's and musl's licenses were not found: npm pack will lack the LICENSE file")
+endif()
