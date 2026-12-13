@@ -1,0 +1,85 @@
+[section:hurwitz_zeta Hurwitz Zeta Function]
+
+[h4 Synopsis]
+
+``
+#include <boost/math/special_functions/hurwitz_zeta.hpp>
+``
+
+   namespace boost{ namespace math{
+
+   template <class T>
+   std::complex<T> hurwitz_zeta(std::complex<T> s, std::complex<T> a);
+
+   template <class T, class ``__Policy``>
+   std::complex<T> hurwitz_zeta(std::complex<T> s, std::complex<T> a, const ``__Policy``&);
+
+   template <class T>
+   T hurwitz_zeta(T s, T a);
+
+   template <class T, class ``__Policy``>
+   T hurwitz_zeta(T s, T a, const ``__Policy``&);
+
+   template <class T>
+   std::complex<T> hurwitz_zeta_near_one(std::complex<T> eps, std::complex<T> a);
+
+   template <class T, class ``__Policy``>
+   std::complex<T> hurwitz_zeta_near_one(std::complex<T> eps, std::complex<T> a, const ``__Policy``&);
+
+   }} // namespaces
+
+`T` is `float` or `double`. The header requires C++17.
+
+[optional_policy]
+
+[h4 Description]
+
+The Hurwitz zeta function
+
+[expression zeta(s, a) = sum_{k >= 0} (a + k)^(-s)]
+
+for complex `s` and `a` with `Re a > 0` and `abs(s) <= 400`, `s != 1`, continued analytically in `s`. For `a = 1` it is the
+Riemann zeta function, for `a = 1/2` it is `(2^s - 1) zeta(s)`, and `zeta(1, a)` is a pole.
+
+`hurwitz_zeta_near_one(eps, a)` is `hurwitz_zeta(1 + eps, a)` with the offset `eps` taken exactly: for `abs(eps) < 1e-16` the
+number `1 + eps` is not representable. It is the way to evaluate the function near its pole, where
+`zeta(1 + eps, a) = 1/eps - digamma(a) + O(eps)`.
+
+[h4 Accuracy]
+
+The function is computed by the Euler-Maclaurin formula in double-double arithmetic (about 32 digits) and rounded to `T`.
+Against arb at 800 bits, the 244 reference points of the test (complex `s` and `a`, real `a`, `abs(a)` up to 1e5, `abs(s)`
+up to 140, `s` near 1 to `1e-30`) agree to 4 epsilon at worst. On 3,000 further random points of five domains (blind, never used to
+set any constant) no answered value has a relative error above 3.5e-12 and none is above its own estimate: in the domain with `Re s` from -10 to 30 and `Im s` within 30 the largest error is
+1.4e-15, and the other domains with errors above 1e-15 are those of large `abs(s)` (16 values). A call takes about 0.1 ms, 0.5 ms for large `abs(s)`.
+
+The function estimates its own error from the cancellation index `kappa` (the sum of the absolute values of the terms over the
+absolute value of the result) as `2e-29 kappa + 1.2e-16`, and raises an evaluation error (NaN with a policy that does not
+throw) when the estimate is above `1e-10` or `kappa` is above 2^106. In the blind test it did so for 2 of 600 points with `abs(s)` up to 40,
+and for 190 of 600 with `abs(s)` up to 140, where the values can be huge and the terms cancel.
+
+[h4 Testing]
+
+[table
+[[Test][What it checks]]
+[[`test_hurwitz_zeta.cpp`][220 points against arb at 800 bits, 24 points near the pole, the identities `zeta(s, 1) = zeta(s)`, `zeta(s, 1/2) = (2^s - 1) zeta(s)`, `zeta(0, a) = 1/2 - a`, `zeta(-1, a) = -B_2(a)/2` and `zeta(2, a) - zeta(2, a + 1) = 1/a^2`, `float`, and the error cases.]]
+]
+
+[h4 Implementation]
+
+The function sums `N` terms of the series, with `(a + k)^(-s) = exp(-s ln(a + k))` in double-double (`exp`, `log`, `sin` and `cos` are written for
+that arithmetic) and adds `w^(1-s)/(s-1) + w^(-s)/2` and up to 60 terms of the Bernoulli series, with `w = a + N`; `N` grows
+until the first omitted term is below `1e-33` of the sum. For `abs(s - 1) < 0.5` the pole is split off and
+`(w^(1-s) - 1)/(s - 1)` is evaluated by its Taylor series, so that the result is accurate to the last digit at `s = 1 + 1e-30`.
+
+The error-free transformations of the double-double arithmetic need the IEEE 754 rounding of every operation:
+the header must not be compiled with `-ffast-math` or `/fp:fast`. The products use `std::fma`, so a contraction of
+`a * b + c` by the compiler is harmless.
+
+[h4 Not covered]
+
+`long double` and the multiprecision types (the result is double-double, about 32 digits, and would not be accurate
+to more than that); `Re a <= 0`; `abs(s) > 400`; and `Re s` below about -80, where the double-double cancellation or the range of
+`double` is exceeded. The Lerch transcendent and the polylogarithm are not in this header.
+
+[endsect]
