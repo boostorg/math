@@ -2,7 +2,7 @@
 // Distributed under the Boost Software License, Version 1.0.
 // https://www.boost.org/LICENSE_1_0.txt
 //
-// Embind bindings for the WebAssembly build: quadrature and root finding. The integrand or function is a JavaScript
+// Embind bindings for the WebAssembly build: quadrature, root finding and a dense linear solve. The integrand or function is a JavaScript
 // callback, which is synchronous, and the last argument of most functions is an optional object of options.
 
 #include "bindings.hpp"
@@ -20,6 +20,7 @@
 #include <boost/math/quadrature/sinh_sinh.hpp>
 #include <boost/math/quadrature/sparse_grid.hpp>
 #include <boost/math/quadrature/tanh_sinh.hpp>
+#include <boost/math/tools/detail/linear_algebra/lu.hpp>
 #include <boost/math/tools/multivariate_roots.hpp>
 #include <boost/math/tools/polynomial_roots.hpp>
 #include <boost/math/tools/roots.hpp>
@@ -27,6 +28,7 @@
 
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <tuple>
 #include <type_traits>
@@ -416,6 +418,23 @@ val leja_laguerre(V f, V o)
    const double alpha = exponent(opt, "alpha");
    return leja(f, opt, kept<bq::leja_laguerre<double>>(alpha));
 }
+
+// The solution x of A x = b, by LU with partial pivoting: A holds the n rows of n numbers one after another. All NaN
+// if A is singular to working precision.
+val linear_solve(const val& A, const val& b)
+{
+   std::vector<double> a = numbers(A), x = numbers(b);
+   const std::size_t n = x.size();
+   if (n == 0 || a.size() != n * n)
+      range_error("A must hold n * n numbers, row by row, for the n of b.");
+   std::vector<std::size_t> piv(n);
+   std::vector<double> colmax(n);
+   if (bm::tools::detail::lu_factor(a, piv, colmax, n))
+      bm::tools::detail::lu_solve(a, piv, n, x);
+   else
+      std::fill(x.begin(), x.end(), std::numeric_limits<double>::quiet_NaN());
+   return to_js(x);
+}
 } // namespace
 
 // name(args...) and name(args..., options).
@@ -423,6 +442,7 @@ val leja_laguerre(V f, V o)
 
 EMSCRIPTEN_BINDINGS(boost_math_quadrature_roots)
 {
+   entry("linear_solve", &linear_solve);
 #define ARGS f, a, b
    WITH_OPTIONS("tanh_sinh", tanh_sinh, V f, double a, double b);
    WITH_OPTIONS("exp_sinh", exp_sinh, V f, double a, double b);

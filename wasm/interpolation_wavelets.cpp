@@ -2,7 +2,7 @@
 // Distributed under the Boost Software License, Version 1.0.
 // https://www.boost.org/LICENSE_1_0.txt
 //
-// Embind bindings for the WebAssembly build: interpolators, and the Daubechies scaling functions and wavelets.
+// Embind bindings for the WebAssembly build: interpolators, the Padua points, and the Daubechies scaling functions and wavelets.
 
 #include "bindings.hpp"
 
@@ -10,6 +10,7 @@
 #include <boost/math/interpolators/cardinal_cubic_b_spline.hpp>
 #include <boost/math/interpolators/catmull_rom.hpp>
 #include <boost/math/interpolators/makima.hpp>
+#include <boost/math/interpolators/padua.hpp>
 #include <boost/math/interpolators/pchip.hpp>
 #include <boost/math/quadrature/wavelet_transforms.hpp>
 #include <boost/math/special_functions/daubechies_scaling.hpp>
@@ -208,6 +209,71 @@ val wavelet_transform(const val& y, double dt, double p, const val& s, const val
    return to_js(f[moments - 2](v, dt, scales, times, tolerance, max_refinements, r));
 }
 
+// The options of the Padua functions: family, the number of quarter turns of the square (0 to 3), and domain, the
+// rectangle [x1_min, x1_max, x2_min, x2_max], the square [-1, 1]^2 by default.
+struct padua
+{
+   unsigned n;
+   bm::interpolators::padua_family family;
+   bm::interpolators::padua_rectangle<double> domain;
+
+   padua(double degree, const val& o) : n(static_cast<unsigned>(whole(degree, "The degree", 1, 4096)))
+   {
+      options opt(o);
+      family = static_cast<bm::interpolators::padua_family>(int(opt.whole("family", 0, 0, 3)));
+      const val d = opt.get("domain");
+      opt.done();
+      if (d.isUndefined())
+         return;
+      const vec r = numbers(d);
+      if (r.size() != 4 || !(r[0] < r[1] && r[2] < r[3]) || !std::isfinite(r[0] + r[1] + r[2] + r[3]))
+         range_error("domain must be [x1_min, x1_max, x2_min, x2_max], finite, with x1_min < x1_max and x2_min < x2_max.");
+      domain = {r[0], r[1], r[2], r[3]};
+   }
+};
+
+// {x1, x2, w}: the points, and their weights for the Chebyshev measure.
+val padua_points(double degree, const val& o)
+{
+   const padua p(degree, o);
+   const auto points = bm::interpolators::padua_points<double>(p.n, p.family, p.domain);
+   vec x1, x2, w;
+   for (const auto& q : points)
+   {
+      x1.push_back(q.x1);
+      x2.push_back(q.x2);
+      w.push_back(q.weight);
+   }
+   val r = val::object();
+   r.set("x1", to_js(x1));
+   r.set("x2", to_js(x2));
+   r.set("w", to_js(w));
+   return r;
+}
+
+val padua_lebesgue_weights(double degree, const val& o)
+{
+   const padua p(degree, o);
+   return to_js(bm::interpolators::padua_lebesgue_weights<double>(p.n, p.family, p.domain));
+}
+
+// The interpolant of the values at the points, in the order of padua_points, at each (x1[i], x2[i]): NaN outside the
+// rectangle.
+val padua_interpolant(double degree, const val& values, const val& x1, const val& x2, const val& o)
+{
+   const padua p(degree, o);
+   const vec v = numbers(values), a = numbers(x1);
+   vec b = numbers(x2);
+   if (v.size() != (std::size_t(p.n) + 1) * (std::size_t(p.n) + 2) / 2)
+      range_error("The degree n needs (n + 1)(n + 2)/2 values.");
+   if (a.size() != b.size())
+      range_error("x1 and x2 must have the same length.");
+   const bm::interpolators::padua_interpolant<double> f(p.n, v, p.family, p.domain);
+   for (std::size_t i = 0; i < a.size(); ++i)
+      b[i] = f(a[i], b[i]);
+   return to_js(b);
+}
+
 } // namespace
 
 EMSCRIPTEN_BINDINGS(boost_math_interpolation_wavelets)
@@ -242,6 +308,10 @@ EMSCRIPTEN_BINDINGS(boost_math_interpolation_wavelets)
    entry("catmull_rom", &catmull_rom);
    entry("catmull_rom_parameters", +[](const val& p) { return catmull_rom_parameters(p, val::undefined()); });
    entry("catmull_rom_parameters", &catmull_rom_parameters);
+   entry("padua_points", +[](double n) { return padua_points(n, val::undefined()); }, &padua_points);
+   entry("padua_lebesgue_weights", +[](double n) { return padua_lebesgue_weights(n, val::undefined()); }, &padua_lebesgue_weights);
+   entry("padua_interpolant", +[](double n, const val& v, const val& x1, const val& x2) { return padua_interpolant(n, v, x1, x2, val::undefined()); },
+         &padua_interpolant);
 
    bind_daubechies<bm::daubechies_scaling>("daubechies_scaling", "daubechies_scaling_array");
    bind_daubechies<bm::daubechies_wavelet>("daubechies_wavelet", "daubechies_wavelet_array");
