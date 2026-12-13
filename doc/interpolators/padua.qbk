@@ -118,7 +118,8 @@ returns the polynomial of total degree at most /n/ that takes those values; the 
 Its call operator evaluates it in the rectangle; a point outside the rectangle is a domain error.
 The policy is a parameter of the class and the object keeps it, so the constructor and the call operator report errors in the same way: with a policy that does not throw, a point outside the rectangle gives a NaN.
 The container can be anything with `size()` and `operator[]`.
-The construction takes [^O(n[super 2] log n)] operations: the coefficients are a two-dimensional cosine transform of the weights times the values on the two grids of Chebyshev-Lobatto points that the points belong to, computed with the real FFT of `boost/math/tools/fft.hpp` along each direction (the algorithm of the poster); the evaluation [^O(n[super 2])]; the call operator only reads the object and allocates its own work space, so it can be used from several threads on the same object.
+The construction takes [^O(n[super 2] log n)] operations: the coefficients are a two-dimensional cosine transform of the weights times the values on the two grids of Chebyshev-Lobatto points that the points belong to, computed with the real FFT of `boost/math/tools/fft.hpp` along each direction (the algorithm of the poster); the evaluation [^O(n[super 2])]; the call operator only reads the object and does not allocate, so it can be used from several threads on the same object.
+For a `Real` other than `float`, `double` and `long double`, include the header of the matching Boost.Multiprecision complex type before constructing the interpolant: `<boost/multiprecision/cpp_complex.hpp>` for `cpp_bin_float`, `<boost/multiprecision/complex128.hpp>` for `float128`.
 
     using boost::math::interpolators::padua_points;
     using boost::math::interpolators::padua_interpolant;

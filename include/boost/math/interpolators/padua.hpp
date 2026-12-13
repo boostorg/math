@@ -438,7 +438,7 @@ public:
       {
          // With a policy that does not throw, the interpolant is a table of the value that the error returns,
          // so that evaluating it returns that value and never reads outside the table.
-         const Real bad = BOOST_MATH_NAMESPACE::policies::raise_domain_error<Real>(
+         bad = BOOST_MATH_NAMESPACE::policies::raise_domain_error<Real>(
             function, "The degree n = %1% needs (n + 1)(n + 2)/2 values.", Real(n), pol);
          m_c.assign(width * width, bad);
          return;

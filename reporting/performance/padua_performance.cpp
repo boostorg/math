@@ -66,8 +66,9 @@ void PaduaLebesgueWeights(benchmark::State& state)
    state.SetComplexityN(state.range(0));
 }
 
-BENCHMARK_TEMPLATE(PaduaConstruction, double)->RangeMultiplier(2)->Range(1 << 3, 1 << 9)->Complexity();
-BENCHMARK_TEMPLATE(PaduaEvaluation, double)->RangeMultiplier(2)->Range(1 << 3, 1 << 9)->Complexity();
-BENCHMARK_TEMPLATE(PaduaLebesgueWeights, double)->RangeMultiplier(2)->Range(1 << 3, 1 << 8)->Complexity();
+BENCHMARK_TEMPLATE(PaduaConstruction, double)->RangeMultiplier(2)->Range(1 << 3, 1 << 9)
+   ->Complexity([](benchmark::IterationCount n) { return double(n) * double(n) * std::log2(double(n)); });
+BENCHMARK_TEMPLATE(PaduaEvaluation, double)->RangeMultiplier(2)->Range(1 << 3, 1 << 9)->Complexity(benchmark::oNSquared);
+BENCHMARK_TEMPLATE(PaduaLebesgueWeights, double)->RangeMultiplier(2)->Range(1 << 3, 1 << 8)->Complexity(benchmark::oNCubed);
 
 BENCHMARK_MAIN();
