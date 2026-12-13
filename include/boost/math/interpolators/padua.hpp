@@ -507,14 +507,34 @@ public:
       Real y1 = detail::padua_from_interval(x1, m_domain.x1_min, m_domain.x1_max);
       Real y2 = detail::padua_from_interval(x2, m_domain.x2_min, m_domain.x2_max);
       detail::padua_unrotate(m_family, y1, y2);
+      // phi[j2] = phi_j2(y2), on the stack for a small degree.
+      Real small[small_degree + 1];
+      std::vector<Real> large;
+      Real* phi = small;
+      if (m_n > small_degree)
+      {
+         large.resize(m_n + 1);
+         phi = large.data();
+      }
+      phi[0] = Real(1);
+      phi[1] = root_two * y2;
+      if (m_n >= 2)
+      {
+         phi[2] = root_two * (2 * y2 * y2 - 1);
+      }
+      for (unsigned k = 3; k <= m_n; ++k)
+      {
+         phi[k] = 2 * y2 * phi[k - 1] - phi[k - 2];
+      }
+      // Clenshaw's recurrence in y1 over the rows.
       Real b1 = 0, b2 = 0;
       for (unsigned j1 = m_n; j1 >= 1; --j1)
       {
-         const Real b0 = root_two * row_at(j1, y2, root_two) + 2 * y1 * b1 - b2;
+         const Real b0 = root_two * row_at(j1, phi) + 2 * y1 * b1 - b2;
          b2 = b1;
          b1 = b0;
       }
-      return row_at(0, y2, root_two) + y1 * b1 - b2;
+      return row_at(0, phi) + y1 * b1 - b2;
    }
 
    // The integral of the interpolant over the whole rectangle, which is the cubature of the values with the
@@ -546,17 +566,27 @@ public:
    const padua_rectangle<Real>& domain() const { return m_domain; }
 
 private:
-   // sum over j2 of c(j1, j2) phi_j2(y2), by Clenshaw's recurrence, with no allocation.
-   Real row_at(unsigned j1, const Real& y2, const Real& root_two) const
+   enum : unsigned { small_degree = 32 };
+
+   // sum over j2 of c(j1, j2) phi[j2]. Four partial sums, so that the additions do not wait for one another.
+   Real row_at(unsigned j1, const Real* phi) const
    {
-      Real c1 = 0, c2 = 0;
-      for (unsigned j2 = m_n - j1; j2 >= 1; --j2)
+      const Real* c = m_c.data() + index(j1, 0);
+      const unsigned count = m_n - j1 + 1;
+      Real s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+      unsigned j2 = 0;
+      for (; j2 + 4 <= count; j2 += 4)
       {
-         const Real c0 = root_two * m_c[index(j1, j2)] + 2 * y2 * c1 - c2;
-         c2 = c1;
-         c1 = c0;
+         s0 += c[j2] * phi[j2];
+         s1 += c[j2 + 1] * phi[j2 + 1];
+         s2 += c[j2 + 2] * phi[j2 + 2];
+         s3 += c[j2 + 3] * phi[j2 + 3];
       }
-      return m_c[index(j1, 0)] + y2 * c1 - c2;
+      for (; j2 < count; ++j2)
+      {
+         s0 += c[j2] * phi[j2];
+      }
+      return (s0 + s1) + (s2 + s3);
    }
 
    std::size_t index(unsigned j1, unsigned j2) const

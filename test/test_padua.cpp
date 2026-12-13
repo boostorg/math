@@ -652,6 +652,7 @@ int main()
    test_square_integrate<double>(20, 1e-12);
    test_square_integrate<Precise>(20, Precise("1e-20"));
    test_interpolant_exponential<double>(20, 1e-12);
+   test_interpolant_exponential<double>(40, 1e-12);
    test_interpolant_exponential<Precise>(20, Precise("1e-17"));
    test_lebesgue_exponential<double>(20, 1e-12);
    test_lebesgue_exponential<Precise>(20, Precise("1e-20"));
