@@ -40,8 +40,10 @@
 #endif
 #include <boost/math/policies/error_handling.hpp>
 #include <boost/math/policies/policy.hpp>
+#include <boost/math/special_functions/fpclassify.hpp>
 #include <boost/math/special_functions/sin_pi.hpp>
 #include <boost/math/tools/fft.hpp>
+#include <boost/math/tools/detail/complex_from_real.hpp>
 #include <boost/math/constants/constants.hpp>
 
 BOOST_MATH_NAMESPACE_BEGIN namespace interpolators {
@@ -179,20 +181,26 @@ Real padua_from_interval(const Real& x, const Real& x_min, const Real& x_max)
    return (Real(2) * x - (x_min + x_max)) / (x_max - x_min);
 }
 
-// Raises a domain error if the rectangle is empty or reversed.
+// Raises a domain error if the rectangle is empty, reversed or has an end that is not finite. The result is true
+// for a valid rectangle; otherwise it is false and bad is the value that the error handler returned, which is
+// the value that the functions return in place of the points, the weights or the coefficients when the policy
+// does not throw.
 template <class Real, class Policy>
-void padua_check_rectangle(const padua_rectangle<Real>& r, const char* function, const Policy& pol)
+bool padua_check_rectangle(const padua_rectangle<Real>& r, const char* function, const Policy& pol, Real& bad)
 {
-   if (!(r.x1_min < r.x1_max))
+   if (!(r.x1_min < r.x1_max) || !(BOOST_MATH_NAMESPACE::isfinite)(r.x1_min) || !(BOOST_MATH_NAMESPACE::isfinite)(r.x1_max))
    {
-      BOOST_MATH_NAMESPACE::policies::raise_domain_error<Real>(
-         function, "The rectangle needs x1_min < x1_max, but got x1_min = %1%.", r.x1_min, pol);
+      bad = BOOST_MATH_NAMESPACE::policies::raise_domain_error<Real>(
+         function, "The rectangle needs finite x1_min < x1_max, but got x1_min = %1%.", r.x1_min, pol);
+      return false;
    }
-   if (!(r.x2_min < r.x2_max))
+   if (!(r.x2_min < r.x2_max) || !(BOOST_MATH_NAMESPACE::isfinite)(r.x2_min) || !(BOOST_MATH_NAMESPACE::isfinite)(r.x2_max))
    {
-      BOOST_MATH_NAMESPACE::policies::raise_domain_error<Real>(
-         function, "The rectangle needs x2_min < x2_max, but got x2_min = %1%.", r.x2_min, pol);
+      bad = BOOST_MATH_NAMESPACE::policies::raise_domain_error<Real>(
+         function, "The rectangle needs finite x2_min < x2_max, but got x2_min = %1%.", r.x2_min, pol);
+      return false;
    }
+   return true;
 }
 
 // The integral over [-1, 1] of phi_k, where phi_0 = 1 and phi_k = sqrt(2) T_k: 2 for k = 0, zero for odd k,
@@ -214,41 +222,13 @@ Real padua_moment(unsigned k)
 // y[m] = sum over j = 0..last of g[j] cos(pi j m / last), for m = 0..last, by one real FFT of length 2 last:
 // the sequence g[0], ..., g[last], g[last - 1], ..., g[1] has the real transform
 // g[0] + (-1)^m g[last] + 2 sum over 0 < j < last of g[j] cos(pi j m / last), so the two end values are doubled.
-// The FFT only needs a complex type with a constructor from two reals, real(), imag(), + - and += ; this one works
-// for every Real, with no Boost.Multiprecision complex header.
-template <class Real>
-class padua_complex
-{
-public:
-   padua_complex() : m_re(0), m_im(0) {}
-   padua_complex(const Real& re, const Real& im) : m_re(re), m_im(im) {}
-   Real real() const { return m_re; }
-   Real imag() const { return m_im; }
-
-   padua_complex& operator+=(const padua_complex& z)
-   {
-      m_re += z.m_re;
-      m_im += z.m_im;
-      return *this;
-   }
-   padua_complex& operator-=(const padua_complex& z)
-   {
-      m_re -= z.m_re;
-      m_im -= z.m_im;
-      return *this;
-   }
-   friend padua_complex operator+(padua_complex a, const padua_complex& b) { return a += b; }
-   friend padua_complex operator-(padua_complex a, const padua_complex& b) { return a -= b; }
-
-private:
-   Real m_re, m_im;
-};
-
+// For a type other than float, double and long double, the header of the matching Boost.Multiprecision complex type
+// (<boost/multiprecision/cpp_complex.hpp>, <boost/multiprecision/complex128.hpp>, ...) must be included.
 template <class Real>
 class padua_cosine_sums
 {
 public:
-   using complex_type = padua_complex<Real>;
+   using complex_type = BOOST_MATH_NAMESPACE::tools::detail::complex_from_real_t<Real>;
 
    explicit padua_cosine_sums(std::size_t last) : m_last(last), m_fft(2 * last), m_u(2 * last), m_U(last + 1) {}
 
@@ -279,10 +259,9 @@ private:
 // The points of the first family, ordered by the first coordinate index j (x1 = cos(j pi / n)) and then by
 // the second (x2 = cos(k pi / (n + 1))), keeping j + k odd, with the Chebyshev weights.
 template <class Real, class Policy>
-std::vector<padua_point<Real>> padua_first_family(unsigned n, const Policy& pol)
+std::vector<padua_point<Real>> padua_first_family(unsigned n, const char* function, const Policy& pol)
 {
    using std::size_t;
-   constexpr const char* function = "boost::math::interpolators::padua_points<%1%>(unsigned)";
    if (n == 0)
    {
       BOOST_MATH_NAMESPACE::policies::raise_domain_error<Real>(
@@ -340,8 +319,18 @@ std::vector<padua_point<Real>> padua_points(unsigned n, padua_family family = pa
                                             const padua_rectangle<Real>& domain = padua_rectangle<Real>(),
                                             const Policy& pol = Policy())
 {
-   detail::padua_check_rectangle(domain, "boost::math::interpolators::padua_points<%1%>(unsigned)", pol);
-   auto points = detail::padua_first_family<Real>(n, pol);
+   constexpr const char* function = "boost::math::interpolators::padua_points<%1%>(unsigned)";
+   Real bad = 0;
+   const bool ok = detail::padua_check_rectangle(domain, function, pol, bad);
+   auto points = detail::padua_first_family<Real>(n, function, pol);
+   if (!ok)
+   {
+      for (auto& p : points)
+      {
+         p.x1 = p.x2 = p.weight = bad;
+      }
+      return points;
+   }
    for (auto& p : points)
    {
       detail::padua_rotate(family, p.x1, p.x2);
@@ -364,9 +353,16 @@ std::vector<Real> padua_lebesgue_weights(unsigned n, padua_family family = padua
                                          const Policy& pol = Policy())
 {
    (void)family;
-   detail::padua_check_rectangle(domain, "boost::math::interpolators::padua_lebesgue_weights<%1%>(unsigned)", pol);
-   auto points = detail::padua_first_family<Real>(n, pol);
+   constexpr const char* function = "boost::math::interpolators::padua_lebesgue_weights<%1%>(unsigned)";
+   Real bad = 0;
+   const bool ok = detail::padua_check_rectangle(domain, function, pol, bad);
+   auto points = detail::padua_first_family<Real>(n, function, pol);
    std::vector<Real> weights;
+   if (!ok)
+   {
+      weights.assign(points.size(), bad);
+      return weights;
+   }
    weights.reserve(points.size());
    if (points.empty())
    {
@@ -429,9 +425,15 @@ public:
    : m_n(n), m_family(family), m_domain(domain), m_policy(pol)
    {
       constexpr const char* function = "boost::math::interpolators::padua_interpolant<%1%>(unsigned, const RandomAccessContainer&)";
-      detail::padua_check_rectangle(domain, function, pol);
-      auto points = detail::padua_first_family<Real>(n, pol);
+      Real bad = 0;
+      const bool ok = detail::padua_check_rectangle(domain, function, pol, bad);
+      auto points = detail::padua_first_family<Real>(n, function, pol);
       const std::size_t width = static_cast<std::size_t>(n) + 1;
+      if (!ok)
+      {
+         m_c.assign(width * width, bad);
+         return;
+      }
       if (points.empty() || points.size() != values.size())
       {
          // With a policy that does not throw, the interpolant is a table of the value that the error returns,
@@ -505,20 +507,14 @@ public:
       Real y1 = detail::padua_from_interval(x1, m_domain.x1_min, m_domain.x1_max);
       Real y2 = detail::padua_from_interval(x2, m_domain.x2_min, m_domain.x2_max);
       detail::padua_unrotate(m_family, y1, y2);
-      std::vector<Real> t1(m_n + 1), t2(m_n + 1);
-      detail::padua_chebyshev(y1, m_n, t1);
-      detail::padua_chebyshev(y2, m_n, t2);
-      Real sum = 0;
-      for (unsigned j1 = 0; j1 <= m_n; ++j1)
+      Real b1 = 0, b2 = 0;
+      for (unsigned j1 = m_n; j1 >= 1; --j1)
       {
-         Real row = 0;
-         for (unsigned j2 = 0; j1 + j2 <= m_n; ++j2)
-         {
-            row += m_c[index(j1, j2)] * (j2 == 0 ? Real(1) : root_two) * t2[j2];
-         }
-         sum += row * (j1 == 0 ? Real(1) : root_two) * t1[j1];
+         const Real b0 = root_two * row_at(j1, y2, root_two) + 2 * y1 * b1 - b2;
+         b2 = b1;
+         b1 = b0;
       }
-      return sum;
+      return row_at(0, y2, root_two) + y1 * b1 - b2;
    }
 
    // The integral of the interpolant over the whole rectangle, which is the cubature of the values with the
@@ -550,6 +546,19 @@ public:
    const padua_rectangle<Real>& domain() const { return m_domain; }
 
 private:
+   // sum over j2 of c(j1, j2) phi_j2(y2), by Clenshaw's recurrence, with no allocation.
+   Real row_at(unsigned j1, const Real& y2, const Real& root_two) const
+   {
+      Real c1 = 0, c2 = 0;
+      for (unsigned j2 = m_n - j1; j2 >= 1; --j2)
+      {
+         const Real c0 = root_two * m_c[index(j1, j2)] + 2 * y2 * c1 - c2;
+         c2 = c1;
+         c1 = c0;
+      }
+      return m_c[index(j1, 0)] + y2 * c1 - c2;
+   }
+
    std::size_t index(unsigned j1, unsigned j2) const
    {
       return static_cast<std::size_t>(j1) * (m_n + 1) + j2;
