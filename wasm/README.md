@@ -34,6 +34,8 @@ bm.wavelet_denoise(y);                        // wavelet and rule by cross-valid
 bm.wavelet_denoise(y, "symlet", 8, "sure");   // which); wavelet_transform(y, "daubechies", 4) and its inverse
 bm.makima(x, y, t);                           // the interpolant of (x, y) at each t; pchip, barycentric_rational,
 bm.catmull_rom(points, s);                    // cardinal_cubic_b_spline; a curve through the points, at each s
+bm.padua_points(n, { domain: [0, 2, -1, 1] }); // {x1, x2, w} on a rectangle; padua_lebesgue_weights(n) for dx1 dx2
+bm.padua_interpolant(n, values, x1, x2);      // the polynomial through the values at the points, at each (x1, x2)
 bm.daubechies_wavelet_array(4, t);            // daubechies_scaling; daubechies_wavelet_transform(y, dt, p, s, t)
 ```
 
@@ -66,6 +68,7 @@ bm.halley_iterate(x => [f(x), df(x), d2f(x)], guess, min, max); // {root, iterat
 bm.toms748_solve(f, a, b);                                      // {lower, upper, iterations}; bisect
 bm.polynomial_roots([-1, -1, 0, 0, 0, 1]);                      // x^5 - x - 1; polynomial_roots_companion_matrix
 bm.multivariate_halley(x => [F(x), J(x), v => d2(x, v)], x0);   // {root, iterations}; multivariate_newton
+bm.linear_solve([2, 1, 1, 3], [3, 5]);                          // A x = b by LU, A row by row; NaN if singular
 bm.jso(x => f(x), lower, upper, { seed: 1 });                   // {x, value, queries}; differential_evolution, cma_es,
                                                                 // random_search, multilevel_coordinate_search, turbo, dycors
 bm.nsga2(x => [f1(x), f2(x)], lower, upper, { seed: 1 });       // {x, f}: the Pareto front; nsga2_optimizer has ask and tell

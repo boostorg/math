@@ -102,3 +102,29 @@ def test_curves_and_bilinear():
     assert np.allclose(b(u, v), f(u, v))
     with pytest.raises(ValueError):
         b(2.0, 0.0)
+
+
+def test_padua():
+    n = 20
+    x1, x2, w = bi.padua_points(n)
+    assert len(x1) == (n + 1) * (n + 2) // 2 and w.sum() == pytest.approx(1.0)
+    assert np.allclose(np.sort(np.unique(np.round(x1, 12)))[[0, -1]], [-1, 1])
+    r1, r2, _ = bi.padua_points(n, family=1)
+    assert np.allclose(r1, -x2) and np.allclose(r2, x1)
+    lw = bi.padua_lebesgue_weights(n)
+    assert lw.sum() == pytest.approx(4.0) and (lw * np.exp(x1 + x2)).sum() == pytest.approx((np.e - 1 / np.e) ** 2, abs=1e-13)
+    box = (0.0, 2.0, -1.0, 3.0)
+    for family in range(4):
+        px, py, _ = bi.padua_points(n, family, box)
+        f = bi.padua_interpolant(n, np.exp(px + py), family, box)
+        assert f.degree() == n and f.domain() == box and f.integrate() == pytest.approx((np.e ** 2 - 1) * (np.e ** 3 - 1 / np.e), rel=1e-12)
+        u, v = np.array([0.1, 1.3, 1.9]), np.array([[-0.8], [2.7]])
+        assert np.allclose(f(u, v), np.exp(u + v), rtol=1e-11)
+        assert (bi.padua_lebesgue_weights(n, family, box) * np.exp(px + py)).sum() == pytest.approx(f.integrate(), rel=1e-13)
+    assert repr(f).startswith("padua_interpolant(n=20, points=231, family=3")
+    with pytest.raises(ValueError):
+        f(3.0, 0.0)
+    for bad in [lambda: bi.padua_points(0), lambda: bi.padua_points(5, family=4), lambda: bi.padua_interpolant(5, np.ones(3)),
+                lambda: bi.padua_points(5, domain=(1.0, 0.0, -1.0, 1.0))]:
+        with pytest.raises(ValueError):
+            bad()

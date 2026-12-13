@@ -18,6 +18,7 @@
 #include <boost/math/interpolators/catmull_rom.hpp>
 #include <boost/math/interpolators/cubic_hermite.hpp>
 #include <boost/math/interpolators/makima.hpp>
+#include <boost/math/interpolators/padua.hpp>
 #include <boost/math/interpolators/pchip.hpp>
 #include <boost/math/interpolators/quintic_hermite.hpp>
 #include <boost/math/interpolators/septic_hermite.hpp>
@@ -26,6 +27,7 @@
 
 #include <nanobind/stl/optional.h>
 #include <nanobind/stl/pair.h>
+#include <nanobind/stl/tuple.h>
 
 #include <algorithm>
 #include <array>
@@ -35,6 +37,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <variant>
 #include <vector>
 
@@ -213,6 +216,31 @@ using vbary = held<any_dim<vector_barycentric_d>>;
 // bilinear_uniform, with the rectangle it is defined on: the C++ prints to std::cerr outside it.
 struct bilinear : held<bi::bilinear_uniform<vec>> {
    double x0, x1, y0, y1;
+};
+
+
+// The Padua points: family is the number of quarter turns (0 to 3), domain the rectangle (x1_min, x1_max, x2_min, x2_max).
+using padua_domain = std::optional<std::tuple<double, double, double, double>>;
+
+bi::padua_family padua_family_of(int family) {
+   if (family < 0 || family > 3)
+      throw nb::value_error("family must be 0, 1, 2 or 3: the points of the square rotated by that many quarter turns");
+   return static_cast<bi::padua_family>(family);
+}
+
+bi::padua_rectangle<double> padua_rectangle_of(padua_domain const& d) {
+   bi::padua_rectangle<double> r;
+   if (d)
+      std::tie(r.x1_min, r.x1_max, r.x2_min, r.x2_max) = *d;
+   return r;
+}
+
+struct padua_obj {
+   bi::padua_interpolant<double> f;
+   unsigned degree;
+   std::size_t points;
+   int family;
+   bi::padua_rectangle<double> domain;
 };
 
 }  // namespace
@@ -449,6 +477,57 @@ void bind_interpolators(nb::module_& m) {
    def_points(vb, "__call__", curve_value, "The interpolant at t; shape t.shape + (d,).");
    def_points(vb, "prime", curve_prime, "Its derivative at t; shape t.shape + (d,).");
    add_repr(vb);
+
+   m.def("padua_points", [](unsigned n, int family, padua_domain const& domain) {
+          auto pts = checked([&] { return bi::padua_points<double>(n, padua_family_of(family), padua_rectangle_of(domain)); });
+          vec x1(pts.size()), x2(pts.size()), w(pts.size());
+          for (std::size_t i = 0; i < pts.size(); ++i) {
+             x1[i] = pts[i].x1;
+             x2[i] = pts[i].x2;
+             w[i] = pts[i].weight;
+          }
+          return std::make_tuple(vector_to_array(std::move(x1)), vector_to_array(std::move(x2)), vector_to_array(std::move(w)));
+       }, nb::arg("n"), nb::arg("family") = 0, nb::arg("domain") = nb::none(),
+       nb::sig("def padua_points(n: int, family: int = 0, domain: tuple[float, float, float, float] | None = None)"
+               " -> tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]"),
+       "The (n+1)(n+2)/2 Padua points of degree n >= 1: (x1, x2, w), the coordinates and the weights of the cubature for the "
+       "Chebyshev measure (they add up to 1). family is the number of quarter turns, 0 to 3; domain is "
+       "(x1_min, x1_max, x2_min, x2_max), the square [-1, 1]^2 by default." BMPY_URL("padua"));
+
+   m.def("padua_lebesgue_weights", [](unsigned n, int family, padua_domain const& domain) {
+          return vector_to_array(checked([&] {
+             return bi::padua_lebesgue_weights<double>(n, padua_family_of(family), padua_rectangle_of(domain));
+          }));
+       }, nb::arg("n"), nb::arg("family") = 0, nb::arg("domain") = nb::none(),
+       nb::sig("def padua_lebesgue_weights(n: int, family: int = 0, domain: tuple[float, float, float, float] | None = None)"
+               " -> numpy.ndarray"),
+       "The weights, in the order of padua_points, of the cubature for dx1 dx2 on the rectangle: exact for the polynomials of "
+       "total degree at most n, adding up to the area." BMPY_URL("padua"));
+
+   nb::class_<padua_obj> pd(m, "padua_interpolant",
+       "The polynomial of total degree n through the values at the Padua points, in the order of padua_points; built in "
+       "O(n^2 log n) operations." BMPY_URL("padua"));
+   pd.def("__init__", [](padua_obj* self, unsigned n, nb::handle values, int family, padua_domain const& domain) {
+          vec v = copy_vec(values, "values");
+          auto r = padua_rectangle_of(domain);
+          auto f = checked([&] { return bi::padua_interpolant<double>(n, v, padua_family_of(family), r); });
+          new (self) padua_obj{std::move(f), n, v.size(), family, r};
+       }, nb::arg("n"), nb::arg("values"), nb::arg("family") = 0, nb::arg("domain") = nb::none(),
+       nb::sig("def __init__(self, n: int, values, family: int = 0, domain: tuple[float, float, float, float] | None = None) -> None"))
+     .def("__call__", [](padua_obj const& p, nb::handle x1, nb::handle x2, int threads) {
+          auto f = [&p]<class T>(double u, double v) { return p.f(u, v); };
+          return call_array<false, Real, Real>("__call__", f, {x1, x2}, {"x1", "x2"}, threads);
+       }, nb::arg(), nb::arg(), nb::kw_only(), nb::arg("threads") = 1,
+       nb::sig("def __call__(self, x1, x2, /, *, threads=1)"), "The interpolant at (x1, x2), broadcast elementwise.")
+     .def("integrate", [](padua_obj const& p) { return p.f.integrate(); }, "Its integral over the rectangle.")
+     .def("degree", [](padua_obj const& p) { return p.degree; }, "The degree n.")
+     .def("domain", [](padua_obj const& p) { return std::make_tuple(p.domain.x1_min, p.domain.x1_max, p.domain.x2_min, p.domain.x2_max); },
+          "The rectangle (x1_min, x1_max, x2_min, x2_max).")
+     .def("__repr__", [](padua_obj const& p) {
+          return "padua_interpolant(n=" + std::to_string(p.degree) + ", points=" + std::to_string(p.points) +
+                 ", family=" + std::to_string(p.family) + ", domain=(" + py_float_repr(p.domain.x1_min) + ", " +
+                 py_float_repr(p.domain.x1_max) + ", " + py_float_repr(p.domain.x2_min) + ", " + py_float_repr(p.domain.x2_max) + "))";
+       });
 }
 
 }  // namespace bmpy

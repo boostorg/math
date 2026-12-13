@@ -230,6 +230,18 @@ test('interpolators and wavelets', () => {
            () => bm.daubechies_scaling(11, 0), () => bm.daubechies_scaling(10, 1, { grid_refinements: 21 }), () => bm.daubechies_wavelet_transform(ramp, 0, 4, [1], [1]));
 });
 
+test('Padua points and linear_solve', () => {
+   // Degree 1 has the points (1, 0), (-1, 1), (-1, -1); a quarter turn takes (x1, x2) to (-x2, x1). The cubature is exact for
+   // x1 x2^2 on [0, 2] x [-1, 1], whose integral is 4/3, and the interpolant of degree 3 for x1^2 x2 - x2.
+   const R = { domain: [0, 2, -1, 1] }, f = (a, b) => a * a * b - b, p = bm.padua_points(3, R), w = bm.padua_lebesgue_weights(3, R);
+   check([['padua_points', [1], { x1: [1, -1, -1], x2: [0, 1, -1], w: [0.5, 0.25, 0.25] }], ['padua_points', [1, { family: 1 }], { x1: [0, -1, 1], x2: [1, -1, -1] }],
+      ['padua_lebesgue_weights', [1], [2, 1, 1]], ['padua_interpolant', [3, Array.from(p.x1, (a, i) => f(a, p.x2[i])), [0.3, 2, 3], [0.4, -1, 0], R], [f(0.3, 0.4), f(2, -1), NaN]],
+      ['linear_solve', [[2, 1, 1, 3], [3, 5]], [0.8, 1.4]], ['linear_solve', [[1, 2, 2, 4], [1, 1]], [NaN, NaN]]]);
+   close(w.reduce((s, v, i) => s + v * p.x1[i] * p.x2[i] ** 2, 0), 4 / 3);
+   rejects(() => bm.padua_points(0), () => bm.padua_points(2, { family: 4 }), () => bm.padua_points(2, { domain: [1, 0, 0, 1] }), () => bm.padua_lebesgue_weights(1.5),
+           () => bm.padua_interpolant(2, [1, 2], [0], [0]), () => bm.padua_interpolant(1, [1, 2, 3], [0, 1], [0]), () => bm.linear_solve([1, 2, 3], [1, 2]));
+});
+
 const gaussian = (x) => Math.exp(-x * x), rootPi = Math.sqrt(Math.PI), one = () => 1, id = (x) => x, { exp, cos, E, PI } = Math;
 const rules = [  // [rule, arguments, options, the integral with them]
    ['tanh_sinh', [exp, 0, 1], { tolerance: 1e-9, max_refinements: 8 }, E - 1], ['exp_sinh', [(x) => exp(-x) / Math.sqrt(x), 0, Infinity], {}, rootPi],

@@ -186,6 +186,7 @@ extern "C++" {
 #include <boost/math/interpolators/catmull_rom.hpp>
 #include <boost/math/interpolators/cubic_hermite.hpp>
 #include <boost/math/interpolators/makima.hpp>
+#include <boost/math/interpolators/padua.hpp>
 #include <boost/math/interpolators/pchip.hpp>
 #include <boost/math/interpolators/quintic_hermite.hpp>
 #include <boost/math/interpolators/septic_hermite.hpp>
