@@ -118,7 +118,7 @@ returns the polynomial of total degree at most /n/ that takes those values; the 
 Its call operator evaluates it in the rectangle; a point outside the rectangle is a domain error.
 The policy is a parameter of the class and the object keeps it, so the constructor and the call operator report errors in the same way: with a policy that does not throw, a point outside the rectangle gives a NaN.
 The container can be anything with `size()` and `operator[]`.
-The construction takes [^O(n[super 3])] operations (a product of three matrices built from the two grids of Chebyshev-Lobatto points that the points belong to), the evaluation [^O(n[super 2])]; the call operator only reads the object and allocates its own work space, so it can be used from several threads on the same object.
+The construction takes [^O(n[super 2] log n)] operations: the coefficients are a two-dimensional cosine transform of the weights times the values on the two grids of Chebyshev-Lobatto points that the points belong to, computed with the real FFT of `boost/math/tools/fft.hpp` along each direction (the algorithm of the poster); the evaluation [^O(n[super 2])]; the call operator only reads the object and allocates its own work space, so it can be used from several threads on the same object.
 
     using boost::math::interpolators::padua_points;
     using boost::math::interpolators::padua_interpolant;
@@ -174,8 +174,7 @@ In double precision, on one core, the construction of the interpolant takes 0.02
 
 [heading Notes]
 
-The poster conjectures a bound of [^(4 / pi^2) log^2(n)] for the Lebesgue constant; it is not tested here.
-The construction takes [^O(n[super 3])] operations, as the matrix formulation of the poster; the fast algorithm with the two-dimensional FFT, which takes [^O(n[super 2] log n)], is not implemented.
+The Lebesgue constant of the points, the maximum over the square of the sum of the absolute values of the fundamental polynomials, was measured on a fine grid for n = 1 to 24 and the families 0 and 1 (and is checked for n up to 12 on the four families in the tests): the maximum is always at a vertex of the square, it is 2 for n = 1 and 3 for n = 2, and it grows like [^log^2(n)], 9.87 for n = 24, staying below [^(2 log(n + 1) / pi + 1.1)^2]. The expression [^(4 / pi^2) log^2(n)] of the poster gives the growth and is exceeded for these n (2.4 times at n = 24), so it is not a bound for them.
 Only rectangles with sides parallel to the axes are covered, not the other domains of the poster.
 
 [heading References]

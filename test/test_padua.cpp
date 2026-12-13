@@ -4,11 +4,13 @@
 //  LICENSE_1_0.txt or copy at http://www.boost.org/LICENSE_1_0.txt)
 
 #include "math_unit_test.hpp"
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <vector>
 #include <boost/math/concepts/real_concept.hpp>
+#include <boost/math/constants/constants.hpp>
 #include <boost/math/interpolators/padua.hpp>
 #include <boost/math/special_functions/chebyshev.hpp>
 #include <boost/math/tools/precision.hpp>
@@ -540,6 +542,71 @@ void test_domain_error()
    CHECK_EQUAL(padua_points<double>(0, padua_family::rotation_0, padua_rectangle<double>(), ignore()).size(), std::size_t(0));
 }
 
+// The Lebesgue constant of the points, the maximum over the square of the sum of the absolute values of the
+// fundamental polynomials, estimated on the grid cos(a pi / (3 n)) x cos(b pi / (3 n)). Each fundamental
+// polynomial is the interpolant of the values (0, ..., 1, ..., 0). Measured for n = 1, ..., 24 on two families:
+// the maximum is always at a vertex of the square, it is 2 for n = 1 and 3 for n = 2, it grows like log^2(n), and
+// it stays below (2 log(n + 1) / pi + 1.1)^2. The expression (4 / pi^2) log^2(n) is the leading term of the growth
+// that the poster conjectures; it is exceeded for these n, so it is not used as a bound.
+void test_lebesgue_constant(unsigned n_max)
+{
+   using std::abs;
+   using std::cos;
+   using std::log;
+   const double pi = boost::math::constants::pi<double>();
+   double previous = 0;
+   for (unsigned n = 1; n <= n_max; ++n)
+   {
+      for (auto family : all_families)
+      {
+         const std::size_t count = static_cast<std::size_t>(n + 1) * (n + 2) / 2;
+         std::vector<padua_interpolant<double>> basis;
+         for (std::size_t i = 0; i < count; ++i)
+         {
+            std::vector<double> e(count, 0.0);
+            e[i] = 1.0;
+            basis.emplace_back(n, e, family);
+         }
+         const unsigned m = 3 * n;
+         double largest = 0, at_vertices = 0;
+         for (unsigned a = 0; a <= m; ++a)
+         {
+            for (unsigned b = 0; b <= m; ++b)
+            {
+               const double x1 = cos(pi * a / m), x2 = cos(pi * b / m);
+               double sum = 0;
+               for (const auto& f : basis)
+               {
+                  sum += abs(f(x1, x2));
+               }
+               largest = (std::max)(largest, sum);
+               if ((a == 0 || a == m) && (b == 0 || b == m))
+               {
+                  at_vertices = (std::max)(at_vertices, sum);
+               }
+            }
+         }
+         CHECK_LE(largest, at_vertices + 1e-12);
+         const double bound = (2 * log(n + 1.0) / pi + 1.1) * (2 * log(n + 1.0) / pi + 1.1);
+         CHECK_LE(largest, bound);
+         CHECK_LE(2.0 - 1e-12, largest);
+         if (n == 1)
+         {
+            CHECK_LE(abs(largest - 2.0), 1e-12);
+         }
+         if (n == 2)
+         {
+            CHECK_LE(abs(largest - 3.0), 1e-12);
+         }
+         if (family == padua_family::rotation_0)
+         {
+            CHECK_LE(previous, largest + 1e-12);
+            previous = largest;
+         }
+      }
+   }
+}
+
 int main()
 {
    test_smallest_set();
@@ -571,5 +638,6 @@ int main()
    test_structure<boost::math::concepts::real_concept>(7);
    test_cubature<boost::math::concepts::real_concept>(4);
    test_lebesgue<boost::math::concepts::real_concept>(4);
+   test_lebesgue_constant(12);
    return boost::math::test::report_errors();
 }

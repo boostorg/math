@@ -41,6 +41,7 @@
 #include <boost/math/policies/error_handling.hpp>
 #include <boost/math/policies/policy.hpp>
 #include <boost/math/special_functions/sin_pi.hpp>
+#include <boost/math/tools/fft.hpp>
 #include <boost/math/constants/constants.hpp>
 
 BOOST_MATH_NAMESPACE_BEGIN namespace interpolators {
@@ -210,6 +211,71 @@ Real padua_moment(unsigned k)
    return Real(2) * BOOST_MATH_NAMESPACE::constants::root_two<Real>() / (Real(1) - Real(k) * Real(k));
 }
 
+// y[m] = sum over j = 0..last of g[j] cos(pi j m / last), for m = 0..last, by one real FFT of length 2 last:
+// the sequence g[0], ..., g[last], g[last - 1], ..., g[1] has the real transform
+// g[0] + (-1)^m g[last] + 2 sum over 0 < j < last of g[j] cos(pi j m / last), so the two end values are doubled.
+// The FFT only needs a complex type with a constructor from two reals, real(), imag(), + - and += ; this one works
+// for every Real, with no Boost.Multiprecision complex header.
+template <class Real>
+class padua_complex
+{
+public:
+   padua_complex() : m_re(0), m_im(0) {}
+   padua_complex(const Real& re, const Real& im) : m_re(re), m_im(im) {}
+   Real real() const { return m_re; }
+   Real imag() const { return m_im; }
+
+   padua_complex& operator+=(const padua_complex& z)
+   {
+      m_re += z.m_re;
+      m_im += z.m_im;
+      return *this;
+   }
+   padua_complex& operator-=(const padua_complex& z)
+   {
+      m_re -= z.m_re;
+      m_im -= z.m_im;
+      return *this;
+   }
+   friend padua_complex operator+(padua_complex a, const padua_complex& b) { return a += b; }
+   friend padua_complex operator-(padua_complex a, const padua_complex& b) { return a -= b; }
+
+private:
+   Real m_re, m_im;
+};
+
+template <class Real>
+class padua_cosine_sums
+{
+public:
+   using complex_type = padua_complex<Real>;
+
+   explicit padua_cosine_sums(std::size_t last) : m_last(last), m_fft(2 * last), m_u(2 * last), m_U(last + 1) {}
+
+   // g and y hold last + 1 values and don't overlap.
+   void execute(const Real* g, Real* y)
+   {
+      m_u[0] = 2 * g[0];
+      m_u[m_last] = 2 * g[m_last];
+      for (std::size_t j = 1; j < m_last; ++j)
+      {
+         m_u[j] = g[j];
+         m_u[2 * m_last - j] = g[j];
+      }
+      m_fft.transform(m_u, m_U);
+      for (std::size_t m = 0; m <= m_last; ++m)
+      {
+         y[m] = m_U[m].real() / 2;
+      }
+   }
+
+private:
+   std::size_t m_last;
+   BOOST_MATH_NAMESPACE::tools::real_fft<complex_type> m_fft;
+   std::vector<Real> m_u;
+   std::vector<complex_type> m_U;
+};
+
 // The points of the first family, ordered by the first coordinate index j (x1 = cos(j pi / n)) and then by
 // the second (x2 = cos(k pi / (n + 1))), keeping j + k odd, with the Chebyshev weights.
 template <class Real, class Policy>
@@ -347,9 +413,10 @@ std::vector<Real> padua_lebesgue_weights(unsigned n, padua_family family = padua
 // of the first family and the interpolant is that of the function composed with the rotation, evaluated at
 // the point rotated back; for a rectangle, the points are mapped from the square and so is the argument.
 //
-// The coefficients are the matrix product A^T F B, where A and B hold the basis at the two grids of
-// Chebyshev-Lobatto points that the points belong to and F the weights times the values on those grids, so
-// the construction takes O(n^3) operations, the evaluation O(n^2) and integrate() O(n^2).
+// The coefficients are a two-dimensional cosine transform of the weights times the values on the two grids of
+// Chebyshev-Lobatto points that the points belong to, computed with the real FFT of boost/math/tools/fft.hpp
+// along each grid direction, so the construction takes O(n^2 log n) operations, the evaluation O(n^2) and
+// integrate() O(n^2).
 BOOST_MATH_EXPORT template <class Real, class Policy = BOOST_MATH_NAMESPACE::policies::policy<>>
 class padua_interpolant
 {
@@ -375,27 +442,9 @@ public:
          return;
       }
       const Real root_two = BOOST_MATH_NAMESPACE::constants::root_two<Real>();
-      std::vector<Real> t(width);
-      // a[j * width + j1] = phi_j1(cos(j pi / n)), b[k * width + j2] = phi_j2(cos(k pi / (n + 1))).
-      std::vector<Real> a(width * width), b((width + 1) * width);
-      for (unsigned j = 0; j <= n; ++j)
-      {
-         detail::padua_chebyshev(detail::padua_cos<Real>(j, n, pol), n, t);
-         for (unsigned q = 0; q <= n; ++q)
-         {
-            a[j * width + q] = (q == 0 ? Real(1) : root_two) * t[q];
-         }
-      }
-      for (unsigned k = 0; k <= n + 1; ++k)
-      {
-         detail::padua_chebyshev(detail::padua_cos<Real>(k, n + 1, pol), n, t);
-         for (unsigned q = 0; q <= n; ++q)
-         {
-            b[k * width + q] = (q == 0 ? Real(1) : root_two) * t[q];
-         }
-      }
-      // g[j * width + j2] = sum over the points of the line j of weight * value * phi_j2(x2).
-      std::vector<Real> g(width * width, Real(0));
+      const std::size_t rows = width, cols = width + 1;
+      // f[j * cols + k] = weight * value at the point (j, k), and zero where j + k is even.
+      std::vector<Real> f(rows * cols, Real(0));
       std::size_t index_of_point = 0;
       for (unsigned j = 0; j <= n; ++j)
       {
@@ -405,24 +454,33 @@ public:
             {
                continue;
             }
-            const Real wv = points[index_of_point].weight * static_cast<Real>(values[index_of_point]);
+            f[j * cols + k] = points[index_of_point].weight * static_cast<Real>(values[index_of_point]);
             ++index_of_point;
-            for (unsigned q = 0; q <= n; ++q)
-            {
-               g[j * width + q] += wv * b[k * width + q];
-            }
+         }
+      }
+      // The coefficient (j1, j2) is s(j1) s(j2) sum_j sum_k f(j, k) cos(pi j1 j / n) cos(pi j2 k / (n + 1)),
+      // with s(0) = 1 and s(q) = sqrt(2): a cosine sum along j for every k, then along k for every j1.
+      detail::padua_cosine_sums<Real> along_x(n), along_y(n + 1);
+      std::vector<Real> line(cols), sums(cols), h(rows * cols);
+      for (unsigned k = 0; k <= n + 1; ++k)
+      {
+         for (unsigned j = 0; j <= n; ++j)
+         {
+            line[j] = f[j * cols + k];
+         }
+         along_x.execute(line.data(), sums.data());
+         for (unsigned j1 = 0; j1 <= n; ++j1)
+         {
+            h[j1 * cols + k] = sums[j1];
          }
       }
       m_c.assign(width * width, Real(0));
-      for (unsigned j = 0; j <= n; ++j)
+      for (unsigned j1 = 0; j1 <= n; ++j1)
       {
-         for (unsigned j1 = 0; j1 <= n; ++j1)
+         along_y.execute(h.data() + j1 * cols, sums.data());
+         for (unsigned j2 = 0; j1 + j2 <= n; ++j2)
          {
-            const Real aj = a[j * width + j1];
-            for (unsigned j2 = 0; j1 + j2 <= n; ++j2)
-            {
-               m_c[index(j1, j2)] += aj * g[j * width + j2];
-            }
+            m_c[index(j1, j2)] = (j1 == 0 ? Real(1) : root_two) * (j2 == 0 ? Real(1) : root_two) * sums[j2];
          }
       }
       m_c[index(n, 0)] /= 2;
