@@ -85,15 +85,16 @@ auto hoyer_sparsity(const ForwardIterator first, const ForwardIterator last)
     using std::sqrt;
     BOOST_MATH_ASSERT_MSG(first != last && std::next(first) != last, "Computation of the Hoyer sparsity requires at least two samples.");
 
-    if constexpr (std::is_unsigned<T>::value)
+    if constexpr (std::is_integral<T>::value)
     {
-        T l1 = 0;
-        T l2 = 0;
+        double l1 = 0;
+        double l2 = 0;
         size_t n = 0;
         for (auto it = first; it != last; ++it)
         {
-            l1 += *it;
-            l2 += (*it)*(*it);
+            const double value = static_cast<double>(*it);
+            l1 += abs(value);
+            l2 += value*value;
             n += 1;
         }
 
@@ -113,16 +114,8 @@ auto hoyer_sparsity(const ForwardIterator first, const ForwardIterator last)
             l2 += tmp*tmp;
             n += 1;
         }
-        if constexpr (std::is_integral<T>::value)
-        {
-            double rootn = sqrt(n);
-            return (rootn - l1/sqrt(l2) )/ (rootn - 1);
-        }
-        else
-        {
-            decltype(abs(*first)) rootn = sqrt(static_cast<decltype(abs(*first))>(n));
-            return (rootn - l1/sqrt(l2) )/ (rootn - 1);
-        }
+        decltype(abs(*first)) rootn = sqrt(static_cast<decltype(abs(*first))>(n));
+        return (rootn - l1/sqrt(l2) )/ (rootn - 1);
     }
 }
 

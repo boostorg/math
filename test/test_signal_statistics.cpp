@@ -12,6 +12,8 @@
 #include <random>
 #include <cmath>
 #include <cfloat>
+#include <limits>
+#include <type_traits>
 #if defined(__cpp_lib_span) || (__cplusplus >= 202002L && __has_include(<span>))
 #include <span>
 #endif
@@ -101,6 +103,18 @@ void test_integer_hoyer_sparsity()
     std::vector<Z> v{1,0,0};
     double hs = boost::math::statistics::hoyer_sparsity(v);
     BOOST_TEST(abs(hs - 1) < tol);
+
+    v[0] = (std::numeric_limits<Z>::max)();
+    hs = boost::math::statistics::hoyer_sparsity(v);
+    BOOST_TEST(abs(hs - 1) < tol);
+
+    v[1] = v[2] = v[0];
+    if constexpr (std::is_signed<Z>::value)
+    {
+        v[0] = -v[0];
+    }
+    hs = boost::math::statistics::hoyer_sparsity(v);
+    BOOST_TEST(abs(hs) < tol);
 
     v[0] = 1;
     v[1] = 1;
@@ -321,6 +335,7 @@ int main()
 
     test_integer_hoyer_sparsity<int>();
     test_integer_hoyer_sparsity<unsigned>();
+    test_integer_hoyer_sparsity<unsigned char>();
 
     test_complex_hoyer_sparsity<std::complex<float>>();
     test_complex_hoyer_sparsity<std::complex<double>>();
