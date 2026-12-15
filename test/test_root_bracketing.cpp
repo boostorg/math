@@ -95,49 +95,54 @@ void check_no_fp_exceptions()
    CHECK_EQUAL(exceptions, 0);
 }
 
-template <class T>
-void test_bracketing()
+// Brackets the root of f from guess within [min, max], heading towards the
+// root. The returned delta must move guess to the midpoint of the refined
+// bracket, which a cancelled sum of recursive corrections used to miss.
+template <class T, class F>
+void check_bracketing(F f, T root, T guess, T min, T max)
 {
    using boost::math::tools::detail::bracket_root_towards_max;
    using boost::math::tools::detail::bracket_root_towards_min;
 
+   const T f0 {f(guess).first};
+   std::uintmax_t count {100};
+   std::feclearexcept(FE_ALL_EXCEPT);
+   const T delta {guess < root ? bracket_root_towards_max(f, guess, f0, min, max, count)
+                               : bracket_root_towards_min(f, guess, f0, min, max, count)};
+   check_no_fp_exceptions();
+   CHECK_TRUE(min <= root && root <= max);
+   CHECK_TRUE(count > 0);
+
+   const T next {guess - delta};
+   CHECK_TRUE(min < next && next < max);
+   CHECK_MOLLIFIED_CLOSE(T((min + max) / 2), next, T(4 * std::numeric_limits<T>::epsilon()));
+}
+
+template <class T>
+void test_bracketing()
+{
+   const T huge {(std::numeric_limits<T>::max)()};
+
    // Reflection exercises both directions with positive and negative bounds.
    for (T sign : {T(1), T(-1)})
    {
-      const T root = sign * T(0.75);
+      const T root {sign * T(0.75)};
       auto f = [root](T x) { return std::make_pair(x - root, T(1)); };
-      T min = sign > 0 ? T(0) : T(-2);
-      T max = sign > 0 ? T(2) : T(0);
-      const T guess = sign;
-      const T f0 = f(guess).first;
-      std::uintmax_t count = 100;
 
       // A zero lower bound used to divide by zero. On musl, frexp(infinity)
       // then left its exponent uninitialized.
-      std::feclearexcept(FE_ALL_EXCEPT);
-      if (sign > 0)
-         bracket_root_towards_min(f, guess, f0, min, max, count);
-      else
-         bracket_root_towards_max(f, guess, f0, min, max, count);
-      check_no_fp_exceptions();
-      CHECK_TRUE(min <= root && root <= max);
-      CHECK_TRUE(count > 0);
+      check_bracketing(f, root, sign, sign > 0 ? T(0) : T(-2), sign > 0 ? T(2) : T(0));
 
       // Both endpoints that enter the ratio are finite, but max/guess overflows
       // (and guess/min underflows after reflection). Do not form that ratio.
-      min = sign > 0 ? T(0) : -(std::numeric_limits<T>::max)();
-      max = sign > 0 ? (std::numeric_limits<T>::max)() : T(0);
-      const T small_guess = sign * T(0.25);
-      const T small_f0 = f(small_guess).first;
-      count = 100;
-      std::feclearexcept(FE_ALL_EXCEPT);
-      if (sign > 0)
-         bracket_root_towards_max(f, small_guess, small_f0, min, max, count);
-      else
-         bracket_root_towards_min(f, small_guess, small_f0, min, max, count);
-      check_no_fp_exceptions();
-      CHECK_TRUE(min <= root && root <= max);
-      CHECK_TRUE(count > 0);
+      const T lower {sign > 0 ? T(0) : T(-huge)};
+      const T upper {sign > 0 ? huge : T(0)};
+      check_bracketing(f, root, T(sign * T(0.25)), lower, upper);
+
+      // A tiny guess far below a huge bound takes a huge first multiplier and
+      // then recurses, so the returned delta must come from the final bounds.
+      const T tiny {std::ldexp(T(1), std::numeric_limits<T>::min_exponent + 21)};
+      check_bracketing(f, root, T(sign * tiny), lower, upper);
    }
 }
 

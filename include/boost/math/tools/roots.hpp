@@ -495,7 +495,7 @@ namespace detail {
 
       // Each frexp exponent fits in int, but the two ends of a multiprecision
       // range can sit far enough apart that the difference does not.
-      constexpr long long max_exponent = 2147483647LL;
+      constexpr long long max_exponent {(std::numeric_limits<int>::max)()};
       long long exponent = static_cast<long long>(numerator_exponent)
          - static_cast<long long>(denominator_exponent)
          + static_cast<long long>(ratio_exponent);
@@ -550,8 +550,12 @@ namespace detail {
          // We can't have this extra recursive tidy up step on CUDA:
          //
 #if !defined(BOOST_MATH_ENABLE_CUDA) && !defined(BOOST_MATH_ENABLE_SYCL)
+         // The recursion refines min and max in place. Its return value would
+         // cancel against a huge guess0 - guess, so use the final bounds below.
          if (multiplier > 16)
-            return (guess0 - guess) + bracket_root_towards_min(f, guess, f_current, min, max, count);
+         {
+            bracket_root_towards_min(f, guess, f_current, min, max, count);
+         }
 #endif
       }
       return guess0 - (max + min) / 2;
@@ -602,8 +606,12 @@ namespace detail {
          // We can't have this extra recursive tidy up step on CUDA:
          //
 #if !defined(BOOST_MATH_ENABLE_CUDA) && !defined(BOOST_MATH_ENABLE_SYCL)
+         // The recursion refines min and max in place. Its return value would
+         // cancel against a huge guess0 - guess, so use the final bounds below.
          if (multiplier > 16)
-            return (guess0 - guess) + bracket_root_towards_max(f, guess, f_current, min, max, count);
+         {
+            bracket_root_towards_max(f, guess, f_current, min, max, count);
+         }
 #endif
       }
       return guess0 - (max + min) / 2;
