@@ -251,6 +251,20 @@ void test_integer_oracle_snr()
     std::vector<Z> s{1, 2, 3, 4};
     std::vector<Z> x{3, 2, 3, 4};
     BOOST_TEST(abs(boost::math::statistics::mean_invariant_oracle_snr(s, x) - 1.25) < tol);
+
+    // One unit of noise must survive even when adjacent samples round
+    // to the same double, and squaring the signal must not overflow.
+    const Z high = (std::numeric_limits<Z>::max)();
+    s = {high, 0};
+    x = {static_cast<Z>(high - 1), 0};
+    const double energy = static_cast<double>(high)*static_cast<double>(high);
+    BOOST_TEST(boost::math::statistics::oracle_snr(s, x) == energy);
+    BOOST_TEST(boost::math::statistics::mean_invariant_oracle_snr(s, x) == energy/2);
+
+    // A full-scale noise sample also needs a wider product.
+    x = {0, 0};
+    BOOST_TEST(boost::math::statistics::oracle_snr(s, x) == 1);
+    BOOST_TEST(boost::math::statistics::mean_invariant_oracle_snr(s, x) == 0.5);
 }
 
 template<class Complex>
@@ -349,6 +363,7 @@ int main()
 
     test_integer_oracle_snr<int>();
     test_integer_oracle_snr<unsigned>();
+    test_integer_oracle_snr<unsigned long long>();
 
     test_complex_oracle_snr<std::complex<float>>();
     test_complex_oracle_snr<std::complex<double>>();

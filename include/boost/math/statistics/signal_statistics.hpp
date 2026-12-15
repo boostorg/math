@@ -126,6 +126,19 @@ inline auto hoyer_sparsity(Container const & v)
 }
 
 
+namespace detail {
+template<class Integer>
+double integer_noise_power(Integer a, Integer b)
+{
+    // Subtract before converting to double: adjacent 64-bit samples can
+    // round to the same value. Unsigned subtraction also spans min to max.
+    using Unsigned = std::make_unsigned_t<decltype(a - b)>;
+    const auto [lo, hi] = std::minmax(a, b);
+    const double delta = static_cast<double>(static_cast<Unsigned>(hi) - static_cast<Unsigned>(lo));
+    return delta*delta;
+}
+} // namespace detail
+
 BOOST_MATH_EXPORT template<class Container>
 auto oracle_snr(Container const & signal, Container const & noisy_signal)
 {
@@ -138,8 +151,9 @@ auto oracle_snr(Container const & signal, Container const & noisy_signal)
         double denominator = 0;
         for (size_t i = 0; i < signal.size(); ++i)
         {
-            numerator += signal[i]*signal[i];
-            denominator += (noisy_signal[i] - signal[i])*(noisy_signal[i] - signal[i]);
+            const double value = static_cast<double>(signal[i]);
+            numerator += value*value;
+            denominator += detail::integer_noise_power(signal[i], noisy_signal[i]);
         }
         if (numerator == 0 && denominator == 0)
         {
@@ -208,7 +222,14 @@ auto mean_invariant_oracle_snr(Container const & signal, Container const & noisy
     {
         Real tmp = signal[i] - mu;
         numerator += tmp*tmp;
-        denominator += (signal[i] - noisy_signal[i])*(signal[i] - noisy_signal[i]);
+        if constexpr (std::is_integral<typename Container::value_type>::value)
+        {
+            denominator += detail::integer_noise_power(signal[i], noisy_signal[i]);
+        }
+        else
+        {
+            denominator += (signal[i] - noisy_signal[i])*(signal[i] - noisy_signal[i]);
+        }
     }
     if (numerator == 0 && denominator == 0)
     {
