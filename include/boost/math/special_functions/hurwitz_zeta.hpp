@@ -125,9 +125,11 @@ inline constexpr double hz_coef[61][2] = {
 
 // ------------------------------------------------------------------------------------------------------------------------------
 // The working arithmetics. Each one has: real, complex, from(std::complex<U>), zero, one, from_int, add, sub, neg, mul, div, scale,
-// exp, log, abs (a double), re_d and im_d (the parts as doubles), finite, coef(j) = B_2j / (2j)!, max_terms, stop (the threshold of a
-// series), est (the estimate of the relative error of the working arithmetic from kappa, abs(s), abs(a) and the number of terms), eps_w
-// (the unit roundoff), to<T>(complex).
+// exp, log, abs (a modulus, in the type mag: a double for the double-word, the type itself for the native arithmetics, so that a modulus
+// outside the range of a double is not lost), abs_d (the same as a double, for the quantities that are moderate: abs(s), abs(eps)),
+// re_positive, is_zero, finite, coef(j) = B_2j / (2j)!, max_terms, stop (the threshold of a series, a mag), tiny (a mag), est (the estimate
+// of the relative error of the working arithmetic from kappa, abs(s) and ln(abs(a) + terms + 1)), log_scale, eps_w (the unit roundoff),
+// to<T>(complex).
 // ------------------------------------------------------------------------------------------------------------------------------
 
 struct hzg_double_word
@@ -148,15 +150,20 @@ struct hzg_double_word
    static complex scale_coef(const complex& a, int j) { return dw_creal(a, coef(j)); }
    static complex exp(const complex& a) { return dw_cexp(a); }
    static complex log(const complex& a) { return dw_clog(a); }
-   static double abs(const complex& a) { return dw_cabs(a); }
-   static double re_d(const complex& a) { return a.re.hi; }
-   static double im_d(const complex& a) { return a.im.hi; }
+   using mag = double;
+   static mag abs(const complex& a) { return dw_cabs(a); }
+   static double abs_d(const complex& a) { return dw_cabs(a); }
+   static double to_d(mag m) { return m; }
+   static bool re_positive(const complex& a) { return a.re.hi > 0.0; }
+   static bool is_zero(const complex& a) { return a.re.hi == 0.0 && a.im.hi == 0.0; }
    static bool finite(const complex& a) { return dw_cfinite(a); }
    static real coef(int j) { return real{hz_coef[j][0], hz_coef[j][1]}; }
    static int max_terms() { return 60; }
-   static double stop() { return 1e-33; }
+   static mag stop() { return 1e-33; }
+   static mag tiny() { return 1e-300; }
+   static double log_scale(const complex& a, int terms) { return std::log(dw_cabs(a) + terms + 1.0); }
    // the estimate of the relative error of the working arithmetic: 2e-29 kappa, measured (6.1e-30 kappa was the largest ratio of the calibration)
-   static double est(double kappa, double, double, int) { return 2e-29 * kappa; }
+   static double est(double kappa, double, double) { return 2e-29 * kappa; }
    static double eps_w() { return 1.2325951644078309e-32; } // 2^-106
    template <class T>
    static std::complex<T> to(const complex& a) { return std::complex<T>(static_cast<T>(a.re.hi + a.re.lo), static_cast<T>(a.im.hi + a.im.lo)); }
@@ -180,10 +187,22 @@ struct hzg_native
    static complex sub(const complex& a, const complex& b) { return {a.re - b.re, a.im - b.im}; }
    static complex neg(const complex& a) { return {-a.re, -a.im}; }
    static complex mul(const complex& a, const complex& b) { return {a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re}; }
+   // a / b with the divisor scaled by a power of two, exactly, so that its larger part is in [0.5, 1): the square of a small or large divisor
+   // underflows or overflows, and the quotient does not
    static complex div(const complex& a, const complex& b)
    {
-      const T den = b.re * b.re + b.im * b.im;
-      return {(a.re * b.re + a.im * b.im) / den, (a.im * b.re - a.re * b.im) / den};
+      using std::fabs;
+      using std::frexp;
+      using std::ldexp;
+      const T m = (std::max)(fabs(b.re), fabs(b.im));
+      int e = 0;
+      if (m > T(0) && (BOOST_MATH_NAMESPACE::isfinite)(m))
+      {
+         frexp(m, &e);
+      }
+      const T br = ldexp(b.re, -e), bi = ldexp(b.im, -e);
+      const T den = br * br + bi * bi;
+      return {ldexp((a.re * br + a.im * bi) / den, -e), ldexp((a.im * br - a.re * bi) / den, -e)};
    }
    static complex scale_half(const complex& a) { return {a.re / 2, a.im / 2}; }
    static complex scale_coef(const complex& a, int j) { const T c = coef(j); return {a.re * c, a.im * c}; }
@@ -208,20 +227,23 @@ struct hzg_native
       const T x = w.re / m, y = w.im / m;
       return {log(m) + log(x * x + y * y) / 2, atan2(w.im, w.re)};
    }
-   static double abs(const complex& a)
+   using mag = T;
+   static mag abs(const complex& a)
    {
       using std::fabs;
       using std::sqrt;
       const T m = (std::max)(fabs(a.re), fabs(a.im));
       if (m == T(0))
       {
-         return 0.0;
+         return T(0);
       }
       const T x = a.re / m, y = a.im / m;
-      return static_cast<double>(m * sqrt(x * x + y * y));
+      return m * sqrt(x * x + y * y);
    }
-   static double re_d(const complex& a) { return static_cast<double>(a.re); }
-   static double im_d(const complex& a) { return static_cast<double>(a.im); }
+   static double abs_d(const complex& a) { return static_cast<double>(abs(a)); }
+   static double to_d(mag m) { return static_cast<double>(m); }
+   static bool re_positive(const complex& a) { return a.re > T(0); }
+   static bool is_zero(const complex& a) { return a.re == T(0) && a.im == T(0); }
    static bool finite(const complex& a) { return (BOOST_MATH_NAMESPACE::isfinite)(a.re) && (BOOST_MATH_NAMESPACE::isfinite)(a.im); }
    static real coef(int j)
    {
@@ -247,12 +269,24 @@ struct hzg_native
       const double e = static_cast<double>(std::numeric_limits<T>::epsilon());
       return e > 1e-300 ? e : 1e-300;
    }
-   static double stop() { return 0.1 * eps_w(); }
+   static mag stop() { return static_cast<mag>(0.1 * eps_w()); }
+   static mag tiny() { return (std::numeric_limits<T>::min)(); }
+   // The error of exp(-s log(a + k)) is about abs(s) abs(log(a + k)) eps: the logarithm is large for the largest a + k, and for a small a (the
+   // term k = 0 is a^(-s)); the larger of the two is the scale of the estimate.
+   static double log_scale(const complex& a, int terms)
+   {
+      using std::fabs;
+      using std::log;
+      const T m = abs(a);
+      const double up = static_cast<double>(log(m + T(terms + 1)));
+      const double down = m > T(0) ? static_cast<double>(fabs(log(m))) : 0.0;
+      return (std::max)(up, down);
+   }
    // eps_w kappa (c_1 + c_2 abs(s) ln(abs(a) + terms + 1)): the second term is the error of exp(-s log(a + k)), which is about
    // abs(s log(a + k)) eps_w. On the 136 calibration points (seeds 6001 and 6002) of long double, cpp_bin_float_50 and cpp_bin_float_100
    // the largest error over eps_w kappa (1 + abs(s) ln(abs(a) + terms + 1)) was 1.3, 4.3 and 4.4, and c = 15 is about 3.4 times the largest;
    // the validation on other seeds is in the tests.
-   static double est(double kappa, double abs_s, double abs_a, int terms) { return 15.0 * eps_w() * kappa * (1.0 + abs_s * std::log(abs_a + terms + 1.0)); }
+   static double est(double kappa, double abs_s, double log_scale_a) { return 15.0 * eps_w() * kappa * (1.0 + abs_s * log_scale_a); }
    template <class U>
    static std::complex<U> to(const complex& a) { return std::complex<U>(static_cast<U>(a.re), static_cast<U>(a.im)); }
 };
@@ -289,7 +323,7 @@ typename Ops::complex hzg_phi(const typename Ops::complex& x)
    {
       term = Ops::div(Ops::mul(term, x), Ops::from_int(n + 1));
       total = Ops::add(total, term);
-      if (Ops::abs(term) < 0.1 * Ops::stop())
+      if (Ops::abs(term) < Ops::stop() / 10)
       {
          break;
       }
@@ -301,7 +335,7 @@ template <class Ops>
 struct hzg_core
 {
    typename Ops::complex value;
-   double abs_sum;
+   typename Ops::mag abs_sum;
    int terms;
    bool ok;
 };
@@ -311,18 +345,19 @@ template <class Ops>
 hzg_core<Ops> hzg_regular(const typename Ops::complex& s, const typename Ops::complex& a, const typename Ops::complex& eps, bool split)
 {
    using C = typename Ops::complex;
+   using M = typename Ops::mag;
    const C zero = Ops::zero();
    const C one = Ops::one();
-   hzg_core<Ops> bad = {zero, 0.0, 0, false};
-   if (!(Ops::re_d(a) > 0.0) || !(Ops::abs(s) <= 400.0))
+   hzg_core<Ops> bad = {zero, M(0), 0, false};
+   if (!Ops::re_positive(a) || !(Ops::abs_d(s) <= 400.0))
    {
       return bad;
    }
    const int jmax = Ops::max_terms();
-   int n = (std::max)(10, static_cast<int>(Ops::abs(s) / 2.0) + 4);
+   int n = (std::max)(10, static_cast<int>(Ops::abs_d(s) / 2.0) + 4);
    C partial = zero;
    int k_done = 0;
-   double abs_sum = 0.0;
+   M abs_sum = M(0);
    for (int attempt = 0; attempt < 14; ++attempt)
    {
       while (k_done < n)
@@ -345,35 +380,38 @@ hzg_core<Ops> hzg_regular(const typename Ops::complex& s, const typename Ops::co
          return bad;
       }
       const C x = Ops::neg(Ops::mul(eps, lw));
+      // w^(1 - s) = exp(-eps log w), computed directly: w^(-s) alone is below the smallest normal number (or above the largest number) for
+      // some w where w^(1 - s) is not, and the product w * w^(-s) would lose the digits (or the result)
+      const C w1s = Ops::exp(x);
       C pole;
       if (!split)
       {
-         pole = Ops::div(Ops::mul(w, w_pow), eps);
+         pole = Ops::div(w1s, eps);
       }
-      else if (Ops::abs(x) < 0.5)
+      else if (Ops::abs_d(x) < 0.5)
       {
          pole = Ops::neg(Ops::mul(lw, hzg_phi<Ops>(x)));
       }
       else
       {
-         pole = Ops::div(Ops::sub(Ops::mul(w, w_pow), one), eps);
+         pole = Ops::div(Ops::sub(w1s, one), eps);
       }
       C total = Ops::add(partial, pole);
-      const double abs_pole = Ops::abs(pole);
+      const M abs_pole = Ops::abs(pole);
       const C half = Ops::scale_half(w_pow);
       total = Ops::add(total, half);
       const C winv = Ops::div(one, w);
       const C winv2 = Ops::mul(winv, winv);
       C poch = s;
       C wodd = winv;
-      double extra = 0.0;
+      M extra = M(0);
       bool converged = false;
-      double prev = (std::numeric_limits<double>::max)();
+      M prev = (std::numeric_limits<M>::max)();
       int used = 0;
       for (int j = 1; j <= jmax; ++j)
       {
          const C term = Ops::mul(Ops::scale_coef(Ops::mul(poch, w_pow), j), wodd);
-         const double m = Ops::abs(term);
+         const M m = Ops::abs(term);
          if (m > prev && j > 3)
          {
             break;
@@ -382,7 +420,7 @@ hzg_core<Ops> hzg_regular(const typename Ops::complex& s, const typename Ops::co
          extra += m;
          used = j;
          prev = m;
-         if (m <= Ops::stop() * (std::max)(Ops::abs(total), 1e-300))
+         if (m <= Ops::stop() * (std::max)(Ops::abs(total), Ops::tiny()))
          {
             converged = true;
             break;
@@ -442,15 +480,31 @@ hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<
    const C a_w = Ops::from(a);
    const C eps_c = eps ? Ops::from(*eps) : Ops::sub(Ops::from(s), one);
    const C s_w = eps ? Ops::add(one, eps_c) : Ops::from(s);
-   if (!(Ops::re_d(a_w) > 0.0) || !(Ops::abs(s_w) <= 400.0))
+   if (!Ops::re_positive(a_w) || !(Ops::abs_d(s_w) <= 400.0))
    {
       return domain;
    }
-   if (Ops::abs(eps_c) == 0.0)
+   if (Ops::is_zero(eps_c))
    {
       return {nan_value, nan, nan, 2, 0};
    }
-   const bool split = Ops::abs(eps_c) < 0.5;
+   if (eps == nullptr && s.imag() == T(0))
+   {
+      // The values that are known exactly, and that the series cannot give with a relative error: zeta(0, a) = 1/2 - a, and the trivial zeros
+      // zeta(-2k, 1) = zeta(-2k, 1/2) = 0 (the Bernoulli polynomial of odd degree is zero at 0, 1/2 and 1; zeta(s, 1/2) = (2^s - 1) zeta(s)).
+      // The relative error of a zero is not defined, and the cancellation index of the series is infinite.
+      using std::floor;
+      if (s.real() == T(0))
+      {
+         const std::complex<T> v(T(1) / 2 - a.real(), -a.imag());
+         return {v, 1.0, 0.55 * static_cast<double>(std::numeric_limits<T>::epsilon()), 0, 0};
+      }
+      if (s.real() < T(0) && floor(s.real() / 2) == s.real() / 2 && (a.real() == T(1) || a.real() == T(1) / 2) && a.imag() == T(0))
+      {
+         return {std::complex<T>(T(0), T(0)), 1.0, 0.0, 0, 0};
+      }
+   }
+   const bool split = Ops::abs_d(eps_c) < 0.5;
    const hzg_core<Ops> core = hzg_regular<Ops>(s_w, a_w, eps_c, split);
    const double inf = std::numeric_limits<double>::infinity();
    if (!core.ok)
@@ -459,14 +513,16 @@ hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<
    }
    const C pole = split ? Ops::div(one, eps_c) : Ops::zero();
    const C z = Ops::add(core.value, pole);
-   const double zabs = Ops::abs(z);
-   if (zabs == 0.0 || !Ops::finite(z))
+   const typename Ops::mag zabs = Ops::abs(z);
+   if (zabs == typename Ops::mag(0) || !Ops::finite(z))
    {
       return {nan_value, inf, inf, 3, 0};
    }
-   const double kappa = (core.abs_sum + Ops::abs(pole)) / zabs;
-   const double est = Ops::est(kappa, Ops::abs(s_w), Ops::abs(a_w), core.terms) + 0.55 * static_cast<double>(std::numeric_limits<T>::epsilon());
-   if (kappa > 1.0 / Ops::eps_w() || est > tol)
+   // kappa is formed in the type of the moduli, so that a sum and a result outside the range of a double do not give inf / inf
+   const double kappa = Ops::to_d((core.abs_sum + Ops::abs(pole)) / zabs);
+   const double est = Ops::est(kappa, Ops::abs_d(s_w), Ops::log_scale(a_w, core.terms)) + 0.55 * static_cast<double>(std::numeric_limits<T>::epsilon());
+   // written so that a NaN fails: a comparison with a NaN is false
+   if (!(kappa <= 1.0 / Ops::eps_w()) || !(est <= tol))
    {
       return {nan_value, kappa, est, 3, core.terms};
    }
@@ -476,7 +532,7 @@ hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<
    {
       return {nan_value, kappa, est, 4, core.terms};
    }
-   if (zabs < static_cast<double>((std::numeric_limits<T>::min)()))
+   if (zabs < static_cast<typename Ops::mag>((std::numeric_limits<T>::min)()))
    {
       return {nan_value, kappa, est, 5, core.terms};
    }

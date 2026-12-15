@@ -219,6 +219,30 @@ void test_complex_special_values()
    CHECK_EQUAL(dw_cabs(cmake(3.0, 4.0)), 5.0);
 }
 
+// a / b for a divisor whose square is below the smallest normal number or above the largest number, where the quotient is representable:
+// the quotient times the divisor has to give the dividend back
+void test_complex_division_range()
+{
+   const dw_complex a = cmake(1.0, 0.0), c = cmake(0.75, -0.5);
+   // up to 1e250: for a divisor of 1e300 the quotient of 1 is 1e-300, and its low word is subnormal, with too few digits for the check
+   const double bs[] = {1e-100, 1e-161, 1e-170, 1e-200, 1e-300, 1e150, 1e160, 1e200, 1e250};
+   for (double b : bs)
+   {
+      for (const dw_complex& x : {a, c})
+      {
+         for (const dw_complex& d : {cmake(b, 0.0), cmake(0.0, b), cmake(b, 0.5 * b), cmake(-0.25 * b, b)})
+         {
+            const dw_complex q = dw_cdiv(x, d);
+            CHECK_TRUE(dw_cfinite(q));
+            const dw_complex back = dw_cmul(q, d);
+            const double scale = std::hypot(x.re.hi, x.im.hi);
+            CHECK_LE(std::fabs((back.re.hi - x.re.hi) + (back.re.lo - x.re.lo)) / scale, 1e-30);
+            CHECK_LE(std::fabs((back.im.hi - x.im.hi) + (back.im.lo - x.im.lo)) / scale, 1e-30);
+         }
+      }
+   }
+}
+
 void test_types_are_plain()
 {
    static_assert(std::is_aggregate<dw64>::value, "the double-word number is a plain aggregate");
@@ -241,6 +265,7 @@ int main()
    test_atan2_special_values();
    test_complex();
    test_complex_special_values();
+   test_complex_division_range();
    std::cout << "WORST exp " << worst_exp << " exp_subnormal " << worst_exp_subnormal << " log " << worst_log << " log_extreme " << worst_log_extreme << " sincos " << worst_sincos
              << " atan2 " << worst_atan2 << " clog " << worst_clog << " cexp " << worst_cexp << "\n";
    return boost::math::test::report_errors();

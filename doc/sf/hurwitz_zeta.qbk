@@ -58,8 +58,8 @@ set any constant) no answered value has a relative error above 3.5e-12 and none 
 For the other types the test compares with arb on two sets of 136 points: the estimate of the error held on every answered point of
 `long double`, `cpp_bin_float_50`, `cpp_bin_float_100` (largest error 0.09 to 0.35 of its estimate), and of `cpp_bin_float_200` on a third set; the points
 answered are 128 to 136 of 136 (`long double` 128 and 132, 50 digits 135, 100 and 200 digits 136). At 200 digits a call takes about 0.1 s.
-For `float`, 182 of the 220 points of the table are answered with an error of at most 0.5 epsilon; the others are out of the range of a `float`
-(the overflow error of Boost.Math, 12 points) or below its smallest normal number (the underflow error, 26 points).
+For `float`, 182 of the 220 points of the table are answered with an error of at most 0.5 epsilon; for the others the function raises the overflow error of Boost.Math for 9 points
+(the value is beyond the range of a `float`), the underflow error for 26 (below its smallest normal number), and an evaluation error for 3 (the estimate is above the tolerance).
 
 The function estimates its own error from the cancellation index `kappa` (the sum of the absolute values of the terms over the
 absolute value of the result): `2e-29 kappa + 1.2e-16` for `double`, and `15 eps kappa (1 + abs(s) ln(abs(a) + terms + 1))` for the types

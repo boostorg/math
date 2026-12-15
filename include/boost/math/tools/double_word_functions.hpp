@@ -44,6 +44,7 @@
 #endif
 
 #ifndef BOOST_MATH_BUILD_MODULE
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <limits>
@@ -231,11 +232,21 @@ inline dw_complex dw_cmul(dw_complex a, dw_complex b)
    return {dw_sub(dw_mul(a.re, b.re), dw_mul(a.im, b.im)), dw_add(dw_mul(a.re, b.im), dw_mul(a.im, b.re))};
 }
 inline dw_complex dw_creal(dw_complex a, dw64 x) { return {dw_mul(a.re, x), dw_mul(a.im, x)}; }
+// a / b. The divisor is scaled by a power of two, exactly, so that its larger part is in [0.5, 1): the square of a divisor below 1e-162
+// (or above 1e154) is outside the range of a double, and the quotient is nevertheless representable. The quotient is scaled back at the end.
+inline dw64 dw_ldexp(dw64 a, int e) { return {std::ldexp(a.hi, e), std::ldexp(a.lo, e)}; }
 inline dw_complex dw_cdiv(dw_complex a, dw_complex b)
 {
-   const dw64 den = dw_add(dw_mul(b.re, b.re), dw_mul(b.im, b.im));
-   const dw_complex num = dw_cmul(a, dw_complex{b.re, dw_neg(b.im)});
-   return {dw_div(num.re, den), dw_div(num.im, den)};
+   const double m = (std::max)(std::fabs(b.re.hi), std::fabs(b.im.hi));
+   int e = 0;
+   if (m > 0.0 && std::isfinite(m))
+   {
+      std::frexp(m, &e);
+   }
+   const dw64 br = dw_ldexp(b.re, -e), bi = dw_ldexp(b.im, -e);
+   const dw64 den = dw_add(dw_mul(br, br), dw_mul(bi, bi));
+   const dw_complex num = dw_cmul(a, dw_complex{br, dw_neg(bi)});
+   return {dw_ldexp(dw_div(num.re, den), -e), dw_ldexp(dw_div(num.im, den), -e)};
 }
 inline double dw_cabs(dw_complex a) { return std::hypot(a.re.hi, a.im.hi); }
 inline dw_complex dw_cfrom(std::complex<double> x) { return {{x.real(), 0.0}, {x.imag(), 0.0}}; }
