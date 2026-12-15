@@ -32,6 +32,7 @@
 #include <boost/math/special_functions/atanh.hpp>
 #include <boost/math/special_functions/digamma.hpp>
 #include <boost/math/special_functions/erf.hpp>
+#include <boost/math/special_functions/gamma.hpp>
 #include <boost/math/special_functions/lambert_w.hpp>
 #include <boost/math/special_functions/polygamma.hpp>
 #include <boost/math/special_functions/round.hpp>
@@ -357,6 +358,8 @@ class rvar : public expression<RealType, DerivativeOrder, rvar<RealType, Derivat
 private:
     using inner_t = rvar_t<RealType, DerivativeOrder - 1>;
     friend class gradient_node<RealType, DerivativeOrder>;
+    template<typename>
+    friend struct ::BOOST_MATH_NAMESPACE::detail::gamma_evaluator;
     inner_t                  value_;
     gradient_node<RealType, DerivativeOrder> *node_ = nullptr;
     template<typename, size_t>
@@ -409,6 +412,13 @@ private:
         gradient_tape<RealType, DerivativeOrder, BOOST_MATH_BUFFER_SIZE> &tape
             = get_active_tape<RealType, DerivativeOrder>();
         node_                                      = tape.emplace_active_unary_node();
+    }
+
+    rvar(const rvar &argument, const inner_t &value, const inner_t &derivative)
+        : value_(value)
+    {
+        make_multi_node<1>();
+        argument.template propagatex<0>(node_, derivative);
     }
 
     void make_multi_node(size_t n)
@@ -816,6 +826,52 @@ auto grad_nd(ftype &f, First first, Other... other)
 }
 } // namespace reverse_mode
 } // namespace differentiation
+
+namespace detail {
+
+template<typename RealType, size_t Order>
+struct gamma_evaluator<differentiation::reverse_mode::rvar<RealType, Order>>
+{
+private:
+    template<size_t N>
+    using variable = differentiation::reverse_mode::rvar<RealType, N>;
+    using var = variable<Order>;
+
+    // Each derivative of psi is the next polygamma. On nested tapes keep
+    // the value and its derivative connected at every order.
+    template<typename Policy>
+    static RealType psi(int n, const RealType &x, const Policy &pol)
+    {
+        return BOOST_MATH_NAMESPACE::polygamma(n, x, pol);
+    }
+
+    template<size_t N, typename Policy>
+    static variable<N> psi(int n, const variable<N> &z, const Policy &pol)
+    {
+        const auto &x = z.evaluate();
+        return variable<N>(z, psi(n, x, pol), psi(n + 1, x, pol));
+    }
+
+public:
+
+    template<typename Policy, typename Lanczos>
+    static var tgamma(const var &z, const Policy &pol, const Lanczos &)
+    {
+        const auto &x = z.evaluate();
+        const auto value = BOOST_MATH_NAMESPACE::tgamma(x, pol);
+        return var(z, value, value * psi(0, x, pol));
+    }
+
+    template<typename Policy, typename Lanczos>
+    static var lgamma(const var &z, int *sign, const Policy &pol, const Lanczos &)
+    {
+        const auto &x = z.evaluate();
+        const auto value = BOOST_MATH_NAMESPACE::lgamma(x, sign, pol);
+        return var(z, value, psi(0, x, pol));
+    }
+};
+
+} // namespace detail
 BOOST_MATH_NAMESPACE_END
 namespace std {
 
