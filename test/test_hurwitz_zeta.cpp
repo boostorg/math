@@ -105,6 +105,14 @@ void test_float_table()
    std::cout << "FLOAT overflow error " << out_of_range << ", underflow error (0) " << underflow << ", answered " << answered << " of " << sizeof(hurwitz_zeta_data) / sizeof(hurwitz_zeta_data[0]) << ", largest relative error over eps " << worst / eps << "\n";
 }
 
+// the modulus in the type T: std::abs of a complex number needs std::hypot(T, T), which a multiprecision type does not have in libc++
+template <class T>
+T cabs_t(const std::complex<T>& z)
+{
+   using std::sqrt;
+   return sqrt(z.real() * z.real() + z.imag() * z.imag());
+}
+
 template <class T, std::size_t N>
 void test_mp_table(const char* name, const hz_mp_row (&data)[N])
 {
@@ -132,14 +140,13 @@ void test_mp_table(const char* name, const hz_mp_row (&data)[N])
          continue;
       }
       ++answered;
-      using std::abs;
-      const double rel = static_cast<double>(abs(r.value - ref) / abs(ref));
+      const double rel = static_cast<double>(cabs_t(r.value - ref) / cabs_t(ref));
       // the reference of 70 digits is only as exact as the type allows to compare: the error is measured in the type
       const double ratio = rel / (static_cast<double>(eps) * r.kappa);
       worst_ratio = (std::max)(worst_ratio, ratio);
       worst_over_est = (std::max)(worst_over_est, rel / r.error);
-      worst_model = (std::max)(worst_model, ratio / (1.0 + static_cast<double>(abs(s)) * std::log(static_cast<double>(abs(a)) + r.terms + 1.0)));
-      if (false) std::cout << "DATA " << name << " " << rel / static_cast<double>(eps) << " " << r.kappa << " " << r.terms << " " << static_cast<double>(abs(s)) << " " << static_cast<double>(abs(a)) << "\n";
+      worst_model = (std::max)(worst_model, ratio / (1.0 + static_cast<double>(cabs_t(s)) * std::log(static_cast<double>(cabs_t(a)) + r.terms + 1.0)));
+      if (false) std::cout << "DATA " << name << " " << rel / static_cast<double>(eps) << " " << r.kappa << " " << r.terms << " " << static_cast<double>(cabs_t(s)) << " " << static_cast<double>(cabs_t(a)) << "\n";
       CHECK_LE(rel, r.error);
    }
    CHECK_GE(answered, 40);
