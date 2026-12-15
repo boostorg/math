@@ -204,6 +204,7 @@ void test_error_classes()
 void test_range_cases()
 {
    const double eps = std::numeric_limits<double>::epsilon();
+   const long double epsl = std::numeric_limits<long double>::epsilon();
    // near the pole, with an offset whose square is below the smallest normal number: zeta(1 + e, 1) = 1/e + 0.5772..., and the constant is below the rounding
    for (double e : {1e-100, 1e-150, 1e-155, 1e-158, 1e-160, 1e-161, 1e-162, 1e-200, 1e-300})
    {
@@ -220,8 +221,10 @@ void test_range_cases()
       CHECK_LE(std::fabs(v / expected - 1), 4 * eps);
    }
    // long double with a below the range of a double: zeta(2, a) = 1/a^2 + zeta(2, 1 + a), the second term is below the rounding
-   for (long double a : {1e-100L, 1e-200L, 1e-300L, 1e-400L, 1e-1000L})
+   // 10^e built at run time: a constant such as 1e-400L is truncated to zero where long double is a double, and the compiler warns
+   for (int e : {-100, -200, -300, -400, -1000})
    {
+      const long double a = std::pow(10.0L, static_cast<long double>(e));
       const long double expected = 1 / (a * a);
       if (a * a == 0 || !std::isfinite(expected))
       {
@@ -232,10 +235,11 @@ void test_range_cases()
       CHECK_EQUAL(r.status, 0);
       CHECK_TRUE(r.error == r.error); // the estimate is not a NaN (a comparison with a NaN is false, so that a NaN estimate passed the tolerance)
       CHECK_TRUE(r.kappa == r.kappa);
-      // the error of exp(-s log a) is about abs(s log a) eps, which is 5e-16 for a = 1e-1000: the estimate has to cover it
+      // the error of exp(-s log a) is about abs(s log a) eps, which is 5e-16 for a = 1e-1000 with the 64 digits of the mantissa of an x87 long double,
+      // and 2e-14 for a = 1e-300 where long double is a double (macOS on arm, MSVC): the estimate has to cover it, and it is about abs(s log a) eps
       const double rel = static_cast<double>(std::fabs(v / expected - 1));
       CHECK_LE(rel, r.error);
-      CHECK_LE(rel, 1e-14);
+      CHECK_LE(rel, 16 * (1 + 2 * static_cast<double>(std::fabs(std::log(a)))) * static_cast<double>(epsl));
    }
 }
 
@@ -299,8 +303,10 @@ int main()
    test_known_values();
    // the minimum of points answered (of 136) is a little below what the two sets give today (long double 132 and 128, 50 digits 135 and 135, 100 digits 136 and 136):
    // a change that makes the function refuse more points than that fails the test
-   test_mp_table<long double>("LONG DOUBLE calibration", hz_mp_data, 126);
-   test_mp_table<long double>("LONG DOUBLE validation", hz_mp_data2, 126);
+   // long double: 126 with the 64 digits of an x87 mantissa (128 and 132 answered), 118 where it is a double (macOS on arm, MSVC: 123 and 131 answered)
+   const int min_long_double = std::numeric_limits<long double>::digits > 53 ? 126 : 118;
+   test_mp_table<long double>("LONG DOUBLE calibration", hz_mp_data, min_long_double);
+   test_mp_table<long double>("LONG DOUBLE validation", hz_mp_data2, min_long_double);
    test_mp_table<boost::multiprecision::cpp_bin_float_50>("CPP_BIN_FLOAT_50 calibration", hz_mp_data, 133);
    test_mp_table<boost::multiprecision::cpp_bin_float_50>("CPP_BIN_FLOAT_50 validation", hz_mp_data2, 133);
    test_mp_table<boost::multiprecision::cpp_bin_float_100>("CPP_BIN_FLOAT_100 calibration", hz_mp_data, 134);
