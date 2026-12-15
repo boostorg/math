@@ -52,6 +52,7 @@ if(BOOST_MATH_NAMESPACE_TEST_HEADERS)
     boost/math/cstdfloat/cstdfloat_complex_std.hpp
     boost/math/differentiation/autodiff_cpp11.hpp
     boost/math/tools/signal_statistics.hpp
+    boost/math/tools/ulps_volume.hpp
   )
 
   set(header_sources "")
