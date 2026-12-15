@@ -8,8 +8,11 @@
 [include bernoulli.qbk]
 [include beta.qbk]
 [include binomial.qbk]
+[include categorical.qbk]
 [include cauchy.qbk]
 [include chi_squared.qbk]
+[include continuous_bernoulli.qbk]
+[include dirichlet.qbk]
 [include empirical_cdf.qbk]
 [include exponential.qbk]
 [include extreme_value.qbk]
@@ -28,6 +31,7 @@
 [include laplace.qbk]
 [include logistic.qbk]
 [include lognormal.qbk]
+[include multivariate_normal.qbk]
 [include mapairy.qbk]
 [include negative_binomial.qbk]
 [include nc_beta.qbk]
@@ -48,6 +52,7 @@
 [endsect] [/section:dists Distributions]
 
 [include dist_algorithms.qbk]
+[include kullback_leibler_divergence.qbk]
 
 [endsect] [/section:dist_ref Statistical Distributions and Functions Reference]
 

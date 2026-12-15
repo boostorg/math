@@ -7,12 +7,16 @@
 #include "bindings.hpp"
 
 #include <boost/math/distributions.hpp>
+#include <boost/math/distributions/kullback_leibler_divergence.hpp>
+#include <boost/math/special_functions/softmax.hpp>
 #include <boost/math/special_functions.hpp>
 #include <boost/math/special_functions/spheroidal.hpp>
 #include <boost/math/special_functions/struve.hpp>
 #include <boost/math/tools/fft.hpp>
 
 #include <limits>
+#include <mdspan>
+#include <span>
 #include <type_traits>
 
 // f(a..., x) for each x of an array, returned as a Float64Array: one call from JavaScript instead of one per x.
@@ -92,6 +96,63 @@ auto entropy_of(const D& d, int) -> decltype(entropy(d)) { return entropy(d); }
 template <class D>
 double entropy_of(const D&, long) { return NAN; }
 
+// Nor a Kullback-Leibler divergence from another of its family.
+template <class D>
+auto divergence_of(const D& p, const D& q, int) -> decltype(bm::kullback_leibler_divergence(p, q)) { return bm::kullback_leibler_divergence(p, q); }
+template <class D>
+double divergence_of(const D&, const D&, long) { return NAN; }
+template <class D>
+double divergence(const checked<D>& p, const checked<D>& q) { return p.valid && q.valid ? double(divergence_of(p.d, q.d, 0)) : NAN; }
+
+// The distributions of vectors: arrays in, and a number or a Float64Array out. x of the wrong length is NaN, and the
+// mean of an invalid distribution is empty.
+using dirichlet = checked<bm::dirichlet_distribution<double>>;
+using multivariate_normal = checked<bm::multivariate_normal_distribution<double>>;
+
+dirichlet make_dirichlet(const val& concentration)
+{
+   errno = 0;
+   bm::dirichlet_distribution<double> d(numbers(concentration));
+   return {d, errno == 0};
+}
+
+// The covariance is n * n numbers, row by row.
+multivariate_normal make_multivariate_normal(const val& mean, const val& covariance)
+{
+   const std::vector<double> m = numbers(mean), c = numbers(covariance);
+   const std::size_t n = c.size() == m.size() * m.size() ? m.size() : 0;
+   errno = 0;
+   bm::multivariate_normal_distribution<double> d(m, std::mdspan(c.data(), n, n));
+   return {d, errno == 0};
+}
+
+// The C++ categorical distribution is a view; this owns what it views, and so stays where it was made.
+struct categorical
+{
+   std::vector<double> weights;
+   bm::categorical_distribution<double> d;
+   bool valid;
+   explicit categorical(std::vector<double> v) : weights(std::move(v)), d(make(weights)), valid(errno == 0) {}
+   categorical(const categorical&) = delete;
+   static bm::categorical_distribution<double> make(const std::vector<double>& v)
+   {
+      errno = 0;
+      return bm::categorical_distribution<double>(std::span<const double>(v));
+   }
+};
+
+template <class D>
+class_<checked<D>> vector_distribution(const char* name)
+{
+   using C = checked<D>;
+   return class_<C>(name)
+      .function("pdf", +[](const C& c, const val& x) { return c.valid ? pdf(c.d, numbers(x)) : NAN; })
+      .function("logpdf", +[](const C& c, const val& x) { return c.valid ? logpdf(c.d, numbers(x)) : NAN; })
+      .function("mean", +[](const C& c) { return to_js(c.valid ? std::vector<double>(mean(c.d)) : std::vector<double>()); })
+      .function("entropy", +[](const C& c) { return c.valid ? entropy(c.d) : NAN; })
+      .function("kullback_leibler_divergence", &divergence<D>);
+}
+
 template <class D, class... Params>
 void distribution(const char* name)
 {
@@ -109,6 +170,7 @@ void distribution(const char* name)
       .function("mean", +[](const C& c) { return c.valid ? mean(c.d) : NAN; })
       .function("variance", +[](const C& c) { return c.valid ? variance(c.d) : NAN; })
       .function("entropy", +[](const C& c) { return c.valid ? entropy_of(c.d, 0) : NAN; })
+      .function("kullback_leibler_divergence", &divergence<D>)
       .function("support", +[](const C& c) {
          auto s = support(c.d);
          const double values[] = {c.valid ? s.first : NAN, c.valid ? s.second : NAN};
@@ -315,6 +377,33 @@ EMSCRIPTEN_BINDINGS(boost_math)
    distribution<bm::skew_normal_distribution<double>, double, double, double>("skew_normal_distribution");
    distribution<bm::triangular_distribution<double>, double, double, double>("triangular_distribution");
    distribution<bm::von_mises_distribution<double>, double, double>("von_mises_distribution");
+   distribution<bm::continuous_bernoulli_distribution<double>, double>("continuous_bernoulli_distribution");
+   vector_distribution<bm::dirichlet_distribution<double>>("dirichlet_distribution")
+      .constructor(&make_dirichlet)
+      .function("variance", +[](const dirichlet& c) { return to_js(variance(c.d)); });
+   vector_distribution<bm::multivariate_normal_distribution<double>>("multivariate_normal_distribution").constructor(&make_multivariate_normal);
+// A distribution of k = 0, ..., n - 1 from weights; KL(P || Q) in nats of two of them.
+#define AT(f, e) function(f, +[](const categorical& c, double x) { return c.valid ? double(e) : NAN; })
+   // softmax(logits / temperature) as a Float64Array; NaN throughout for logits or a temperature it rejects.
+   function("softmax", +[](const val& logits, double temperature) {
+      std::vector<double> v = numbers(logits);
+      bm::softmax(v.begin(), v.end(), v.begin(), temperature);
+      return to_js(v);
+   });
+   class_<categorical>("categorical_distribution")
+      .constructor(+[](const val& weights) { return new categorical(numbers(weights)); })
+      .AT("pdf", pdf(c.d, x))
+      .AT("logpdf", logpdf(c.d, x))
+      .AT("cdf", cdf(c.d, x))
+      .AT("ccdf", cdf(complement(c.d, x)))
+      .AT("quantile", quantile(c.d, x))
+      .function("mean", +[](const categorical& c) { return c.valid ? mean(c.d) : NAN; })
+      .function("variance", +[](const categorical& c) { return c.valid ? variance(c.d) : NAN; })
+      .function("mode", +[](const categorical& c) { return c.valid ? mode(c.d) : NAN; })
+      .function("entropy", +[](const categorical& c) { return c.valid ? entropy(c.d) : NAN; })
+      .function("weights", +[](const categorical& c) { return to_js(c.weights); })
+      .function("kullback_leibler_divergence", +[](const categorical& p, const categorical& q) { return p.valid && q.valid ? bm::kullback_leibler_divergence(p.d, q.d) : NAN; });
+#undef AT
 
    class_<fft>("fft")
       .constructor<double>()

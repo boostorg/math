@@ -557,6 +557,7 @@ CONTINUOUS = [
     ("beta_distribution", (2.5, 1.5)),
     ("cauchy_distribution", ()),
     ("chi_squared_distribution", (3.5,)),
+    ("continuous_bernoulli_distribution", (0.3,)),
     ("exponential_distribution", (2.0,)),
     ("extreme_value_distribution", ()),
     ("generalized_extreme_value_distribution", (0.5, 2.0, 0.1)),
@@ -605,7 +606,10 @@ TRANSFORMS = {"fft", "real_fft", "dct_ii"}
 
 def test_every_distribution_has_a_case():
     names = {n for n in dir(bm.distributions) + dir(bm.fft) if not n.startswith("_")}
-    assert names - TRANSFORMS - {"empirical_cumulative_distribution_function", "find_location", "find_scale"} == {c[0] for c in CONTINUOUS + DISCRETE}
+    # The multivariate distributions and the divergences are in test_kullback_leibler_divergence.py.
+    other = {"empirical_cumulative_distribution_function", "find_location", "find_scale", "dirichlet_distribution",
+             "kullback_leibler_divergence", "categorical_distribution"}
+    assert names - TRANSFORMS - other == {c[0] for c in CONTINUOUS + DISCRETE}
     assert TRANSFORMS <= names
 
 

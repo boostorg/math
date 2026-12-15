@@ -28,10 +28,19 @@ BOOST_MATH_EXPORT template <class RealType, class Policy>
 class binomial_distribution;
 
 BOOST_MATH_EXPORT template <class RealType, class Policy>
+class categorical_distribution;
+
+BOOST_MATH_EXPORT template <class RealType, class Policy>
 class cauchy_distribution;
 
 BOOST_MATH_EXPORT template <class RealType, class Policy>
 class chi_squared_distribution;
+
+BOOST_MATH_EXPORT template <class RealType, class Policy>
+class continuous_bernoulli_distribution;
+
+BOOST_MATH_EXPORT template <class RealType, class Policy>
+class dirichlet_distribution;
 
 BOOST_MATH_EXPORT template <class RealType, class Policy>
 class exponential_distribution;
@@ -74,6 +83,9 @@ class landau_distribution;
 
 BOOST_MATH_EXPORT template <class RealType, class Policy>
 class mapairy_distribution;
+
+BOOST_MATH_EXPORT template <class RealType, class Policy>
+class multivariate_normal_distribution;
 
 BOOST_MATH_EXPORT template <class RealType, class Policy>
 class holtsmark_distribution;
@@ -142,8 +154,11 @@ BOOST_MATH_NAMESPACE_END
    typedef BOOST_MATH_NAMESPACE::bernoulli_distribution<Type, Policy> bernoulli;\
    typedef BOOST_MATH_NAMESPACE::beta_distribution<Type, Policy> beta;\
    typedef BOOST_MATH_NAMESPACE::binomial_distribution<Type, Policy> binomial;\
+   typedef BOOST_MATH_NAMESPACE::categorical_distribution<Type, Policy> categorical;\
    typedef BOOST_MATH_NAMESPACE::cauchy_distribution<Type, Policy> cauchy;\
    typedef BOOST_MATH_NAMESPACE::chi_squared_distribution<Type, Policy> chi_squared;\
+   typedef BOOST_MATH_NAMESPACE::continuous_bernoulli_distribution<Type, Policy> continuous_bernoulli;\
+   typedef BOOST_MATH_NAMESPACE::dirichlet_distribution<Type, Policy> dirichlet;\
    typedef BOOST_MATH_NAMESPACE::exponential_distribution<Type, Policy> exponential;\
    typedef BOOST_MATH_NAMESPACE::extreme_value_distribution<Type, Policy> extreme_value;\
    typedef BOOST_MATH_NAMESPACE::fisher_f_distribution<Type, Policy> fisher_f;\
@@ -157,6 +172,7 @@ BOOST_MATH_NAMESPACE_END
    typedef BOOST_MATH_NAMESPACE::inverse_gamma_distribution<Type, Policy> inverse_gamma;\
    typedef BOOST_MATH_NAMESPACE::landau_distribution<Type, Policy> landau;\
    typedef BOOST_MATH_NAMESPACE::mapairy_distribution<Type, Policy> mapairy;\
+   typedef BOOST_MATH_NAMESPACE::multivariate_normal_distribution<Type, Policy> multivariate_normal;\
    typedef BOOST_MATH_NAMESPACE::holtsmark_distribution<Type, Policy> holtsmark;\
    typedef BOOST_MATH_NAMESPACE::saspoint5_distribution<Type, Policy> saspoint5;\
    typedef BOOST_MATH_NAMESPACE::laplace_distribution<Type, Policy> laplace;\

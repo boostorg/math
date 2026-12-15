@@ -151,7 +151,7 @@ test('every distribution', () => {
       ['inverse_gaussian', [1.5, 2], 1.2, 0.5430299], ['kolmogorov_smirnov', [10], 0.3, 0.6708952], ['landau', [1, 2], 2.5, 0.4417172], ['mapairy', [1, 2], 2.5, 0.7868677],
       ['non_central_beta', [2, 3, 1.5], 0.4, 0.3876983], ['non_central_f', [4, 7, 1.5], 1.3, 0.5026782], ['pareto', [1.5, 2.5], 2.5, 0.7211452],
       ['rayleigh', [1.5], 1.2, 0.273851], ['saspoint5', [1, 2], 2.5, 0.7037734], ['skew_normal', [1, 2, 3], 2.5, 0.5475253], ['triangular', [1, 2, 4], 2.5, 0.625],
-      ['von_mises', [1, 2], 1.5, 0.7381922]]) {
+      ['von_mises', [1, 2], 1.5, 0.7381922], ['continuous_bernoulli', [0.3], 0.25, 0.3340633]]) {
       const d = new bm[name + '_distribution'](...parameters);
       if (cdf) close(d.cdf(x), cdf, 1e-6);  // those without are above
       for (const f of ['pdf', 'cdf', 'ccdf', 'quantile']) assert.deepEqual([...d[f + '_array'](new Float32Array([0.5, 0.25]))], [d[f](0.5), d[f](0.25)], name);
@@ -159,6 +159,88 @@ test('every distribution', () => {
    }
    same([new bm.gamma_distribution(2.5, 1.5).pdf(3), new bm.gamma_distribution(2.5, 1.5).ccdf(3)], [0.19196788093577977, 0.54941595135278032]);
    assert.ok(new bm.normal_distribution(0, -1).pdf_array([0, 1]).every(Number.isNaN));
+});
+
+test('Kullback-Leibler divergence', () => {
+   const p = new bm.normal_distribution(0.25, 1.5), q = new bm.normal_distribution(-1, 0.75);
+   close(p.kullback_leibler_divergence(q), Math.log(0.75 / 1.5) + (1.5 ** 2 + 1.25 ** 2) / (2 * 0.75 ** 2) - 0.5);
+   assert.equal(p.kullback_leibler_divergence(p), 0);
+   // Nearby: sd_q = sd_p (1 + e) gives e^2 to first order, where the closed form above gives rounding error.
+   close(p.kullback_leibler_divergence(new bm.normal_distribution(0.25, 1.5 * (1 + 2 ** -30))), 2 ** -60, 1e-8);
+   assert.ok(Number.isNaN(p.kullback_leibler_divergence(new bm.normal_distribution(0, -1))));
+   assert.ok(Number.isNaN(new bm.students_t_distribution(5).kullback_leibler_divergence(new bm.students_t_distribution(4))));  // no overload
+   assert.equal(new bm.uniform_distribution(0, 2).kullback_leibler_divergence(new bm.uniform_distribution(0, 1)), Infinity);
+   close(new bm.beta_distribution(2, 3).kullback_leibler_divergence(new bm.beta_distribution(4, 1)), 2.0986122886681098);  // 1 + log(3)
+   assert.throws(() => p.kullback_leibler_divergence(new bm.cauchy_distribution(0, 1)));  // another family
+
+   const cat = (w) => new bm.categorical_distribution(w), soft = (l) => cat(bm.softmax(l, 1));  // logits go through softmax
+   const sm = bm.softmax([1, 2, 3.5, -1], 1);
+   close(sm[2], 0.75969129333804709225);
+   close(bm.softmax([1, 2, 3.5, -1], 0.25)[3], 1.5191633519595774946e-8);
+   assert.deepEqual([...bm.softmax([0, Infinity, -Infinity], 1)], [0, 1, 0]);
+   assert.deepEqual([...bm.softmax([2, 1, 2], 0)], [0.5, 0, 0.5]);
+   assert.ok(bm.softmax([Infinity, Infinity], 1).every(Number.isNaN) && bm.softmax([1, 2], -1).every(Number.isNaN));
+   assert.equal(cat([1, 1, 1]).kullback_leibler_divergence(cat([2, 2, 2])), 0);
+   close(cat([1, 3]).kullback_leibler_divergence(cat([1, 1])), 0.25 * Math.log(0.5) + 0.75 * Math.log(1.5));
+   assert.equal(cat([1, 1]).kullback_leibler_divergence(cat([1, 0])), Infinity);
+   close(soft([0, Math.log(3)]).kullback_leibler_divergence(soft([0, 0])), 0.25 * Math.log(0.5) + 0.75 * Math.log(1.5));
+   assert.ok(Number.isNaN(soft([1, 2, 3]).kullback_leibler_divergence(soft([1, 2]))));
+   assert.ok(Number.isNaN(cat([1, -1]).kullback_leibler_divergence(cat([1, 1]))));
+   // The distribution keeps its own copy of the array.
+   const w = new Float64Array([0.5, 0.25, 0.125, 0, 2.5]), k = cat(w);
+   w.fill(1);
+   same(k.weights(), [0.5, 0.25, 0.125, 0, 2.5]);
+   close(k.pdf(0), 4 / 27);
+   close(k.cdf(1), 6 / 27);
+   close(k.ccdf(2), 20 / 27);
+   assert.equal(k.quantile(0.26), 4);
+   close(k.mean(), 28 / 9);
+   close(k.variance(), 2.3950617283950617);
+   assert.equal(k.mode(), 4);
+   close(k.entropy(), 0.82005474464583748);  // mpmath
+   assert.ok(Number.isNaN(cat([]).mean()) && Number.isNaN(cat([1, -1]).pdf(0)) && Number.isNaN(k.pdf(5)));
+
+   const c = new bm.continuous_bernoulli_distribution(0.3);
+   close(c.cdf(0.25), 0.33406325475211288);  // mpmath
+   close(c.mean(), 0.43022250114382866);
+   close(c.kullback_leibler_divergence(new bm.continuous_bernoulli_distribution(0.9)), 0.37633728249904064);
+   assert.equal(new bm.continuous_bernoulli_distribution(0.5).pdf(0.375), 1);
+   assert.ok(Number.isNaN(new bm.continuous_bernoulli_distribution(1.5).mean()));
+
+   // Two concentrations make a beta distribution.
+   const d = new bm.dirichlet_distribution([2, 3]), b = new bm.beta_distribution(2, 3);
+   close(d.pdf([0.25, 0.75]), b.pdf(0.25));
+   close(d.logpdf([0.25, 0.75]), Math.log(b.pdf(0.25)));
+   close(d.entropy(), b.entropy());
+   same(d.mean(), [0.4, 0.6]);
+   same(d.variance(), [0.04, 0.04]);
+   close(d.kullback_leibler_divergence(new bm.dirichlet_distribution([4, 1])), 2.0986122886681098);
+   assert.equal(d.kullback_leibler_divergence(d), 0);
+   assert.ok(Number.isNaN(d.kullback_leibler_divergence(new bm.dirichlet_distribution([1, 2, 3]))));  // another size
+   assert.ok(Number.isNaN(d.pdf([0.5, 0.25, 0.25])));
+   const bad = new bm.dirichlet_distribution([1, -1]);
+   assert.ok(bad.mean().length === 0 && bad.variance().length === 0 && Number.isNaN(bad.entropy()) && Number.isNaN(bad.pdf([0.5, 0.5])) && Number.isNaN(d.kullback_leibler_divergence(bad)));
+
+   // Independent coordinates: the sum of two normal divergences, and the product of two densities.
+   const m = new bm.multivariate_normal_distribution([0.25, 1], [1.5 ** 2, 0, 0, 4]), n = new bm.multivariate_normal_distribution([-1, 1], [0.75 ** 2, 0, 0, 1]);
+   close(m.kullback_leibler_divergence(n), p.kullback_leibler_divergence(q) + (-Math.log(2) + 4 / 2 - 0.5));
+   assert.equal(m.kullback_leibler_divergence(m), 0);
+   close(m.pdf([0.5, 2]), p.pdf(0.5) * new bm.normal_distribution(1, 2).pdf(2));
+   close(m.logpdf([0.5, 2]), Math.log(m.pdf([0.5, 2])));
+   close(m.entropy(), p.entropy() + new bm.normal_distribution(1, 2).entropy());
+   same(m.mean(), [0.25, 1]);
+   // Correlated, against the closed form: (tr(Sq^-1 Sp) + d' Sq^-1 d - n + log(det Sq / det Sp)) / 2.
+   const sp = [4, 1, 1, 3], sq = [2, 0.5, 0.5, 1], dm = [0.5, -0.5], det = s => s[0] * s[3] - s[1] * s[2];
+   const inv = [sq[3] / det(sq), -sq[1] / det(sq), -sq[2] / det(sq), sq[0] / det(sq)];
+   const trace = inv[0] * sp[0] + inv[1] * sp[2] + inv[2] * sp[1] + inv[3] * sp[3];
+   const quad = dm[0] * (inv[0] * dm[0] + inv[1] * dm[1]) + dm[1] * (inv[2] * dm[0] + inv[3] * dm[1]);
+   close(new bm.multivariate_normal_distribution([1, 2], sp).kullback_leibler_divergence(new bm.multivariate_normal_distribution([0.5, 2.5], sq)),
+         (trace + quad - 2 + Math.log(det(sq) / det(sp))) / 2);
+   for (const invalid of [new bm.multivariate_normal_distribution([1, 2], [1, 2, 2, 1]), new bm.multivariate_normal_distribution([1, 2], [1, 0, 1])]) {
+      assert.ok(invalid.mean().length === 0 && Number.isNaN(invalid.entropy()) && Number.isNaN(invalid.pdf([0, 0])) && Number.isNaN(m.kullback_leibler_divergence(invalid)));
+   }
+   assert.ok(Number.isNaN(m.pdf([0.5])));
+   assert.ok(Number.isNaN(m.kullback_leibler_divergence(new bm.multivariate_normal_distribution([1], [1]))));
 });
 
 test('transforms along an axis', () => {

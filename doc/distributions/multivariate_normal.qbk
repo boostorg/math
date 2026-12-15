@@ -1,0 +1,75 @@
+[section:multivariate_normal_dist Multivariate Normal Distribution]
+
+``#include <boost/math/distributions/multivariate_normal.hpp>``
+
+   namespace boost{ namespace math{
+
+   template <class RealType = double,
+             class ``__Policy``   = ``__policy_class`` >
+   class multivariate_normal_distribution
+   {
+   public:
+      typedef RealType value_type;
+      typedef Policy   policy_type;
+
+      typedef std::mdspan<const RealType, std::dextents<std::size_t, 2>> matrix_type;
+
+      template <class RandomAccessContainer, class MatrixType>
+      multivariate_normal_distribution(const RandomAccessContainer& mean, const MatrixType& covariance);
+
+      std::size_t dimension() const;
+      const std::vector<RealType>& mean() const;
+      matrix_type covariance() const;
+      matrix_type cholesky() const;
+   };
+
+   typedef multivariate_normal_distribution<> multivariate_normal;
+
+   template <class RealType, class ``__Policy``, class RandomAccessContainer>
+   RealType pdf(const multivariate_normal_distribution<RealType, ``__Policy``>& dist, const RandomAccessContainer& x);
+   template <class RealType, class ``__Policy``, class RandomAccessContainer>
+   RealType logpdf(const multivariate_normal_distribution<RealType, ``__Policy``>& dist, const RandomAccessContainer& x);
+   template <class RealType, class ``__Policy``>
+   const std::vector<RealType>& mean(const multivariate_normal_distribution<RealType, ``__Policy``>& dist);
+   template <class RealType, class ``__Policy``>
+   RealType entropy(const multivariate_normal_distribution<RealType, ``__Policy``>& dist);
+
+   }} // namespaces
+
+The [@https://en.wikipedia.org/wiki/Multivariate_normal_distribution multivariate normal distribution]
+with mean [mu] and covariance matrix [Sigma] has the density
+
+[expression f(x; [mu], [Sigma]) = exp(-(x - [mu])[super T] [Sigma][super -1] (x - [mu]) \/ 2) \/ sqrt((2[pi])[super n] det [Sigma])]
+
+It is a distribution of vectors, so it has only the functions above, and none of the
+[link math_toolkit.dist_ref.nmp usual non-member accessors] that take or return a scalar random variable.
+
+   double covariance[] = {4, 1,
+                          1, 3};
+   multivariate_normal_distribution<> d({1, 2}, std::mdspan(covariance, 2, 2));
+   double density = pdf(d, {0.5, 2.5});
+
+A `RandomAccessContainer` is anything with `size()` and `operator[]`, and a braced list of numbers.
+A `MatrixType` is a `std::mdspan` of any layout, or anything with `rows()`, `cols()` and `operator()(i, j)`, so Eigen's types can be passed as they are:
+
+   Eigen::VectorXd mu = ...;
+   Eigen::MatrixXd Sigma = ...;
+   multivariate_normal_distribution d(mu, Sigma);
+   double density = pdf(d, mu);
+
+The accessors return `std::mdspan`, so this header requires C++23; without `<mdspan>` it defines nothing.
+
+The constructor takes a mean of /n/ > 0 elements and an /n/ by /n/ covariance matrix, of which it reads only the lower triangle.
+It copies both and factors it as /L L/[super T], which costs O(/n/[super 3]), and calls __domain_error if the sizes do not agree or the matrix is not positive definite.
+
+`covariance` returns the full symmetric matrix, and `cholesky` the lower triangular factor /L/: views of the distribution's own storage, valid while it lives.
+`pdf` and `logpdf` then cost O(/n/[super 2]), and `entropy` O(/n/).
+
+[endsect]
+
+[/
+  Copyright 2026 Nick Thompson.
+  Distributed under the Boost Software License, Version 1.0.
+  (See accompanying file LICENSE_1_0.txt or copy at
+  http://www.boost.org/LICENSE_1_0.txt).
+]

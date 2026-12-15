@@ -1,0 +1,53 @@
+[/
+Copyright Nick Thompson 2026.
+Distributed under the Boost Software License, Version 1.0.
+(See accompanying file LICENSE_1_0.txt or copy at
+http://www.boost.org/LICENSE_1_0.txt).
+]
+
+[section:softmax softmax]
+
+[h4 Synopsis]
+
+    #include <boost/math/special_functions/softmax.hpp>
+
+    namespace boost { namespace math {
+
+    template <class Container>
+    Container softmax(const Container& logits, typename Container::value_type temperature = 1);
+
+    template <class Container, class Policy>
+    Container softmax(const Container& logits, typename Container::value_type temperature, const Policy&);
+
+    // Without allocating:
+    template <class ForwardIterator, class OutputIterator>
+    OutputIterator softmax(ForwardIterator first, ForwardIterator last, OutputIterator out, typename std::iterator_traits<ForwardIterator>::value_type temperature = 1);
+
+    template <class ForwardIterator, class OutputIterator, class Policy>
+    OutputIterator softmax(ForwardIterator first, ForwardIterator last, OutputIterator out, typename std::iterator_traits<ForwardIterator>::value_type temperature, const Policy&);
+
+    }} // namespaces
+
+[h4 Description]
+
+The probabilities /p/[sub k] = exp(/x/[sub k] \/ /T/) \/ [Sigma][sub j] exp(/x/[sub j] \/ /T/) of the logits /x/ at temperature /T/.
+The largest logit is subtracted first, so nothing overflows.
+
+    std::vector<double> logits = { 1, 2, 3.5, -1 };
+    auto p = boost::math::softmax(logits);        // 0.0624, 0.170, 0.760, 0.00844
+    auto q = boost::math::softmax(logits, 0.25);  // sharper: 4.5e-5, 0.0025, 0.997, 1.5e-8
+
+The iterator overloads write the probabilities to `out`, which may be `first`, and return the end of the output:
+
+    boost::math::softmax(logits.begin(), logits.end(), p.begin(), 0.25);
+
+The limits are taken:
+
+* A logit of -[infin] has probability zero.
+* A single logit of +[infin] has probability one, and the others zero.
+* At temperature zero the largest logits share the probability equally.
+
+It is a __domain_error, with every output NaN if that does not throw, to give no logits, a NaN, logits that are all -[infin],
+more than one logit of +[infin], or a temperature that is negative, NaN or infinite.
+
+[endsect]

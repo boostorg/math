@@ -25,6 +25,7 @@ void instantiate(RealType)
    function_requires<DistributionConcept<binomial_distribution<RealType, custom_policy> > >();
    function_requires<DistributionConcept<cauchy_distribution<RealType, custom_policy> > >();
    function_requires<DistributionConcept<chi_squared_distribution<RealType, custom_policy> > >();
+   function_requires<DistributionConcept<continuous_bernoulli_distribution<RealType, custom_policy> > >();
    function_requires<DistributionConcept<exponential_distribution<RealType, custom_policy> > >();
    function_requires<DistributionConcept<extreme_value_distribution<RealType, custom_policy> > >();
    function_requires<DistributionConcept<generalized_extreme_value_distribution<RealType, custom_policy> > >();

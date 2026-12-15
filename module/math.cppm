@@ -85,11 +85,17 @@ module;
 #include <list>
 #include <locale>
 #include <map>
+#if __has_include(<mdspan>)
+#include <mdspan>
+#endif
 #include <memory>
 #include <mutex>
 #include <numeric>
 #include <ostream>
 #include <random>
+#if __has_include(<span>)
+#include <span>
+#endif
 #include <sstream>
 #include <stdexcept>
 #include <string>

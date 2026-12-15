@@ -6,6 +6,7 @@
 #include <boost/math/distributions/beta.hpp>
 #include <boost/math/distributions/cauchy.hpp>
 #include <boost/math/distributions/chi_squared.hpp>
+#include <boost/math/distributions/continuous_bernoulli.hpp>
 #include <boost/math/distributions/exponential.hpp>
 #include <boost/math/distributions/extreme_value.hpp>
 #include <boost/math/distributions/fisher_f.hpp>
@@ -73,6 +74,15 @@ void bmpy::bind_distributions_continuous(nb::module_& m) {
          },
          "The degrees of freedom a chi-squared test for the variance needs to detect a difference_from_variance from the "
          "nominal variance, with risks alpha (type I) and beta (type II).");
+   }
+   {
+      using D = bm::continuous_bernoulli_distribution<double, pol>;
+      nb::class_<D> c(m, "continuous_bernoulli_distribution",
+                     "Continuous Bernoulli distribution on [0, 1]: pdf proportional to λ^x (1 - λ)^(1 - x)." BMPY_DIST_URL("continuous_bernoulli_dist"));
+      c.def(bmpy::init<double>(), arg("λ") = 0.5);
+      add_dist_methods(c);
+      bmpy::add_dist_params(c, {BMPY_PARAM("λ", lambda)});
+      c.def_prop_ro("logit", [](const D& d) { return d.logit(); }, "log(λ / (1 - λ)).");
    }
    {
       using D = bm::exponential_distribution<double, pol>;
