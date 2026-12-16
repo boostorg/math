@@ -3,15 +3,19 @@
 // https://www.boost.org/LICENSE_1_0.txt
 //
 // tools::polynomial_roots<double>, coefficients in increasing degree (a_0 first). Also the global Aberth
-// iteration it falls back to, by Horner's scheme, for comparison (polynomial_roots' own fallback, by default, converges
-// by the compensated Horner scheme, and its roots are then polished).
+// iteration it falls back to, for comparison, by either polish (polynomial_roots then polishes the iteration's roots;
+// polynomial_roots_aberth returns them as they are).
 
 #include "bindings.hpp"
 
 #include <boost/math/tools/polynomial_roots.hpp>
+#include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 
 #include <complex>
+#include <cstddef>
+#include <limits>
+#include <string>
 #include <vector>
 
 namespace bmpy {
@@ -25,6 +29,34 @@ nb::ndarray<nb::numpy, C, nb::ndim<1>> to_array(std::vector<C>&& roots)
    auto* data = new std::vector<C>(std::move(roots));
    nb::capsule owner(data, [](void* p) noexcept { delete static_cast<std::vector<C>*>(p); });
    return nb::ndarray<nb::numpy, C, nb::ndim<1>>(data->data(), {data->size()}, owner);
+}
+
+namespace prd = boost::math::tools::polynomial_roots_detail;
+
+// The Aberth iteration as polynomial_roots<Polish> falls back to it: on the coefficients without their exact leading
+// and trailing zeros, with the Newton corrections and the stopping test evaluated as Polish chooses, and the roots at
+// zero appended.
+template <class Polish>
+std::vector<C> aberth(std::vector<double> const& a)
+{
+   std::size_t zero_roots = 0;
+   auto trimmed = prd::prepare_coefficients(a.begin(), a.end(), zero_roots, "polynomial_roots_aberth");
+   prd::reversible_polynomial<double> const p(trimmed.first, trimmed.second);
+   auto roots = prd::aberth_iteration(std::vector<C>(trimmed.first, trimmed.second),
+                                      std::numeric_limits<double>::infinity(), prd::polish_tests<Polish>(p));
+   roots.insert(roots.end(), zero_roots, C(0, 0));
+   return roots;
+}
+
+using aberth_solver = std::vector<C> (*)(std::vector<double> const&);
+
+aberth_solver select_polish(std::string const& polish)
+{
+   if (polish == "compensated")
+      return &aberth<boost::math::tools::compensated_polish>;
+   if (polish == "plain")
+      return &aberth<boost::math::tools::plain_polish>;
+   throw nb::value_error("polynomial_roots_aberth: polish must be 'compensated' or 'plain'");
 }
 
 }  // namespace
@@ -42,18 +74,22 @@ void bind_polynomial_roots(nb::module_& m)
    }, nb::arg("coefficients"),
       "The n complex roots of a_0 + a_1 x + ... + a_n x^n, given the coefficients in increasing order (the reverse of "
       "numpy.roots)." BMPY_URL("polynomial_roots"));
-   m.def("polynomial_roots_aberth", [](std::vector<double> a) {
+   m.def("polynomial_roots_aberth", [](std::vector<double> a, std::string const& polish) {
       if (a.empty())
          throw nb::value_error("polynomial_roots_aberth: no coefficients");
+      aberth_solver solve = select_polish(polish);
       std::vector<C> roots;
       {
          nb::gil_scoped_release release;
-         roots = bm::tools::polynomial_roots_detail::aberth(std::vector<C>(a.begin(), a.end()));
+         roots = solve(a);
       }
       return to_array(std::move(roots));
-   }, nb::arg("coefficients"),
-      "The roots by the Aberth-Ehrlich iteration alone, by Horner's scheme, the fallback of polynomial_roots, for "
-      "comparison; coefficients in increasing order." BMPY_URL("polynomial_roots"));
+   }, nb::arg("coefficients"), nb::arg("polish") = "compensated",
+      "The roots by the Aberth-Ehrlich iteration alone, the fallback of polynomial_roots, for comparison; "
+      "coefficients in increasing order. polish is 'compensated' (the default, as in polynomial_roots) or 'plain', "
+      "and evaluates the polynomial for the Newton corrections and the stopping test by the compensated Horner scheme "
+      "or by Horner's scheme. Unlike polynomial_roots, the roots are not polished afterwards."
+      BMPY_URL("polynomial_roots"));
    m.def("polynomial_roots_companion_matrix", [](std::vector<double> a) {
       std::vector<C> roots;
       {
