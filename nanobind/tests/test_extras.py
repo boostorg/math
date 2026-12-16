@@ -16,6 +16,13 @@ from boost.math import constants, differentiation, expansions, quadrature
 
 def test_special_functions():
     assert bm.logsumexp(np.array([[1.0, 2.0], [3.0, 800.0]])) == pytest.approx(800) and bm.logsumexp([]) == -math.inf
+    x = np.array([1.0, 2.0, 3.5, -1.0])
+    assert bm.softmax(x) == pytest.approx(np.exp(x) / np.exp(x).sum(), rel=1e-15)
+    assert bm.softmax(x, temperature=0.25) == pytest.approx(np.exp(4 * x) / np.exp(4 * x).sum(), rel=1e-14)
+    assert bm.softmax([0.0, math.inf, -math.inf]).tolist() == [0, 1, 0] and bm.softmax([2.0, 1.0, 2.0], 0.0).tolist() == [0.5, 0, 0.5]
+    for bad in (lambda: bm.softmax([]), lambda: bm.softmax([math.inf, math.inf]), lambda: bm.softmax(x, -1.0), lambda: bm.softmax(np.zeros((2, 2)))):
+        with pytest.raises(ValueError):
+            bad()
     np.testing.assert_allclose(bm.legendre_p_zeros(5), np.polynomial.legendre.leggauss(5)[0][2:], atol=1e-15)
     np.testing.assert_allclose(bm.hermite_zeros(6), np.polynomial.hermite.hermgauss(6)[0][3:], rtol=1e-14)
     np.testing.assert_allclose(bm.laguerre_zeros(6), np.polynomial.laguerre.laggauss(6)[0], rtol=1e-14)

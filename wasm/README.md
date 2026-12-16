@@ -18,6 +18,12 @@ bm.tgamma_array([0.5, 1.5]);         // Float64Array [1.7724538509055159, 0.8862
 const t = new bm.students_t_distribution(5);
 t.quantile(0.975);                   // 2.5705818356363146
 t.delete();                          // embind objects live in the wasm heap
+const p = new bm.normal_distribution(0.25, 1.5), q = new bm.normal_distribution(0, 1);
+p.kullback_leibler_divergence(q);    // KL(p || q) in nats, of two of one family: NaN for a family without one
+const c = new bm.categorical_distribution(bm.softmax([0.5, 1, 2], 1));   // from weights; softmax(logits, temperature)
+c.kullback_leibler_divergence(new bm.categorical_distribution([1, 2, 5]));
+const mvn = new bm.multivariate_normal_distribution([1, 2], [4, 1, 1, 3]);   // covariance row by row
+mvn.pdf([0.5, 2.5]);                 // dirichlet_distribution([0.5, 2, 3]) is the other distribution of vectors
 ```
 
 Arrays in (`Float64Array`, `Float32Array` or plain) give new `Float64Array`s out, which need no freeing. Most

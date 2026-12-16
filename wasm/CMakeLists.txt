@@ -11,7 +11,8 @@ endif()
 
 option(BOOST_MATH_WASM_RELAXED_SIMD "Use relaxed SIMD (not supported by Safari)" OFF)
 
-set(CMAKE_CXX_STANDARD 17)
+# multivariate_normal_distribution takes its covariance as a std::mdspan.
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXECUTABLE_SUFFIX .mjs)
 if(NOT CMAKE_BUILD_TYPE)

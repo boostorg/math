@@ -1,0 +1,154 @@
+[section:kl_divergence Kullback-Leibler Divergence]
+
+``#include <boost/math/distributions/kullback_leibler_divergence.hpp>``
+
+  namespace boost{ namespace math{
+
+  // KL(P || Q) in nats, for two distributions of the same family:
+  template <class RealType, class ``__Policy``>
+  RealType kullback_leibler_divergence(const normal_distribution<RealType, ``__Policy``>& p,
+                                       const normal_distribution<RealType, ``__Policy``>& q);
+  // ... and likewise for the other families listed below.
+
+  // With gradients, for the families listed under Gradients below:
+  template <class RealType, class ``__Policy``>
+  RealType kullback_leibler_divergence(const normal_distribution<RealType, ``__Policy``>& p,
+                                       const normal_distribution<RealType, ``__Policy``>& q,
+                                       RealType* gradient_p, RealType* gradient_q = nullptr);
+
+  // Any two densities on (a, b), by quadrature; a and b may be infinite.
+  template <class F, class G, class A, class B>
+  ``__sf_result`` kullback_leibler_divergence(F p, G q, A a, B b);
+
+  // The last also has an overload with a final ``__Policy`` argument.
+
+  }} // namespaces
+
+The Kullback-Leibler divergence of /P/ from /Q/ is the expectation under /P/ of log(/p/(/x/) \/ /q/(/x/)).
+It is never negative, vanishes only when /P/ = /Q/, and for nearby distributions is of second order in the difference of their parameters.
+
+The usual closed forms compute it as a difference of terms of first order, so their rounding error does not shrink with the result:
+for the normal distribution, [role serif_italic (r[super 2] + w[super 2] - 1 - log r[super 2])/2] with /r/ = [sigma][sub p]/[sigma][sub q] loses every digit once /r/ - 1 is below 10[super -8],
+and returns negative divergences as readily as positive ones.
+These functions evaluate each divergence as a sum of non-negative terms formed from the differences of the parameters, as proposed by Yang et al.
+The result is zero when the distributions are equal, positive when they are not, and accurate to a few ulps however close they are.
+
+Overloads are provided for pairs of
+[link math_toolkit.dist_ref.dists.bernoulli_dist Bernoulli],
+[link math_toolkit.dist_ref.dists.beta_dist beta],
+[link math_toolkit.dist_ref.dists.binomial_dist binomial] (with equal numbers of trials),
+[link math_toolkit.dist_ref.dists.categorical_dist categorical],
+[link math_toolkit.dist_ref.dists.cauchy_dist Cauchy],
+[link math_toolkit.dist_ref.dists.chi_squared_dist chi-squared],
+[link math_toolkit.dist_ref.dists.continuous_bernoulli_dist continuous Bernoulli],
+[link math_toolkit.dist_ref.dists.dirichlet_dist Dirichlet],
+[link math_toolkit.dist_ref.dists.exp_dist exponential],
+[link math_toolkit.dist_ref.dists.extreme_dist extreme value],
+[link math_toolkit.dist_ref.dists.gamma_dist gamma],
+[link math_toolkit.dist_ref.dists.geometric_dist geometric],
+[link math_toolkit.dist_ref.dists.inverse_gamma_dist inverse gamma],
+[link math_toolkit.dist_ref.dists.laplace_dist Laplace],
+[link math_toolkit.dist_ref.dists.lognormal_dist lognormal],
+[link math_toolkit.dist_ref.dists.multivariate_normal_dist multivariate normal],
+[link math_toolkit.dist_ref.dists.normal_dist normal],
+[link math_toolkit.dist_ref.dists.pareto pareto],
+[link math_toolkit.dist_ref.dists.poisson_dist Poisson],
+[link math_toolkit.dist_ref.dists.rayleigh Rayleigh] and
+[link math_toolkit.dist_ref.dists.uniform_dist uniform] distributions.
+
+Where /P/ puts mass outside the support of /Q/ the divergence is infinite, and an __overflow_error is raised:
+uniform distributions whose supports are not nested, say.
+
+Categorical distributions are given by weights:
+
+   std::vector<double> p = {1, 3, 4}, q = {2, 2, 4};
+   double kl = kullback_leibler_divergence(categorical(p), categorical(q));
+
+The weights are normalised, so proportional weights give zero.
+A weight of zero in /Q/ where /P/ has a positive one is an __overflow_error.
+Logits go through [link math_toolkit.powers.softmax softmax] first.
+
+For a pair with no overload, pass the two densities and the interval they live on:
+
+   weibull w(2, 1);
+   gamma_distribution<> g(2, 1);
+   double kl = kullback_leibler_divergence([&](double x) { return pdf(w, x); }, [&](double x) { return pdf(g, x); },
+                                           0.0, std::numeric_limits<double>::infinity());
+
+The densities are assumed to be normalised on (/a/, /b/).
+If the same quadrature does not find 1 for the integral of /p/, as for a spike far narrower than (/a/, /b/), that is an evaluation error; /q/ is not checked.
+Then /p/ log(/p/\//q/) has the same integral as the non-negative /q/ - /p/ - /p/ log(/q/\//p/), which is what [link math_toolkit.double_exponential tanh-sinh quadrature] integrates:
+the result is never negative, and is zero when the two functions agree.
+Its accuracy is that of the quadrature and of the function values, not the few ulps of the closed forms:
+for densities that differ by a relative [delta] expect a relative error of about [epsilon]\/[delta].
+A negative value of either function is a __domain_error.
+The divergence is infinite, and an __overflow_error, when /P/ has more than [epsilon] of its mass where /q/ is zero;
+less than that is taken to be a tail in which /q/ has underflowed before /p/, and is ignored.
+A /q/ whose tails are so much lighter than those of /P/ that it underflows where /P/ still has mass (a normal density against a Student's t, say)
+cannot be told from one that vanishes there, and is reported the same way.
+
+Categorical, Dirichlet and multivariate normal distributions must be of one dimension, otherwise a __domain_error is raised.
+The error of the multivariate normal divergence is a few ulps times the condition number of the covariance of /Q/.
+
+[h4 Gradients]
+
+The gradient of the divergence is of first order in the difference of the parameters, and the usual closed forms lose digits in it too:
+differentiating them, by hand or automatically, gives about half the digits for parameters that differ by parts in 10[super 7].
+
+Most of the divergences write their gradients through two pointers, either of which may be null.
+`gradient_p` receives the derivatives with respect to the parameters of /P/ in the order of its constructor's arguments, and `gradient_q` those of /Q/:
+
+* exponential, Poisson, Bernoulli, chi-squared: one, for the rate, mean, success fraction or degrees of freedom.
+* normal: (mean, standard deviation); Laplace, Cauchy: (location, scale); gamma, inverse gamma: (shape, scale); beta: ([alpha], [beta]).
+* Dirichlet: one for each concentration.
+* categorical: one for each weight. That with respect to a weight of /P/ that is zero is infinite.
+* multivariate normal: /n/ for the mean, then the /n/ by /n/ symmetric matrix /D/ of those with respect to the covariance, by rows.
+  For a symmetric change /dS/ of the covariance the divergence changes by [sum] /D/[sub ij] /dS/[sub ij].
+
+   double gradient_p[2], gradient_q[2];
+   double kl = kullback_leibler_divergence(normal(0.25, 1.5), normal(0, 1), gradient_p, gradient_q);
+
+These are accurate to a few ulps of the largest component, however close /P/ is to /Q/, for all but four families.
+For the gamma, inverse gamma, beta and Dirichlet distributions a component is a sum of terms that can cancel, as the differences of the parameters
+approach a direction in which the divergence is nearly flat, and for the multivariate normal the error grows with the condition number of the covariances.
+
+Beside the value they cost nothing for the closed forms, a quarter to two fifths more for the categorical distribution, as much again for the gamma and beta distributions,
+up to twice as much again for the Dirichlet, and four to eight times the value for the multivariate normal.
+
+The Dirichlet divergence of /n/ concentrations costs O(/n/) when P is close to Q, but O(/n/[super 2]) when they are far apart: 12 ms at /n/ = 100 and 0.7 s at /n/ = 1000.
+
+For the remaining families, forward-mode [link math_toolkit.autodiff automatic differentiation] of these functions is as accurate, since it differentiates the same non-negative terms; it costs one evaluation for each parameter.
+The exception is the extreme value divergence of nearly equal distributions.
+
+[h4 Implementation]
+
+Write [phi](/x/) = /x/ - log(1 + /x/) [ge] 0, evaluated by `log1pmx`. Then, for example,
+
+* exponential, with rates [lambda]: [phi](([lambda][sub q] - [lambda][sub p]) \/ [lambda][sub p]).
+* normal: [phi](/e/) + /e/[super 2]\/2 + /w/[super 2]\/2, with /e/ = ([sigma][sub p] - [sigma][sub q]) \/ [sigma][sub q] and /w/ = ([mu][sub p] - [mu][sub q]) \/ [sigma][sub q].
+* Cauchy: log1p((([gamma][sub p] - [gamma][sub q])[super 2] + (/x/[sub p] - /x/[sub q])[super 2]) \/ (4 [gamma][sub p] [gamma][sub q])).
+* Bernoulli: /p/ [phi]((/q/ - /p/) \/ /p/) + (1 - /p/) [phi]((/p/ - /q/) \/ (1 - /p/)).
+* gamma, with shapes /a/ and means /m/: /a/[sub q] [phi](/m/[sub p] \/ /m/[sub q] - 1) + [phi](/a/[sub q] \/ /a/[sub p] - 1)\/2 + /B/(/a/[sub q], /a/[sub p]),
+  where /B/ is the Bregman divergence of the Stirling remainder log [Gamma](/a/) - (/a/ - 1\/2) log /a/ + /a/, as the integral of its second derivative, which is a series of positive terms.
+* beta: the divergence is the integral, along the segment from the parameters of /P/ to those of /Q/, of the second derivative of log B(/a/, /b/) in that direction.
+  That quadratic form in trigamma functions is rearranged into three non-negative terms, and integrated by Gauss-Legendre quadrature on panels spaced geometrically in the parameters.
+  It costs tens of microseconds; the other families cost about as much as their closed forms.
+* Dirichlet: the same integral with any number of concentrations; the beta divergence is the case of two.
+* continuous Bernoulli: the Bregman divergence of log(sinh(/x/\/2) \/ (/x/\/2)) in the natural parameter /x/ = logit [lambda], as the integral of its second derivative.
+* multivariate normal: with [Sigma][sub q] = /L L/[super T], /X/ = /L/[super -1]([Sigma][sub p] - [Sigma][sub q])/L/[super -T] and /I/ + /X/ = (/I/ + /N/)(/I/ + /N/)[super T] a Cholesky factorization
+  computed for /N/ directly, the divergence is [sum] [phi](/N/[sub ii]) + (the squares of the elements of /N/ and of /L/[super -1]([mu][sub p] - [mu][sub q]))\/2.
+
+The categorical form is [sum] /p/[sub k] [phi](/q/[sub k] \/ /p/[sub k] - 1), with the sums of the weights carried as double words.
+
+[h4 References]
+
+* Zhen Yang et al., ['The KL Divergence Is Never Negative, Except in PyTorch], [@https://arxiv.org/abs/2611.30835 arXiv:2611.30835] (2026).
+
+[endsect] [/section:kl_divergence]
+
+[/
+  Copyright 2026 Nick Thompson.
+  Distributed under the Boost Software License, Version 1.0.
+  (See accompanying file LICENSE_1_0.txt or copy at
+  http://www.boost.org/LICENSE_1_0.txt).
+]

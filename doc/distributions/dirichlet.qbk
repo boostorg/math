@@ -1,0 +1,67 @@
+[section:dirichlet_dist Dirichlet Distribution]
+
+``#include <boost/math/distributions/dirichlet.hpp>``
+
+   namespace boost{ namespace math{
+
+   template <class RealType = double,
+             class ``__Policy``   = ``__policy_class`` >
+   class dirichlet_distribution
+   {
+   public:
+      typedef RealType value_type;
+      typedef Policy   policy_type;
+
+      template <class RandomAccessContainer>
+      explicit dirichlet_distribution(const RandomAccessContainer& concentration);
+
+      const std::vector<RealType>& concentration() const;
+   };
+
+   typedef dirichlet_distribution<> dirichlet;
+
+   template <class RealType, class ``__Policy``, class RandomAccessContainer>
+   RealType pdf(const dirichlet_distribution<RealType, ``__Policy``>& dist, const RandomAccessContainer& x);
+   template <class RealType, class ``__Policy``, class RandomAccessContainer>
+   RealType logpdf(const dirichlet_distribution<RealType, ``__Policy``>& dist, const RandomAccessContainer& x);
+   template <class RealType, class ``__Policy``>
+   std::vector<RealType> mean(const dirichlet_distribution<RealType, ``__Policy``>& dist);
+   template <class RealType, class ``__Policy``>
+   std::vector<RealType> variance(const dirichlet_distribution<RealType, ``__Policy``>& dist);
+   template <class RealType, class ``__Policy``>
+   RealType entropy(const dirichlet_distribution<RealType, ``__Policy``>& dist);
+
+   }} // namespaces
+
+The [@https://en.wikipedia.org/wiki/Dirichlet_distribution Dirichlet distribution]
+with concentrations [alpha][sub 1], ..., [alpha][sub n] has the density
+
+[expression f(x; [alpha]) = [Gamma]([sum][alpha][sub j]) [prod] x[sub j][super [alpha][sub j] - 1] \/ [Gamma]([alpha][sub j])]
+
+on the points with every x[sub j] [ge] 0 and [sum]x[sub j] = 1. With two concentrations it is the
+[link math_toolkit.dist_ref.dists.beta_dist beta distribution] of x[sub 1].
+
+It is a distribution of vectors, so it has only the functions above, and none of the
+[link math_toolkit.dist_ref.nmp usual non-member accessors] that take or return a scalar random variable.
+
+   dirichlet_distribution<> d({0.5, 2, 3});
+   double density = pdf(d, {0.25, 0.25, 0.5});
+
+A `RandomAccessContainer` is anything with `size()` and `operator[]` (`std::array`, `std::span`, `Eigen::VectorXd`), and a braced list of numbers.
+
+The constructor requires at least two concentrations, each finite and positive.
+`pdf` and `logpdf` require as many elements as there are concentrations, each in \[0, 1\], which sum to one to within the square root of machine epsilon.
+Otherwise they call __domain_error.
+Where the density is infinite (a zero element whose concentration is below one) they call __overflow_error.
+
+`variance` returns the variance of each element.
+The log-density and the entropy are sums of `lgamma` and `digamma` of the concentrations, and lose accuracy to cancellation when the concentrations are large.
+
+[endsect]
+
+[/
+  Copyright 2026 Nick Thompson.
+  Distributed under the Boost Software License, Version 1.0.
+  (See accompanying file LICENSE_1_0.txt or copy at
+  http://www.boost.org/LICENSE_1_0.txt).
+]

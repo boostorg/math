@@ -23,6 +23,7 @@ void bind_distributions_continuous(nb::module_& m);
 void bind_distributions_heavy(nb::module_& m);
 void bind_distributions_discrete(nb::module_& m);
 void bind_distributions_noncentral(nb::module_& m);
+void bind_distributions_multivariate(nb::module_& m);
 void bind_fft(nb::module_& m);
 void bind_quadrature(nb::module_& m);
 void bind_optimization(nb::module_& m);

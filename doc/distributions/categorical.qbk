@@ -1,0 +1,69 @@
+[section:categorical_dist Categorical Distribution]
+
+``#include <boost/math/distributions/categorical.hpp>``
+
+   namespace boost{ namespace math{
+
+   template <class RealType = double,
+             class ``__Policy``   = ``__policy_class`` >
+   class categorical_distribution
+   {
+   public:
+      typedef RealType value_type;
+      typedef Policy   policy_type;
+
+      // From weights proportional to the probabilities:
+      explicit categorical_distribution(std::span<const RealType> weights);
+
+      std::span<const RealType> weights() const;
+      std::size_t size() const;
+      RealType probability(std::size_t k) const;
+   };
+
+   typedef categorical_distribution<> categorical;
+
+   }} // namespaces
+
+The [@https://en.wikipedia.org/wiki/Categorical_distribution categorical distribution]
+is that of an outcome /k/ = 0, 1, ..., /n/ - 1 with any probabilities /P/[sub k].
+They are given by weights /w/[sub k] [ge] 0, with /P/[sub k] = /w/[sub k] \/ [sum]/w/[sub j].
+
+   std::vector<double> weights = {1, 3, 4};
+   categorical_distribution d(weights);
+   double p = pdf(d, 1);      // 0.375
+
+[important The distribution is a view: it holds a `std::span` of the weights and does not copy them, so they must outlive it, and must not change while it is in use: their sum is computed once, at construction.
+For that reason it cannot be constructed from a temporary container.
+This header needs C++20, and defines nothing without `std::span`.]
+
+The constructor makes one pass over the weights, and allocates nothing.
+It requires at least one weight, each finite and not negative, with a finite positive sum; otherwise it calls __domain_error.
+
+Logits go through [link math_toolkit.powers.softmax softmax] first, whose result must outlive the distribution like any other weights:
+
+   std::vector<double> probabilities = softmax(logits, temperature);
+   categorical_distribution d(probabilities);
+
+[h4 Non-member Accessors]
+
+The [link math_toolkit.dist_ref.nmp usual non-member accessor functions] are supported, except __skewness, __kurtosis and __kurtosis_excess.
+The random variable must be in \[0, /n/ - 1\], otherwise __domain_error is called.
+The mass function is zero between the integers, and the cumulative distribution function is constant there.
+The quantile is the least /k/ with `cdf(k)` [ge] /p/, and that of a complement the least /k/ with `cdf(complement(k))` [le] /q/,
+whatever the [link math_toolkit.pol_ref.discrete_quant_ref discrete quantile policy]; neither is ever an outcome of probability zero.
+`mode` is the first of the most probable outcomes.
+Each accessor takes a time proportional to /n/.
+
+`entropy` is a sum of terms that are not negative, and is accurate also when one outcome is nearly certain.
+
+The [link math_toolkit.dist_ref.kl_divergence Kullback-Leibler divergence] of two categorical distributions, and its gradient,
+is accurate for nearby distributions.
+
+[endsect]
+
+[/
+  Copyright 2026 Nick Thompson.
+  Distributed under the Boost Software License, Version 1.0.
+  (See accompanying file LICENSE_1_0.txt or copy at
+  http://www.boost.org/LICENSE_1_0.txt).
+]

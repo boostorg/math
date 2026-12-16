@@ -47,6 +47,7 @@ set(BOOST_MATH_NB_SOURCES
   src/distributions_heavy.cpp
   src/distributions_discrete.cpp
   src/distributions_noncentral.cpp
+  src/distributions_multivariate.cpp
   src/fft.cpp
   src/quadrature.cpp
   src/optimization.cpp

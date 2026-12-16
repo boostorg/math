@@ -16,6 +16,7 @@
 #include <boost/math/special_functions/legendre.hpp>
 #include <boost/math/special_functions/legendre_stieltjes.hpp>
 #include <boost/math/special_functions/logsumexp.hpp>
+#include <boost/math/special_functions/softmax.hpp>
 
 #include <nanobind/stl/pair.h>
 
@@ -61,6 +62,16 @@ void bmpy::bind_special_extras(nb::module_& m) {
       return v.empty() ? -std::numeric_limits<double>::infinity() : bm::logsumexp(v);
    }, nb::sig("def logsumexp(x, /) -> float"),
       "log(sum(exp(x))) over all the elements of x, without overflow; -inf for an empty array." BMPY_URL("powers/logaddexp"));
+
+   m.def("softmax", [](nb::handle x, double temperature) {
+      if (nb::cast<int>(bmpy::numpy().attr("ndim")(x)) != 1)
+         throw nb::value_error("softmax: the logits must be 1-D");
+      std::vector<double> v = array_to_vector(x);
+      bmpy::call_scalar("softmax", [&] { bm::softmax(v.begin(), v.end(), v.begin(), temperature); return v.empty() ? NAN : v[0]; });
+      return vector_to_array(std::move(v));
+   }, nb::arg("x"), nb::arg("temperature") = 1.0, nb::sig("def softmax(x, /, temperature=1.0)"),
+      "exp(x / temperature) / sum(exp(x / temperature)) of 1-D logits x, without overflow. A logit of -inf has probability 0, a "
+      "single +inf probability 1, and at temperature 0 the largest logits share the probability." BMPY_URL("powers/softmax"));
 
    m.def("legendre_p_zeros", [](int l) {
       std::vector<double> z;

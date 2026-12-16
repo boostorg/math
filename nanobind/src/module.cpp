@@ -48,6 +48,7 @@ NB_MODULE(_ext, m) {
    bmpy::bind_distributions_heavy(distributions);
    bmpy::bind_distributions_discrete(distributions);
    bmpy::bind_distributions_noncentral(distributions);
+   bmpy::bind_distributions_multivariate(distributions);
    nb::module_ fft = submodule(m, "fft", "Fourier and cosine transforms.");
    bmpy::bind_fft(fft);
    nb::module_ quadrature = submodule(m, "quadrature", "Numerical integration.");

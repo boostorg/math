@@ -1,0 +1,83 @@
+[section:continuous_bernoulli_dist Continuous Bernoulli Distribution]
+
+``#include <boost/math/distributions/continuous_bernoulli.hpp>``
+
+   namespace boost{ namespace math{
+
+   template <class RealType = double,
+             class ``__Policy``   = ``__policy_class`` >
+   class continuous_bernoulli_distribution;
+
+   typedef continuous_bernoulli_distribution<> continuous_bernoulli;
+
+   template <class RealType, class ``__Policy``>
+   class continuous_bernoulli_distribution
+   {
+   public:
+      typedef RealType value_type;
+      typedef Policy   policy_type;
+
+      explicit continuous_bernoulli_distribution(RealType lambda = 0.5);
+
+      RealType lambda() const;
+      RealType logit() const;
+   };
+
+   }} // namespaces
+
+The [@https://en.wikipedia.org/wiki/Continuous_Bernoulli_distribution continuous Bernoulli distribution]
+has the form of the Bernoulli probability mass function, on the whole interval \[0, 1\]:
+
+[expression f(x; [lambda]) = C([lambda]) [lambda][super x] (1 - [lambda])[super 1 - x]]
+
+It is the likelihood that a Bernoulli cross-entropy loss implies for data in \[0, 1\], such as pixel intensities.
+[lambda] = 1/2 is the uniform distribution; note that [lambda] is not the mean.
+
+[h4 Member Functions]
+
+   explicit continuous_bernoulli_distribution(RealType lambda = 0.5);
+
+Requires 0 < /lambda/ < 1, otherwise calls __domain_error.
+
+   RealType lambda() const;
+   RealType logit() const;
+
+The parameter, and the natural parameter [eta] = log([lambda] \/ (1 - [lambda])).
+
+[h4 Non-member Accessors]
+
+All the [link math_toolkit.dist_ref.nmp usual non-member accessor functions] that are generic to all
+distributions are supported: __usual_accessors.
+
+The domain of the random variable is \[0, 1\].
+
+[h4 Implementation]
+
+With g([eta]) = log(sinh([eta]\/2) \/ ([eta]\/2)) the density is exp([eta](x - 1\/2) - g([eta])), so the cumulants are the derivatives of g.
+These come from the series [sum] B[sub 2k] [eta][super 2k] \/ (2k (2k)!) differentiated by terms when [eta] is small, and from closed forms otherwise:
+nothing is lost near [lambda] = 1/2, where the textbook formulas divide zero by zero.
+
+[table
+[[Function][Implementation Notes]]
+[[pdf, logpdf][logpdf = [eta](x - 1\/2) - g([eta])]]
+[[cdf][expm1([eta]x) \/ expm1([eta]); the complement is the cdf at 1 - x with -[eta]]]
+[[quantile][log1p(p expm1([eta])) \/ [eta]]]
+[[mean][1\/2 + g'([eta])]]
+[[variance][g''([eta])]]
+[[mode][1 if [lambda] > 1\/2, 0 if [lambda] < 1\/2, and 1\/2 for the uniform distribution]]
+[[skewness][g'''([eta]) \/ g''([eta])[super 3\/2]]]
+[[kurtosis excess][g''''([eta]) \/ g''([eta])[super 2]]]
+[[entropy][g([eta]) - [eta] g'([eta])]]
+]
+
+[h4 References]
+* Gabriel Loaiza-Ganem and John P. Cunningham, [@https://arxiv.org/abs/1907.06845 ['The continuous Bernoulli: fixing a pervasive error in variational autoencoders]], NeurIPS 2019.
+
+[endsect]
+
+[/
+  Copyright 2026 Nick Thompson.
+  Distributed under the Boost Software License, Version 1.0.
+  (See accompanying file LICENSE_1_0.txt or copy at
+  http://www.boost.org/LICENSE_1_0.txt).
+]
