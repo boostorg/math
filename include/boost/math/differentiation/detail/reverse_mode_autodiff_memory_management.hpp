@@ -9,6 +9,7 @@
 #ifndef BOOST_MATH_BUILD_MODULE
 #include <algorithm>
 #include <array>
+#include <atomic>
 #endif
 #include <boost/math/tools/assert.hpp>
 #include <boost/math/tools/config.hpp>
@@ -16,11 +17,13 @@
 #ifndef BOOST_MATH_BUILD_MODULE
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <iterator>
 #include <memory>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
 #include <vector>
 #endif
 BOOST_MATH_NAMESPACE_BEGIN
@@ -234,6 +237,23 @@ private:
   std::vector<buffer_ptr> data_;
   size_t total_size_ = 0;
   std::vector<size_t> checkpoints_; //{0};
+  // Elements are numbered in order of creation, and a number is never used again, not even by another
+  // allocator. Within a run {index, number} both count up together; removing elements starts a new run.
+  std::vector<std::pair<size_t, std::uint64_t>> runs_;
+
+  static std::uint64_t first_number()
+  {
+    static std::atomic<std::uint64_t> allocators{0};
+    return allocators++ << 44;
+  }
+  void start_run(size_t n)
+  {
+    const std::uint64_t number = next_number();
+    while (!runs_.empty() && runs_.back().first >= n) {
+      runs_.pop_back();
+    }
+    runs_.emplace_back(n, number);
+  }
 
 public:
   friend class flat_linear_allocator_iterator<
@@ -288,11 +308,12 @@ private:
     for (size_t i = n; i < total_size_; ++i) {
       (*this)[i].~RealType();
     }
+    start_run(n);
     total_size_ = n;
   }
 
 public:
-  flat_linear_allocator() { slot(0); }
+  flat_linear_allocator() : runs_(1, {0, first_number()}) { slot(0); }
   flat_linear_allocator(const flat_linear_allocator&) = delete;
   flat_linear_allocator& operator=(const flat_linear_allocator&) = delete;
   flat_linear_allocator(flat_linear_allocator&&) = delete;
@@ -318,6 +339,7 @@ public:
   {
     destroy_all();
     data_.resize(1); // the first block is kept: a stale pointer into it is not into freed memory
+    start_run(0);
     total_size_ = 0;
     checkpoints_.clear();
   }
@@ -409,6 +431,21 @@ public:
       ++total_size_; // one at a time, so a throwing constructor leaves the size right
     }
     return first;
+  }
+
+  /** @brief the number the next element will get */
+  std::uint64_t next_number() const { return runs_.back().second + (total_size_ - runs_.back().first); }
+  /** @brief whether the element with this number is still here */
+  bool contains(std::uint64_t number) const
+  {
+    size_t end = total_size_;
+    for (auto run = runs_.rbegin(); run != runs_.rend(); ++run) {
+      if (number >= run->second) {
+        return number - run->second < end - run->first;
+      }
+      end = run->first;
+    }
+    return false;
   }
 
   /** @brief number of elements */

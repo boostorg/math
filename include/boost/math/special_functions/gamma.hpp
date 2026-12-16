@@ -2252,7 +2252,7 @@ BOOST_MATH_GPU_ENABLED T tgamma_delta_ratio_imp(T z, T delta, const Policy& pol)
       #endif
    }
 
-   if(floor(delta) == delta)
+   if((floor(delta) == delta) && !tools::has_derivative<T>::value)
    {
       if(floor(z) == z)
       {
@@ -2504,24 +2504,6 @@ BOOST_MATH_GPU_ENABLED T gamma_p_derivative_imp(T a, T x, const Policy& pol)
    return f1;
 }
 
-// Reverse-mode variables record the derivative of the complete gamma functions
-// directly. Other number types use the usual scalar algorithms below.
-template <class T>
-struct gamma_evaluator
-{
-   template <class Arg, class Policy, class Lanczos>
-   BOOST_MATH_GPU_ENABLED static T tgamma(const Arg& z, const Policy& pol, const Lanczos& l)
-   {
-      return detail::gamma_imp(static_cast<T>(z), pol, l);
-   }
-
-   template <class Arg, class Policy, class Lanczos>
-   BOOST_MATH_GPU_ENABLED static T lgamma(const Arg& z, int* sign, const Policy& pol, const Lanczos& l)
-   {
-      return detail::lgamma_imp(static_cast<T>(z), pol, l, sign);
-   }
-};
-
 template <class T, class Policy>
 BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T>::type
    tgamma(T z, const Policy& /* pol */, const BOOST_MATH_NAMESPACE::true_type)
@@ -2536,7 +2518,8 @@ BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T>::type
       policies::promote_double<false>,
       policies::discrete_quantile<>,
       policies::assert_undefined<> >::type forwarding_policy;
-   return policies::checked_narrowing_cast<result_type, forwarding_policy>(detail::gamma_evaluator<value_type>::tgamma(z, forwarding_policy(), evaluation_type()), "boost::math::tgamma<%1%>(%1%)");
+   using detail::gamma_imp; // ADL finds the overload for reverse-mode variables
+   return policies::checked_narrowing_cast<result_type, forwarding_policy>(gamma_imp(static_cast<value_type>(z), forwarding_policy(), evaluation_type()), "boost::math::tgamma<%1%>(%1%)");
 }
 
 template <class T1, class T2, class Policy>
@@ -2585,7 +2568,8 @@ BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T>::type
       policies::discrete_quantile<>,
       policies::assert_undefined<> >::type forwarding_policy;
 
-   return policies::checked_narrowing_cast<result_type, forwarding_policy>(detail::gamma_evaluator<value_type>::lgamma(z, sign, forwarding_policy(), evaluation_type()), "boost::math::lgamma<%1%>(%1%)");
+   using detail::lgamma_imp; // as in tgamma
+   return policies::checked_narrowing_cast<result_type, forwarding_policy>(lgamma_imp(static_cast<value_type>(z), forwarding_policy(), evaluation_type(), sign), "boost::math::lgamma<%1%>(%1%)");
 }
 
 BOOST_MATH_EXPORT template <class T>
@@ -2624,7 +2608,8 @@ BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T>::type
       policies::discrete_quantile<>,
       policies::assert_undefined<> >::type forwarding_policy;
 
-   return policies::checked_narrowing_cast<typename BOOST_MATH_NAMESPACE::remove_cv<result_type>::type, forwarding_policy>(detail::tgammap1m1_imp(static_cast<value_type>(z), forwarding_policy(), evaluation_type()), "boost::math::tgamma1pm1<%!%>(%1%)");
+   using detail::tgammap1m1_imp; // as in tgamma
+   return policies::checked_narrowing_cast<typename BOOST_MATH_NAMESPACE::remove_cv<result_type>::type, forwarding_policy>(tgammap1m1_imp(static_cast<value_type>(z), forwarding_policy(), evaluation_type()), "boost::math::tgamma1pm1<%!%>(%1%)");
 }
 
 BOOST_MATH_EXPORT template <class T>

@@ -367,7 +367,7 @@ BOOST_MATH_GPU_ENABLED T erf_imp(T z, bool invert, const Policy& pol, const std:
             BOOST_MATH_BIG_CONSTANT(T, 53, 0.00410369723978904575884),
          };
          // LCOV_EXCL_STOP
-         result = Y + tools::evaluate_polynomial(P, T(z - T(1.5))) / tools::evaluate_polynomial(Q, z - T(1.5));
+         result = Y + tools::evaluate_polynomial(P, T(z - T(1.5))) / tools::evaluate_polynomial(Q, T(z - T(1.5)));
          T hi, lo;
          int expon;
          hi = floor(ldexp(frexp(z, &expon), 26));
@@ -402,7 +402,7 @@ BOOST_MATH_GPU_ENABLED T erf_imp(T z, bool invert, const Policy& pol, const std:
             BOOST_MATH_BIG_CONSTANT(T, 53, 0.000479411269521714493907),
          };
          // LCOV_EXCL_STOP
-         result = Y + tools::evaluate_polynomial(P, T(z - T(3.5))) / tools::evaluate_polynomial(Q, z - T(3.5));
+         result = Y + tools::evaluate_polynomial(P, T(z - T(3.5))) / tools::evaluate_polynomial(Q, T(z - T(3.5)));
          T hi, lo;
          int expon;
          hi = floor(ldexp(frexp(z, &expon), 26));

@@ -968,7 +968,7 @@ T zeta_imp(T s, T sc, const Policy& pol, const Tag& tag)
    //
    // Start by seeing if we have a simple closed form:
    //
-   if(floor(s) == s)
+   if((floor(s) == s) && !tools::has_derivative<T>::value)
    {
 #ifndef BOOST_MATH_NO_EXCEPTIONS
       // Without exceptions we expect itrunc to return INT_MAX on overflow
@@ -1004,14 +1004,14 @@ T zeta_imp(T s, T sc, const Policy& pol, const Tag& tag)
 #endif
    }
 
-   if(fabs(s) < tools::root_epsilon<T>())
+   if((fabs(s) < tools::root_epsilon<T>()) && !tools::has_derivative<T>::value)
    {
       result = -0.5f - constants::log_root_two_pi<T, Policy>() * s;
    }
    else if(s < 0)
    {
       std::swap(s, sc);
-      if(floor(sc/2) == sc/2)
+      if((floor(sc/2) == sc/2) && !tools::has_derivative<T>::value)
          result = 0;
       else
       {
