@@ -8,6 +8,7 @@
 #ifndef BOOST_MATH_BUILD_MODULE
 #include <algorithm>
 #include <iterator>
+#include <limits>
 #include <complex>
 #include <cmath>
 #endif
@@ -179,9 +180,13 @@ auto l2_norm(ForwardIterator first, ForwardIterator last)
             l2 += norm(*it);
         }
         Real result = sqrt(l2);
-        if (!isfinite(result))
+        if (!isfinite(result) || (l2 < (std::numeric_limits<Real>::min)() && first != last))
         {
             Real a = sup_norm(first, last);
+            if (a == 0)
+            {
+                return result;
+            }
             l2 = 0;
             for (auto it = first; it != last; ++it)
             {
@@ -202,12 +207,14 @@ auto l2_norm(ForwardIterator first, ForwardIterator last)
         T result = sqrt(l2);
         // Higham, Accuracy and Stability of Numerical Algorithms,
         // Problem 27.5 presents a different algorithm to deal with overflow.
-        // The algorithm used here takes 3 passes *if* there is overflow.
-        // Higham's algorithm is 1 pass, but more requires operations than the no overflow case.
-        // I'm operating under the assumption that overflow is rare since the dynamic range of floating point numbers is huge.
-        if (!isfinite(result))
+        // Only rescale if the sum of squares overflows or underflows.
+        if (!isfinite(result) || (l2 < (std::numeric_limits<T>::min)() && first != last))
         {
             T a = sup_norm(first, last);
+            if (a == 0)
+            {
+                return result;
+            }
             l2 = 0;
             for (auto it = first; it != last; ++it)
             {
