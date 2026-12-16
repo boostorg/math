@@ -487,10 +487,10 @@ Rewinds the tape to right before the model and loss calculates were done.
           loss_v = loss(noisy_data_y, y_fit);
           loss_v.backward(); // backward pass
 Calls the model and computes the gradeints.
-          a -= a.adjoint() * learning_rate; // Update 'a' by subtracting the gradient scaled by the learning rate
-          b -= b.adjoint() * learning_rate; // Update 'b' similarly
+          a = a.item() - a.adjoint() * learning_rate; // Update the value of a by the gradient scaled by the learning rate
+          b = b.item() - b.adjoint() * learning_rate; // Update b similarly
       }
-updates `a` and `b` based on their gradients.
+updates `a` and `b` based on their gradients. Assigning a value keeps the nodes recorded before the checkpoint. `a -= ...` would record a new node, which the next rewind removes, and `a` would then be a constant with zero gradient.
 
       // 6. Print Results
       std::cout << "Autodiff Linear Regression Summary \n";

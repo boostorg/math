@@ -76,8 +76,9 @@ int main()
         y_fit    = model(a, b, noisy_data_x);
         loss_v   = loss(noisy_data_y, y_fit);
         auto gv  = grad(loss_v, &a, &b);
-        a       -= gv[0] * learning_rate;
-        b       -= gv[1] * learning_rate;
+        // Assigning a value keeps the node from before the checkpoint; a -= ... would record a new one.
+        a        = a.item() - gv[0] * learning_rate;
+        b        = b.item() - gv[1] * learning_rate;
     }
 
     double slope_error              = std::abs(slope - a.item());
