@@ -3,7 +3,8 @@
 // https://www.boost.org/LICENSE_1_0.txt
 //
 // tools::polynomial_roots<double>, coefficients in increasing degree (a_0 first). Also the global Aberth
-// iteration it falls back to, for comparison: when the two agree bit for bit, the fallback was taken.
+// iteration it falls back to, by Horner's scheme, for comparison (polynomial_roots' own fallback, by default, converges
+// by the compensated Horner scheme, and its roots are then polished).
 
 #include "bindings.hpp"
 
@@ -51,8 +52,8 @@ void bind_polynomial_roots(nb::module_& m)
       }
       return to_array(std::move(roots));
    }, nb::arg("coefficients"),
-      "The roots by the Aberth-Ehrlich iteration alone, the fallback of polynomial_roots, for comparison; coefficients "
-      "in increasing order." BMPY_URL("polynomial_roots"));
+      "The roots by the Aberth-Ehrlich iteration alone, by Horner's scheme, the fallback of polynomial_roots, for "
+      "comparison; coefficients in increasing order." BMPY_URL("polynomial_roots"));
    m.def("polynomial_roots_companion_matrix", [](std::vector<double> a) {
       std::vector<C> roots;
       {
