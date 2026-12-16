@@ -155,15 +155,12 @@ BOOST_MATH_NAMESPACE_BEGIN
             //
             long long k = lltrunc(l2);
             T pois;
-            if(k <= 30)
+            if((k <= 30) && (a + b > 1))
             {
                //
                // Might as well start at 0 since we'll likely have this number of terms anyway:
                //
-               if(a + b > 1)
-                  k = 0;
-               else if(k == 0)
-                  k = 1;
+               k = 0;
             }
             if(k == 0)
             {
@@ -184,10 +181,14 @@ BOOST_MATH_NAMESPACE_BEGIN
                ? detail::ibeta_imp(T(a + k), b, x, pol, true, true, &xterm)
                : detail::ibeta_imp(b, T(a + k), y, pol, false, true, &xterm);
 
-            xterm *= y / (a + b + k - 1);
-            T poisf(pois), betaf(beta), xtermf(xterm);
+            // Compute the increment from k to k + 1 directly from the beta density.
+            // The backward increment is only needed when k is positive.
+            T xtermf = (xterm * y * x) / (a + k);
+            if(k > 0)
+               xterm *= y / (a + b + k - 1);
+            T poisf(pois), betaf(beta);
             T sum = init_val;
-            if((beta == 0) && (xterm == 0))
+            if((beta == 0) && (xtermf == 0))
                return init_val;
             //
             // Forwards recursion first, this is the stable
@@ -199,7 +200,11 @@ BOOST_MATH_NAMESPACE_BEGIN
             for(long long i = k + 1; ; ++i)
             {
                poisf *= l2 / i;
-               xtermf *= (x * (a + b + (i - 2))) / (a + (i - 1));
+               if(poisf == 0)
+               {
+                  count = i - k;
+                  break;
+               }
                betaf += xtermf;
 
                T term = poisf * betaf;
@@ -214,6 +219,7 @@ BOOST_MATH_NAMESPACE_BEGIN
                   return policies::raise_evaluation_error("cdf(non_central_beta_distribution<%1%>, %1%)", "Series did not converge, closest value was %1%", sum, pol); // LCOV_EXCL_LINE
                }
                last_term = term;
+               xtermf *= (x * (a + b + (i - 1))) / (a + i);
             }
             for(auto i = k; i >= 0; --i)
             {
@@ -227,6 +233,8 @@ BOOST_MATH_NAMESPACE_BEGIN
                {
                   return policies::raise_evaluation_error("cdf(non_central_beta_distribution<%1%>, %1%)", "Series did not converge, closest value was %1%", sum, pol); // LCOV_EXCL_LINE
                }
+               if(i == 0)
+                  break;
                pois *= i / l2;
                beta -= xterm;
                if (a + b + i - 2 != 0)

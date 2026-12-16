@@ -520,3 +520,21 @@ BOOST_AUTO_TEST_CASE( test_main )
 
 
 } // BOOST_AUTO_TEST_CASE( test_main )
+
+BOOST_AUTO_TEST_CASE(cdf_with_tiny_noncentrality)
+{
+   BOOST_MATH_CONTROL_FP;
+   using namespace boost::math;
+   using policy_type = policies::policy<policies::promote_double<false>>;
+   using distribution_type = non_central_f_distribution<double, policy_type>;
+
+   const distribution_type central(1, 1, 0);
+   const double x = 2.0;
+   const double tolerance = 16 * tools::epsilon<double>();
+   for (double nc : {1e-16, (std::numeric_limits<double>::min)() / 4})
+   {
+      const distribution_type noncentral(1, 1, nc);
+      BOOST_CHECK_CLOSE_FRACTION(cdf(noncentral, x), cdf(central, x), tolerance);
+      BOOST_CHECK_CLOSE_FRACTION(cdf(complement(noncentral, x)), cdf(complement(central, x)), tolerance);
+   }
+}
