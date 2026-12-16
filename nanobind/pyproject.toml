@@ -5,7 +5,7 @@ build-backend = "scikit_build_core.build"
 
 [project]
 name = "boost-math"
-version = "0.0.1"
+dynamic = ["version"]
 description = "Python bindings for Boost.Math: special functions, distributions, quadrature and more"
 readme = "README.md"
 # The license file is ../LICENSE, which CMakeLists.txt installs into the wheel's dist-info.
@@ -38,6 +38,13 @@ wheel.packages = []
 wheel.py-api = "cp312"
 # The oldest macOS for arm64, rather than the build machine's: scikit-build-core tags the wheel to match.
 cmake.define.CMAKE_OSX_DEPLOYMENT_TARGET = "11.0"
+
+# The library's version.
+[[tool.dynamic-metadata]]
+field = "version"
+provider = "scikit_build_core.metadata.regex"
+input = "../CMakeLists.txt"
+regex = 'project\(boost_math VERSION (?P<value>[0-9.]+)'
 
 # For .github/workflows/wheels.yml, run from a directory holding the math, multiprecision and config checkouts.
 [tool.cibuildwheel]
