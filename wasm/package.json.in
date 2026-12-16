@@ -1,0 +1,10 @@
+{
+  "name": "boost-math-wasm",
+  "version": "@BOOST_MATH_VERSION@",
+  "description": "Boost.Math in WebAssembly: special functions, distributions, FFTs, statistics, filters, interpolators, quadrature, root finding and optimizers",
+  "license": "BSL-1.0",
+  "type": "module",
+  "exports": { "types": "./boost_math.d.ts", "default": "./boost_math.mjs" },
+  "files": ["boost_math.mjs", "boost_math.wasm", "boost_math.d.ts"],
+  "repository": { "type": "git", "url": "git+https://github.com/boostorg/math.git", "directory": "wasm" }
+}

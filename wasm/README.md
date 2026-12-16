@@ -8,6 +8,8 @@ emcmake cmake -S wasm -B build-wasm && cmake --build build-wasm
 BOOST_MATH_WASM=build-wasm/boost_math.mjs node --test wasm/test/smoke.mjs
 ```
 
+`npm pack` in `build-wasm` makes an npm package, with TypeScript declarations if `tsc` was found.
+
 ```js
 import createModule from './boost_math.mjs';
 const bm = await createModule();

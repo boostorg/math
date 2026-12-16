@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
   push:
     branches: [ master, develop ]
-    paths: [ 'include/**', 'nanobind/**', '.github/workflows/wheels.yml' ]
+    paths: [ 'CMakeLists.txt', 'include/**', 'nanobind/**', '.github/workflows/wheels.yml' ]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}

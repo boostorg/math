@@ -1184,11 +1184,17 @@ jobs:
           node-version: 24
       - name: Build and smoke test, without and with relaxed SIMD
         run: |
+          npm install --global typescript
           for simd in OFF ON; do
             emcmake cmake -S wasm -B build-wasm-$simd -DBOOST_MATH_WASM_RELAXED_SIMD=$simd
             cmake --build build-wasm-$simd
             BOOST_MATH_WASM=build-wasm-$simd/boost_math.mjs node --test wasm/test/smoke.mjs
           done
+      - name: Pack for npm, and test the package
+        run: |
+          tar xzf "$(npm pack --silent ./build-wasm-OFF)"
+          tsc --noEmit --strict package/boost_math.d.ts
+          BOOST_MATH_WASM=package/boost_math.mjs node --test wasm/test/smoke.mjs
   docs:
     # Builds the documentation the way the superproject does, when the docs or the files they import change:
     runs-on: ubuntu-latest
