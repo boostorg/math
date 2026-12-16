@@ -470,21 +470,53 @@ namespace detail {
    template <class F, class T>
    T bracket_root_towards_min(F f, T guess, const T& f0, T& min, T& max, std::uintmax_t& count) noexcept(BOOST_MATH_IS_FLOAT(T) && noexcept(std::declval<F>()(std::declval<T>())));
 
+   // Exponent of |numerator/denominator| without forming that ratio.
+   // A zero or nonfinite bound has no finite ratio. frexp(infinity) is not
+   // required to store an exponent (musl leaves the value untouched), so
+   // return 0 and keep the caller's doubling step. Finite endpoints at
+   // opposite ends of the range still overflow or underflow on division, so
+   // divide the significands, which lie in [0.5, 1), and combine the exponents.
+   template <class T>
+   int bracket_root_ratio_exponent(const T& numerator, const T& denominator) noexcept(BOOST_MATH_IS_FLOAT(T))
+   {
+      using std::frexp;
+      const T finite_max = tools::max_value<T>();
+      if ((numerator == 0) || (denominator == 0)
+         || !(numerator <= finite_max) || !(numerator >= -finite_max)
+         || !(denominator <= finite_max) || !(denominator >= -finite_max))
+         return 0;
+
+      int numerator_exponent = 0;
+      int denominator_exponent = 0;
+      int ratio_exponent = 0;
+      const T numerator_fraction = frexp(numerator, &numerator_exponent);
+      const T denominator_fraction = frexp(denominator, &denominator_exponent);
+      frexp(T(numerator_fraction / denominator_fraction), &ratio_exponent);
+
+      // Each frexp exponent fits in int, but the two ends of a multiprecision
+      // range can sit far enough apart that the difference does not.
+      constexpr long long max_exponent {(std::numeric_limits<int>::max)()};
+      long long exponent = static_cast<long long>(numerator_exponent)
+         - static_cast<long long>(denominator_exponent)
+         + static_cast<long long>(ratio_exponent);
+      if (exponent < 0)
+         exponent = -exponent;
+      if (exponent > max_exponent)
+         return static_cast<int>(max_exponent);
+      return static_cast<int>(exponent);
+   }
+
    template <class F, class T>
    T bracket_root_towards_max(F f, T guess, const T& f0, T& min, T& max, std::uintmax_t& count) noexcept(BOOST_MATH_IS_FLOAT(T) && noexcept(std::declval<F>()(std::declval<T>())))
    {
       using std::fabs;
       using std::ldexp;
-      using std::abs;
-      using std::frexp;
       if(count < 2)
          return guess - (max + min) / 2; // Not enough counts left to do anything!!
       //
       // Move guess towards max until we bracket the root, updating min and max as we go:
       //
-      int e;
-      frexp(guess != 0 ? T(max / guess) : T(2), &e);
-      e = abs(e);
+      const int e = bracket_root_ratio_exponent(max, guess);
       T guess0 = guess;
       T multiplier = e < 64 ? static_cast<T>(2) : static_cast<T>(ldexp(T(1), e / 32));
       T f_current = f0;
@@ -518,8 +550,12 @@ namespace detail {
          // We can't have this extra recursive tidy up step on CUDA:
          //
 #if !defined(BOOST_MATH_ENABLE_CUDA) && !defined(BOOST_MATH_ENABLE_SYCL)
+         // The recursion refines min and max in place. Its return value would
+         // cancel against a huge guess0 - guess, so use the final bounds below.
          if (multiplier > 16)
-            return (guess0 - guess) + bracket_root_towards_min(f, guess, f_current, min, max, count);
+         {
+            bracket_root_towards_min(f, guess, f_current, min, max, count);
+         }
 #endif
       }
       return guess0 - (max + min) / 2;
@@ -530,16 +566,12 @@ namespace detail {
    {
       using std::fabs;
       using std::ldexp;
-      using std::abs;
-      using std::frexp;
       if (count < 2)
          return guess - (max + min) / 2; // Not enough counts left to do anything!!
       //
       // Move guess towards min until we bracket the root, updating min and max as we go:
       //
-      int e;
-      frexp(min != 0 ? T(guess / min) : T(2), &e);
-      e = abs(e);
+      const int e = bracket_root_ratio_exponent(guess, min);
       T guess0 = guess;
       T multiplier = e < 64 ? static_cast<T>(2) : static_cast<T>(ldexp(T(1), e / 32));
       T f_current = f0;
@@ -574,8 +606,12 @@ namespace detail {
          // We can't have this extra recursive tidy up step on CUDA:
          //
 #if !defined(BOOST_MATH_ENABLE_CUDA) && !defined(BOOST_MATH_ENABLE_SYCL)
+         // The recursion refines min and max in place. Its return value would
+         // cancel against a huge guess0 - guess, so use the final bounds below.
          if (multiplier > 16)
-            return (guess0 - guess) + bracket_root_towards_max(f, guess, f_current, min, max, count);
+         {
+            bracket_root_towards_max(f, guess, f_current, min, max, count);
+         }
 #endif
       }
       return guess0 - (max + min) / 2;

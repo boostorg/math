@@ -1056,6 +1056,7 @@ test-suite misc :
    [ run test_math_fwd.cpp ]
    [ run test_remez.cpp pch /boost/test//boost_unit_test_framework  ]
    [ run test_roots.cpp pch /boost/test//boost_unit_test_framework  ]
+   [ run test_root_bracketing.cpp ]
    [ run test_root_iterations.cpp pch /boost/test//boost_unit_test_framework : : : [ requires cxx11_hdr_tuple ]  ]
    [ run test_root_finding_concepts.cpp /boost/test//boost_unit_test_framework  ]
    [ run test_toms748_solve.cpp pch /boost/test//boost_unit_test_framework  ]
