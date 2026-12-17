@@ -85,6 +85,13 @@ with [link math_toolkit.double_exponential.de_exp_sinh exp_sinh] along a ray `t 
 at `Re a` in `(c, c + 1]` with `c = floor(abs(Im a))`, followed by the recurrence `zeta(s, a + 1) = zeta(s, a) - a^(-s)`.
 It keeps the result whose terms cancel less. This branch costs about 250 microseconds in `double`; the other about 1.
 
+For `a = 1` and `a = 1/2` with `Re s < 0` the function instead uses the functional equation of the Riemann zeta function,
+
+[expression zeta(s) = 2^s pi^(s-1) sin(pi s/2) Gamma(1-s) zeta(1-s),]
+
+with the [link math_toolkit.sf_gamma.complex_gamma complex `lgamma`], and `zeta(s, 1/2) = (2^s - 1) zeta(s)`. On a 96[super 2] grid of `Re s` in \[-13, 0.5\] and
+`Im s` in \[0, 40\] the largest error is 14.5 at `a = 1` and 25.6 at `a = 1/2`, at about 15 microseconds a call.
+
 A result outside the range of `T` raises the overflow error, and a modulus below the smallest normal number the underflow error, of the policy.
 
 [h4 Not covered]

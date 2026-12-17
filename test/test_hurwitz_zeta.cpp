@@ -272,10 +272,35 @@ void test_known_values()
    }
 }
 
+// a = 1 and a = 1/2 with Re s < 0 use the functional equation: against the Euler-Maclaurin formula at 50 digits
+void test_functional_equation()
+{
+   using R = boost::multiprecision::cpp_bin_float_50;
+   const double eps = std::numeric_limits<double>::epsilon();
+   for (double a : {1.0, 0.5})
+   {
+      for (double re : {-0.25, -1.5, -4.75, -11.5})
+      {
+         for (double im : {-33.0, -2.5, 0.125, 7.0, 21.5})
+         {
+            const std::complex<double> v = hurwitz_zeta(std::complex<double>(re, im), std::complex<double>(a, 0.0));
+            // a looser tolerance than the default of the type: 20 digits are enough for a double
+            const auto r = boost::math::detail::hzg_zeta<R>(std::complex<R>(R(re), R(im)), std::complex<R>(R(a), R(0)), nullptr, 1e-20);
+            CHECK_EQUAL(r.status, 0);
+            const std::complex<R> ref = r.value;
+            const std::complex<double> expected(static_cast<double>(ref.real()), static_cast<double>(ref.imag()));
+            // the conditioning in s grows like abs(s) ln abs(s)
+            CHECK_LE(std::abs(v - expected) / std::abs(expected), 32 * eps * (1 + std::abs(std::complex<double>(re, im))));
+         }
+      }
+   }
+}
+
 } // namespace
 
 int main()
 {
+   test_functional_equation();
    test_double_table();
    test_float_table();
    test_errors();

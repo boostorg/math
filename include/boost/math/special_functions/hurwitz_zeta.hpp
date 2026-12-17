@@ -9,8 +9,8 @@
 //    zeta(s, a) = sum_{k<N} (a+k)^(-s) + w^(1-s) / (s-1) + w^(-s) / 2 + sum_{j=1}^{M} B_2j / (2j)! (s)_(2j-1) w^(-s-2j+1) + R,
 //
 // with w = a + N, in the arithmetic of T (float is computed in double). For float, double and long double, where the terms of that
-// formula cancel (Re s < 0 and a small) the function also evaluates Hermite's integral on a rotated ray and keeps the result whose
-// terms cancel less.
+// formula cancel (Re s < 0 and a small) the function uses the functional equation of the Riemann zeta function when a is 1 or 1/2, and
+// otherwise also evaluates Hermite's integral on a rotated ray and keeps the result whose terms cancel less.
 //
 // The cancellation index kappa (the sum of the absolute values of the terms over the absolute value of the result) gives the estimate
 // 15 eps kappa (1 + abs(s) ln(abs(a) + terms + 1)) + 0.55 eps of the relative error; the function raises an evaluation error
@@ -50,6 +50,7 @@
 #include <boost/math/policies/policy.hpp>
 #include <boost/math/quadrature/exp_sinh.hpp>
 #include <boost/math/special_functions/bernoulli.hpp>
+#include <boost/math/special_functions/complex_gamma.hpp>
 #include <boost/math/special_functions/factorials.hpp>
 #include <boost/math/special_functions/fpclassify.hpp>
 
@@ -453,7 +454,29 @@ hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<
    if constexpr (std::is_floating_point<T>::value)
    {
       // where the terms of the Euler-Maclaurin formula cancel (Re s < 0 and a small), Hermite's integral often does not: take the one that cancels less
-      if (!split && !(kappa <= 4.0) && a.real() < T(2000) && std::fabs(a.imag()) < T(2000))
+      if (!split && !(kappa <= 4.0) && s.real() < 0 && a.imag() == 0 && (a.real() == 1 || a.real() == T(0.5)))
+      {
+         // the functional equation zeta(s) = 2^s pi^(s - 1) sin(pi s / 2) Gamma(1 - s) zeta(1 - s), and zeta(s, 1/2) = (2^s - 1) zeta(s):
+         // a product, and the Euler-Maclaurin formula does not cancel at 1 - s
+         const std::complex<W> s_r(s.real(), s.imag());
+         const hzg_result<W> r = hzg_zeta<W>(W(1) - s_r, std::complex<W>(W(1), W(0)), nullptr, tol);
+         if (r.status == 0)
+         {
+            const W pi = constants::pi<W>();
+            const std::complex<W> sine(sin_pi(s_r.real() / 2) * std::cosh(pi * s_r.imag() / 2), cos_pi(s_r.real() / 2) * std::sinh(pi * s_r.imag() / 2));
+            const std::complex<W> two_s = std::exp(s_r * constants::ln_two<W>());
+            std::complex<W> v = std::exp(BOOST_MATH_NAMESPACE::lgamma(W(1) - s_r) + (s_r - W(1)) * std::log(pi)) * two_s * sine * r.value;
+            if (a.real() != 1)
+            {
+               v *= two_s - W(1);
+            }
+            z = Ops::from(v);
+            zabs = Ops::abs(z);
+            kappa = r.kappa;
+            terms = r.terms;
+         }
+      }
+      else if (!split && !(kappa <= 4.0) && a.real() < T(2000) && std::fabs(a.imag()) < T(2000))
       {
          const bool conjugate = s.imag() < 0;
          const std::complex<W> s_h(s.real(), conjugate ? -s.imag() : s.imag()), a_h(a.real(), conjugate ? -a.imag() : a.imag());

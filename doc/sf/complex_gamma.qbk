@@ -1,0 +1,67 @@
+[section:complex_gamma Gamma Functions of a Complex Argument]
+
+[h4 Synopsis]
+
+``
+#include <boost/math/special_functions/complex_gamma.hpp>
+``
+
+   namespace boost{ namespace math{
+
+   template <class Complex>
+   Complex lgamma(Complex z);
+
+   template <class Complex>
+   Complex tgamma(Complex z);
+
+   template <class Complex>
+   Complex digamma(Complex z);
+
+   // Each also takes a trailing const ``__Policy``&.
+
+   }} // namespaces
+
+[h4 Description]
+
+With this header included, __lgamma, __tgamma and __digamma accept a complex argument:
+`std::complex<T>` for the built-in floating-point types, or a complex type of Boost.Multiprecision such as `cpp_complex_50`.
+
+   std::complex<double> z(1.5, 0.7);
+   auto g = boost::math::tgamma(z);   // (0.71202456105083811, 0.048969162700250458)
+   auto l = boost::math::lgamma(z);   // (-0.33728347903318312, 0.068666415065750552)
+   auto p = boost::math::digamma(z);  // (0.21064306719194517, 0.58668108664886642)
+
+`lgamma(z)` is the analytic continuation of log [Gamma](z) from the positive real axis to the plane cut along the negative real axis,
+as in SciPy's `loggamma`. It differs from `log(tgamma(z))` by a multiple of 2[pi]i, and from the real `lgamma(x)`,
+which is log |[Gamma](x)|, by its imaginary part: just above the negative real axis between -/n/ and 1 - /n/ that is -/n/[pi],
+just below it /n/[pi]. On the cut itself the sign of the zero imaginary part selects the side.
+
+Call these functions qualified, `boost::math::lgamma(z)`: for a multiprecision argument an unqualified call finds `boost::multiprecision::lgamma`.
+
+`lgamma` raises a __pole_error at zero and the negative integers. A complex argument with a zero imaginary part is passed by `tgamma` and `digamma` to the real function.
+
+[h4 Accuracy]
+
+The relative error divided by [epsilon][kappa], where [kappa] is the condition number of the function, against Arb, on grids of the square \[-30, 30\][super 2]:
+
+[table
+[[Function][Type][Median][Largest][Within 10]]
+[[`lgamma`][`std::complex<double>`][0.36][11][99.99%]]
+[[`lgamma`][`cpp_complex_50`][1.3][96][98.5%]]
+[[`digamma`][`std::complex<double>`][0.40][2.8][100%]]
+[[`digamma`][`cpp_complex_50`][1.2][6.6][100%]]
+]
+
+`tgamma` is `exp(lgamma(z))` and follows `lgamma`. The largest errors of `lgamma` are within a few units of the origin and away from the discs about 1 and 2: there the result is the
+difference of two larger numbers, and on the square \[-4, 4\][super 2] the largest error is 21 for `double` and 350 at 50 digits.
+
+[h4 Implementation]
+
+`lgamma` uses Stirling's series where the real part or the modulus of the imaginary part of /z/ is above 0.12 times the number of bits of the type, plus 1.
+Elsewhere it uses the Taylor series of log [Gamma](1 + /w/), whose coefficients are [zeta](/k/)\//k/, in the discs of radius 0.62 about the zeros at 1 and 2;
+the reflection formula for real parts below 0.1; and otherwise the recurrence up to where Stirling's series holds, counting the times
+the product /z/(/z/ + 1)... crosses the negative real axis so that the result stays on the right branch.
+
+`digamma` uses its asymptotic series with the recurrence [psi](/z/ + 1) = [psi](/z/) + 1\//z/ and the reflection [psi](/z/) = [psi](1 - /z/) - [pi] cot([pi]/z/).
+
+[endsect]
