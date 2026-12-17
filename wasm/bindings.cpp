@@ -8,6 +8,7 @@
 
 #include <boost/math/distributions.hpp>
 #include <boost/math/special_functions.hpp>
+#include <boost/math/special_functions/complex_gamma.hpp>
 #include <boost/math/special_functions/hurwitz_zeta.hpp>
 #include <boost/math/special_functions/spheroidal.hpp>
 #include <boost/math/special_functions/struve.hpp>
@@ -236,6 +237,10 @@ val power_spectrum_axis(const val& x, const val& shape, double axis)
 EMSCRIPTEN_BINDINGS(boost_math)
 {
    F1(tgamma); F2(tgamma); F1(lgamma); F1(digamma); F1(trigamma); FN(polygamma, int); F1(tgamma1pm1);
+   // of a complex z = re + i im, as [Re, Im]; lgamma_complex is log Gamma(z), continuous off the negative real axis
+#define C1(f) function(#f "_complex", +[](double re, double im) { std::vector<cplx> z{bm::f(cplx(re, im))}; return to_js(z); })
+   C1(tgamma); C1(lgamma); C1(digamma);
+#undef C1
    F2(tgamma_lower); F2(tgamma_ratio); F2(tgamma_delta_ratio);
    F2(gamma_p); F2(gamma_q); F2(gamma_p_inv); F2(gamma_q_inv); F2(gamma_p_derivative);
    F2(beta); F3(beta); F3(betac); F3(ibeta); F3(ibetac); F3(ibeta_inv); F3(ibetac_inv); F3(ibeta_derivative);

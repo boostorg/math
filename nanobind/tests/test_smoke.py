@@ -265,6 +265,13 @@ def test_scalar_value(case):
         assert close(got, want), (got, want)
 
 
+def test_complex_gamma():
+    z = -2.5 + 1.25j
+    assert close(bm.tgamma(z), mp.gamma(z))
+    assert close(bm.lgamma(z), mp.loggamma(z))
+    assert close(bm.digamma(z), mp.digamma(z))
+
+
 def test_hurwitz_zeta_complex():
     s, a = 2.5 - 3j, 0.75 + 0.5j
     assert close(bm.hurwitz_zeta(s, a), mp.zeta(s, a))
