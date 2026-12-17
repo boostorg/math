@@ -15,10 +15,10 @@
    T hurwitz_zeta(const T& s, const T& a, const ``__Policy``&);
 
    template <class Complex>
-   Complex hurwitz_zeta_near_one(const Complex& eps, const Complex& a);
+   Complex hurwitz_zeta_1p(const Complex& eps, const Complex& a);
 
    template <class Complex, class ``__Policy``>
-   Complex hurwitz_zeta_near_one(const Complex& eps, const Complex& a, const ``__Policy``&);
+   Complex hurwitz_zeta_1p(const Complex& eps, const Complex& a, const ``__Policy``&);
 
    }} // namespaces
 
@@ -37,7 +37,7 @@ The Hurwitz zeta function
 for complex `s` and `a` with `Re a > 0` and `abs(s) <= 400`, `s != 1`, continued analytically in `s`. For `a = 1` it is the
 Riemann zeta function, for `a = 1/2` it is `(2^s - 1) zeta(s)`, and `zeta(1, a)` is a pole.
 
-`hurwitz_zeta_near_one(eps, a)` is `hurwitz_zeta(1 + eps, a)` with the offset `eps` taken exactly: for `abs(eps) < 1e-16` the
+`hurwitz_zeta_1p(eps, a)` is `hurwitz_zeta(1 + eps, a)` with the offset `eps` taken exactly: for `abs(eps) < 1e-16` the
 number `1 + eps` is not representable. It is the way to evaluate the function near its pole, where
 `zeta(1 + eps, a) = 1/eps - digamma(a) + O(eps)`.
 

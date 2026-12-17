@@ -14,7 +14,7 @@
 //   riemann     a = 1, s as in moderate
 //   real_a      s as in moderate, a real in [1e-3, 1e3] (logarithmic): complex s, real a
 //   real        real s in [-10, 30], real a in [1e-3, 1e3]: the overload for real arguments
-//   near_pole   hurwitz_zeta_near_one(eps, a), abs(eps) in [1e-30, 1e-2] (logarithmic), any argument, a in [0.01, 100] (logarithmic)
+//   near_pole   hurwitz_zeta_1p(eps, a), abs(eps) in [1e-30, 1e-2] (logarithmic), any argument, a in [0.01, 100] (logarithmic)
 //   zeta        boost::math::zeta(s) for real s in [-10, 30], for comparison with the real Riemann zeta of the library
 //
 // Build: g++ -std=c++17 -O3 -I<boost> hurwitz_zeta_performance.cpp -lbenchmark -lpthread
@@ -147,7 +147,7 @@ void near_one(benchmark::State& state, int d)
    std::size_t i = 0, answered = 0, total = 0;
    for (auto _ : state)
    {
-      boost::math::tools::detail::complex_from_real_t<T> v = boost::math::hurwitz_zeta_near_one(in.s[i], in.a[i], ignore_all());
+      boost::math::tools::detail::complex_from_real_t<T> v = boost::math::hurwitz_zeta_1p(in.s[i], in.a[i], ignore_all());
       benchmark::DoNotOptimize(v);
       answered += finite_value(v) ? 1 : 0;
       ++total;

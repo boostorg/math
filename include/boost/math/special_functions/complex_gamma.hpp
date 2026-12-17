@@ -24,7 +24,9 @@
 #include <boost/math/special_functions/bernoulli.hpp>
 #include <boost/math/special_functions/cos_pi.hpp>
 #include <boost/math/special_functions/digamma.hpp>
+#include <boost/math/special_functions/factorials.hpp>
 #include <boost/math/special_functions/gamma.hpp>
+#include <boost/math/special_functions/polygamma.hpp>
 #include <boost/math/special_functions/sign.hpp>
 #include <boost/math/special_functions/sin_pi.hpp>
 #include <boost/math/special_functions/zeta.hpp>
@@ -49,9 +51,10 @@ inline Real complex_gamma_abs(const Real& x, const Real& y)
 }
 
 // log(Gamma(z)) - (z - 1/2) log(z) + z - log(2 pi) / 2 = sum B_2k / (2k (2k - 1) z^(2k - 1))
-template <class Complex, class Real>
+template <class Complex>
 Complex complex_lgamma_stirling_sum(const Complex& z)
 {
+   using Real = tools::detail::real_from_complex_t<Complex>;
    const Complex r = Complex(Real(1)) / z, r2 = r * r;
    const Real eps = tools::epsilon<Real>();
    Complex power = r, sum(Real(0));
@@ -69,11 +72,12 @@ Complex complex_lgamma_stirling_sum(const Complex& z)
    return sum;
 }
 
-template <class Complex, class Real>
+template <class Complex>
 Complex complex_lgamma_stirling(const Complex& z)
 {
+   using Real = tools::detail::real_from_complex_t<Complex>;
    BOOST_MATH_STD_USING
-   return (z - Real(0.5f)) * log(z) - z + constants::log_root_two_pi<Real>() + complex_lgamma_stirling_sum<Complex, Real>(z);
+   return (z - Real(0.5f)) * log(z) - z + constants::log_root_two_pi<Real>() + complex_lgamma_stirling_sum(z);
 }
 
 // zeta(k) / k
@@ -94,9 +98,10 @@ const std::vector<Real>& complex_lgamma_taylor_coefficients()
 }
 
 // log(Gamma(1 + w)) = -gamma w + sum_{k >= 2} zeta(k) (-w)^k / k, abs(w) < 1
-template <class Complex, class Real>
+template <class Complex>
 Complex complex_lgamma_taylor(const Complex& w)
 {
+   using Real = tools::detail::real_from_complex_t<Complex>;
    const std::vector<Real>& c = complex_lgamma_taylor_coefficients<Real>();
    const Real eps = tools::epsilon<Real>();
    Complex power = w * w, sum(Real(0));
@@ -113,12 +118,64 @@ Complex complex_lgamma_taylor(const Complex& w)
    return sum - w * constants::euler<Real>();
 }
 
+// (zeta(k) - 1) / k, without the cancellation of the subtraction
+template <class Real>
+const std::vector<Real>& complex_lgamma_taylor_2_coefficients()
+{
+   static const std::vector<Real> table = [] {
+      BOOST_MATH_STD_USING
+      // (abs(u) / 2)^k < epsilon at the radius 1.6 of the disc
+      const int n = static_cast<int>(3.11 * tools::digits<Real>()) + 8;
+      std::vector<Real> t(static_cast<std::size_t>(n));
+      for (int k = 2; k < n; ++k)
+      {
+         Real c = 0;
+         if (k < tools::digits<Real>())
+         {
+            c = fabs(BOOST_MATH_NAMESPACE::polygamma(k - 1, Real(2))) / BOOST_MATH_NAMESPACE::factorial<Real>(static_cast<unsigned>(k - 1));
+         }
+         else
+         {
+            for (int m = 5; m >= 2; --m)
+            {
+               c += pow(Real(m), Real(-k));
+            }
+         }
+         t[static_cast<std::size_t>(k)] = c / k;
+      }
+      return t;
+   }();
+   return table;
+}
+
+// log(Gamma(2 + u)) = (1 - gamma) u + sum_{k >= 2} (zeta(k) - 1) (-u)^k / k, abs(u) < 2
+template <class Complex>
+Complex complex_lgamma_taylor_2(const Complex& u)
+{
+   using Real = tools::detail::real_from_complex_t<Complex>;
+   const std::vector<Real>& c = complex_lgamma_taylor_2_coefficients<Real>();
+   const Real eps = tools::epsilon<Real>();
+   Complex power = u * u, sum(Real(0));
+   for (std::size_t k = 2; k < c.size(); ++k)
+   {
+      const Complex term = power * ((k & 1) ? Real(-c[k]) : c[k]);
+      sum += term;
+      if (complex_gamma_abs<Real>(term.real(), term.imag()) <= eps * complex_gamma_abs<Real>(sum.real(), sum.imag()))
+      {
+         break;
+      }
+      power *= u;
+   }
+   return sum + u * (1 - constants::euler<Real>());
+}
+
 // Im z >= 0 and Re z below the radius of Stirling's series: log(Gamma(z)) = log(Gamma(z + n)) - log(z (z + 1) ... (z + n - 1)).
 // The logarithm of the product is that of its principal value less 2 pi i for each time the product has crossed the
 // negative real axis, which it does anticlockwise, as every factor has a nonnegative imaginary part.
-template <class Complex, class Real>
+template <class Complex>
 Complex complex_lgamma_recurrence(Complex z)
 {
+   using Real = tools::detail::real_from_complex_t<Complex>;
    BOOST_MATH_STD_USING
    const Real radius = complex_gamma_stirling_radius<Real>();
    int crossings = 0;
@@ -135,7 +192,7 @@ Complex complex_lgamma_recurrence(Complex z)
       }
       below = now_below;
    }
-   return complex_lgamma_stirling<Complex, Real>(z) - log(product) - Complex(Real(0), 2 * crossings * constants::pi<Real>());
+   return complex_lgamma_stirling(z) - log(product) - Complex(Real(0), 2 * crossings * constants::pi<Real>());
 }
 
 template <class Complex, class Policy>
@@ -152,19 +209,13 @@ Complex complex_lgamma_imp(const Complex& z, const Policy& pol)
    const Real radius = complex_gamma_stirling_radius<Real>();
    if ((x > radius) || (fabs(y) > radius))
    {
-      return complex_lgamma_stirling<Complex, Real>(z);
+      return complex_lgamma_stirling(z);
    }
    // discs about the zeros at 1 and 2, where the other branches lose relative accuracy
    const Real disc = Real(0.62f) * Real(0.62f);
    if ((x - 1) * (x - 1) + y * y < disc)
    {
-      return complex_lgamma_taylor<Complex, Real>(Complex(x - 1, y));
-   }
-   if ((x - 2) * (x - 2) + y * y < disc)
-   {
-      // log(Gamma(z)) = log(z - 1) + log(Gamma(z - 1)), with log(1 + w) to full relative accuracy
-      const Real u = x - 2;
-      return Complex(log1p(2 * u + u * u + y * y) / 2, atan2(y, 1 + u)) + complex_lgamma_taylor<Complex, Real>(Complex(u, y));
+      return complex_lgamma_taylor(Complex(x - 1, y));
    }
    if (x < Real(0.1f))
    {
@@ -174,11 +225,24 @@ Complex complex_lgamma_imp(const Complex& z, const Policy& pol)
       const Real turns = floor(x / 2 + Real(0.25f));
       return Complex(log(pi), ((BOOST_MATH_NAMESPACE::signbit)(y) ? -2 : 2) * pi * turns) - log(s) - complex_lgamma_imp(Complex(1 - x, -y), pol);
    }
+   // near the origin Stirling's series would be reached by a recurrence that loses a digit: use the series about 2,
+   // log(Gamma(z)) = log(Gamma(z + n)) - log(z) - ... - log(z + n - 1)
+   const int n = x < Real(0.5f) ? 2 : x < Real(1.5f) ? 1 : 0;
+   const Real u = x + n - 2;
+   if (u * u + y * y < Real(1.6f) * Real(1.6f))
+   {
+      Complex r = complex_lgamma_taylor_2(Complex(u, y));
+      for (int j = 0; j < n; ++j)
+      {
+         r -= log(Complex(x + j, y));
+      }
+      return r;
+   }
    if (y >= 0)
    {
-      return complex_lgamma_recurrence<Complex, Real>(z);
+      return complex_lgamma_recurrence(z);
    }
-   const Complex r = complex_lgamma_recurrence<Complex, Real>(Complex(x, -y));
+   const Complex r = complex_lgamma_recurrence(Complex(x, -y));
    return Complex(r.real(), -r.imag());
 }
 

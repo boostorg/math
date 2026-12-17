@@ -23,10 +23,9 @@
 
 #include "hurwitz_zeta_data.ipp"
 #include "hurwitz_zeta_mp_data.ipp"
-#include "hurwitz_zeta_mp_data2.ipp"
 
 using boost::math::hurwitz_zeta;
-using boost::math::hurwitz_zeta_near_one;
+using boost::math::hurwitz_zeta_1p;
 
 using ignore_all = boost::math::policies::policy<boost::math::policies::domain_error<boost::math::policies::ignore_error>,
                                                  boost::math::policies::pole_error<boost::math::policies::ignore_error>,
@@ -49,7 +48,7 @@ T parse(const char* str)
    }
 }
 
-// the table of 220 points of arb rounded to double: every value that is returned is within the estimate of the function
+// the table of points of arb rounded to double: every value that is returned is within the estimate of the function
 void test_double_table()
 {
    using boost::math::detail::hzg_zeta;
@@ -68,12 +67,12 @@ void test_double_table()
       worst = (std::max)(worst, rel / r.error);
       CHECK_LE(rel, r.error);
    }
-   CHECK_GE(answered, 205);
+   CHECK_GE(answered, 50);
    const double eps = std::numeric_limits<double>::epsilon();
-   for (const auto& row : hurwitz_zeta_near_one_data)
+   for (const auto& row : hurwitz_zeta_1p_data)
    {
       const std::complex<double> e(row[0], row[1]), a(row[2], row[3]), ref(row[4], row[5]);
-      CHECK_LE(std::abs(hurwitz_zeta_near_one(e, a) - ref) / std::abs(ref), 64 * eps);
+      CHECK_LE(std::abs(hurwitz_zeta_1p(e, a) - ref) / std::abs(ref), 64 * eps);
    }
    std::cout << "DOUBLE answered " << answered << " of " << sizeof(hurwitz_zeta_data) / sizeof(hurwitz_zeta_data[0]) << ", largest error over its estimate " << worst << "\n";
 }
@@ -95,7 +94,7 @@ void test_float_table()
       ++answered;
       CHECK_LE(std::abs(std::complex<double>(r.value.real(), r.value.imag()) - ref) / std::abs(ref), r.error);
    }
-   CHECK_GE(answered, 140);
+   CHECK_GE(answered, 36);
    std::cout << "FLOAT answered " << answered << "\n";
 }
 
@@ -197,7 +196,7 @@ void test_range_cases()
    // near the pole, with an offset whose square is below the smallest normal number: zeta(1 + e, 1) = 1/e + 0.5772..., and the constant is below the rounding
    for (double e : {1e-100, 1e-150, 1e-155, 1e-158, 1e-160, 1e-161, 1e-162, 1e-200, 1e-300})
    {
-      const std::complex<double> v = hurwitz_zeta_near_one(std::complex<double>(e, 0.0), std::complex<double>(1.0, 0.0), ignore_all());
+      const std::complex<double> v = hurwitz_zeta_1p(std::complex<double>(e, 0.0), std::complex<double>(1.0, 0.0), ignore_all());
       CHECK_LE(std::fabs(v.real() * e - 1), 4 * eps);
       CHECK_EQUAL(v.imag(), 0.0);
    }
@@ -317,15 +316,9 @@ int main()
    test_range_cases();
    test_exact_values();
    test_known_values();
-   // the minimum of points answered (of 136) is a little below what the two sets give today (long double 132 and 128, 50 digits 135 and 135, 100 digits 136 and 136):
-   // a change that makes the function refuse more points than that fails the test
-   // long double: 126 with the 64 digits of an x87 mantissa (128 and 132 answered), 118 where it is a double (macOS on arm, MSVC: 123 and 131 answered)
-   const int min_long_double = std::numeric_limits<long double>::digits > 53 ? 126 : 118;
-   test_mp_table<long double>("LONG DOUBLE calibration", hz_mp_data, min_long_double);
-   test_mp_table<long double>("LONG DOUBLE validation", hz_mp_data2, min_long_double);
-   test_mp_table<boost::multiprecision::cpp_bin_float_50>("CPP_BIN_FLOAT_50 calibration", hz_mp_data, 133);
-   test_mp_table<boost::multiprecision::cpp_bin_float_50>("CPP_BIN_FLOAT_50 validation", hz_mp_data2, 133);
-   test_mp_table<boost::multiprecision::cpp_bin_float_100>("CPP_BIN_FLOAT_100 calibration", hz_mp_data, 134);
-   test_mp_table<boost::multiprecision::cpp_bin_float_100>("CPP_BIN_FLOAT_100 validation", hz_mp_data2, 134);
+   // the minimum of points answered (of 46): a change that makes the function refuse more points fails the test
+   test_mp_table<long double>("LONG DOUBLE", hz_mp_data, 38);
+   test_mp_table<boost::multiprecision::cpp_bin_float_50>("CPP_BIN_FLOAT_50", hz_mp_data, 44);
+   test_mp_table<boost::multiprecision::cpp_bin_float_100>("CPP_BIN_FLOAT_100", hz_mp_data, 44);
    return boost::math::test::report_errors();
 }

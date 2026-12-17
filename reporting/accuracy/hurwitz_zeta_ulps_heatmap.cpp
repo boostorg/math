@@ -8,7 +8,7 @@
 //   hurwitz_real:   zeta(s, a) for real s in [-10, 30] and real a in [0.01, 100] (a on a logarithmic axis);
 //   hurwitz_a1:     |zeta(s, 1)| for s = x + i y, x in [-10, 30], y in [-30, 30];
 //   hurwitz_a_cplx: |zeta(s, a)| with a = 0.3125 + 0.8125 i over the same rectangle of s.
-//   hurwitz_near_one:  zeta(1 + eps, a) by hurwitz_zeta_near_one for real eps in [1e-30, 0.5] (logarithmic axis, the offset is exact) and real a in [0.01, 10];
+//   hurwitz_near_one:  zeta(1 + eps, a) by hurwitz_zeta_1p for real eps in [1e-30, 0.5] (logarithmic axis, the offset is exact) and real a in [0.01, 10];
 // and, for the other branches of the function, in double (the references have 100 digits, 160 terms):
 //   hurwitz_near_pole: zeta(s, a) for real s in [0.5, 1.5] (around the pole) and real a in [0.01, 100];
 //   hurwitz_large_a:   zeta(s, a) for real s in [-10, 30] and real a in [100, 1e5] (a on a logarithmic axis);
@@ -171,9 +171,9 @@ int main(int argc, char** argv)
          return hurwitz_reference100(Complex100(Real100(Real100(1) + e), Real100(0)), Complex100(a, 0)).real();
       };
       auto coarse = [](CoarseReal e, CoarseReal a) {
-         return boost::math::hurwitz_zeta_near_one(std::complex<double>(e, 0.0), std::complex<double>(a, 0.0), boost::math::policies::make_policy(boost::math::policies::evaluation_error<boost::math::policies::ignore_error>(), boost::math::policies::domain_error<boost::math::policies::ignore_error>(), boost::math::policies::pole_error<boost::math::policies::ignore_error>(), boost::math::policies::overflow_error<boost::math::policies::ignore_error>(), boost::math::policies::underflow_error<boost::math::policies::ignore_error>())).real();
+         return boost::math::hurwitz_zeta_1p(std::complex<double>(e, 0.0), std::complex<double>(a, 0.0), boost::math::policies::make_policy(boost::math::policies::evaluation_error<boost::math::policies::ignore_error>(), boost::math::policies::domain_error<boost::math::policies::ignore_error>(), boost::math::policies::pole_error<boost::math::policies::ignore_error>(), boost::math::policies::overflow_error<boost::math::policies::ignore_error>(), boost::math::policies::underflow_error<boost::math::policies::ignore_error>())).real();
       };
-      write_all<double, Real100>(precise, coarse, 1e-30, 0.5, 0.01, 10.0, true, "hurwitz_near_one", "zeta(1 + eps, a) by hurwitz_zeta_near_one, double: error in ulps", "eps", "a", 300, 200);
+      write_all<double, Real100>(precise, coarse, 1e-30, 0.5, 0.01, 10.0, true, "hurwitz_near_one", "zeta(1 + eps, a) by hurwitz_zeta_1p, double: error in ulps", "eps", "a", 300, 200);
    }
    if (want(argc, argv, "hurwitz_large_a"))
    {
