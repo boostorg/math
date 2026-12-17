@@ -1203,6 +1203,7 @@ private:
       };
       K r1 = integrate_non_adaptive_m1_1(ff, &error_local, L1);
       K estimate = scale * r1;
+      error_local *= scale;
 
       K tmp = estimate * info->tol;
       Real abs_tol1 = abs(tmp);
@@ -1271,6 +1272,10 @@ public:
             {
                *pL1 *= 2;
             }
+            if (error)
+            {
+               *error *= 2;
+            }
             return Q;
          }
 
@@ -1287,6 +1292,10 @@ public:
             if (pL1)
             {
                *pL1 *= 2;
+            }
+            if (error)
+            {
+               *error *= 2;
             }
             return Q;
          }

@@ -128,9 +128,49 @@ void test_ca()
     CHECK_GE(abs(error), abs(Q - Q_expected));
 
     auto f5 = [](Real t)->Real { return t*t*log(t)/((t*t - 1)*(t*t*t*t + 1)); };
-    Q = gauss_kronrod<Real, Points>::integrate(f5, 0, 1, 25);
+    Q = gauss_kronrod<Real, Points>::integrate(f5, 0, 1, 25, get_termination_condition<Real>());
     Q_expected = pi<Real>()*pi<Real>()*(2 - root_two<Real>())/32;
     CHECK_ULP_CLOSE(Q_expected, Q, 1192);
+}
+
+// The local error estimate must be in the integration variable: the estimate, its error and the
+// subdivision are invariant under a linear change of variable, and the scalar path agrees with the
+// explicit zero/norm path.
+template<class Real, unsigned Points>
+void test_error_scaling()
+{
+    std::cout << "Testing error estimate scaling with interval width on type " << boost::math::test::detail::demangle(typeid(Real).name()) << "\n";
+    using std::ldexp;
+    Real tol = get_termination_condition<Real>();
+    // int_0^1 f(x) dx == int_0^L f(u/L)/L du; L is a power of two so that the mapped abscissas are exact.
+    auto f = [](const Real& x)->Real { return exp(x) * cos(7 * x); };
+    std::size_t calls = 0;
+    Real error1;
+    Real Q1 = gauss_kronrod<Real, Points>::integrate([&](const Real& x)->Real { ++calls; return f(x); }, Real(0), Real(1), 15, tol, &error1);
+    std::size_t calls1 = calls;
+    for (int k : {-20, -6, 4, 10})
+    {
+        Real L = ldexp(Real(1), k);
+        Real errorL;
+        calls = 0;
+        Real QL = gauss_kronrod<Real, Points>::integrate([&](const Real& u)->Real { ++calls; return f(u / L) / L; }, Real(0), L, 15, tol, &errorL);
+        CHECK_EQUAL(QL, Q1);
+        CHECK_EQUAL(errorL, error1);
+        CHECK_EQUAL(calls, calls1);
+    }
+    // Finite, half-infinite and infinite ranges: the scalar path and the zero/norm path give the same result and error.
+    auto g = [](const Real& x)->Real { return exp(-x * x / 50) * cos(x); };
+    auto norm = [](const Real& v)->Real { using std::abs; return abs(v); };
+    Real inf = std::numeric_limits<Real>::infinity();
+    Real limits[][2] = { {Real(0), Real(20)}, {Real(0), Real(1) / 1048576}, {Real(1), inf}, {-inf, Real(1)}, {-inf, inf} };
+    for (auto& ab : limits)
+    {
+        Real error_s, error_n;
+        Real Qs = gauss_kronrod<Real, Points>::integrate(g, ab[0], ab[1], 15, tol, &error_s);
+        Real Qn = gauss_kronrod<Real, Points>::integrate(g, ab[0], ab[1], Real(0), norm, 15, tol, &error_n);
+        CHECK_EQUAL(Qs, Qn);
+        CHECK_EQUAL(error_s, error_n);
+    }
 }
 
 template<class Real, unsigned Points>
@@ -236,6 +276,7 @@ void gauss_quadrature_test()
     test_linear<double, 15>();
     test_quadratic<double, 15>();
     test_ca<double, 15>();
+    test_error_scaling<double, 15>();
     test_three_quadrature_schemes_examples<double, 15>();
     test_integration_over_real_line<double, 15>();
     test_right_limit_infinite<double, 15>();
@@ -246,6 +287,7 @@ void gauss_quadrature_test()
     test_linear<double, 17>();
     test_quadratic<double, 17>();
     test_ca<double, 17>();
+    test_error_scaling<double, 17>();
     test_three_quadrature_schemes_examples<double, 17>();
     test_integration_over_real_line<double, 17>();
     test_right_limit_infinite<double, 17>();
@@ -255,6 +297,7 @@ void gauss_quadrature_test()
     test_linear<std::float64_t, 15>();
     test_quadratic<std::float64_t, 15>();
     test_ca<std::float64_t, 15>();
+    test_error_scaling<std::float64_t, 15>();
     test_three_quadrature_schemes_examples<std::float64_t, 15>();
     test_integration_over_real_line<std::float64_t, 15>();
     test_right_limit_infinite<std::float64_t, 15>();
@@ -268,6 +311,7 @@ void gauss_quadrature_test()
     test_linear<cpp_bin_float_quad, 21>();
     test_quadratic<cpp_bin_float_quad, 21>();
     test_ca<cpp_bin_float_quad, 21>();
+    test_error_scaling<cpp_bin_float_quad, 21>();
     test_three_quadrature_schemes_examples<cpp_bin_float_quad, 21>();
     test_integration_over_real_line<cpp_bin_float_quad, 21>();
     test_right_limit_infinite<cpp_bin_float_quad, 21>();
@@ -277,6 +321,7 @@ void gauss_quadrature_test()
     test_linear<cpp_bin_float_quad, 31>();
     test_quadratic<cpp_bin_float_quad, 31>();
     test_ca<cpp_bin_float_quad, 31>();
+    test_error_scaling<cpp_bin_float_quad, 31>();
     test_three_quadrature_schemes_examples<cpp_bin_float_quad, 31>();
     test_integration_over_real_line<cpp_bin_float_quad, 31>();
     test_right_limit_infinite<cpp_bin_float_quad, 31>();
@@ -289,6 +334,7 @@ void gauss_quadrature_test()
     test_linear<cpp_bin_float_quad, 41>();
     test_quadratic<cpp_bin_float_quad, 41>();
     test_ca<cpp_bin_float_quad, 41>();
+    test_error_scaling<cpp_bin_float_quad, 41>();
     test_three_quadrature_schemes_examples<cpp_bin_float_quad, 41>();
     test_integration_over_real_line<cpp_bin_float_quad, 41>();
     test_right_limit_infinite<cpp_bin_float_quad, 41>();
@@ -298,6 +344,7 @@ void gauss_quadrature_test()
     test_linear<cpp_bin_float_quad, 51>();
     test_quadratic<cpp_bin_float_quad, 51>();
     test_ca<cpp_bin_float_quad, 51>();
+    test_error_scaling<cpp_bin_float_quad, 51>();
     test_three_quadrature_schemes_examples<cpp_bin_float_quad, 51>();
     test_integration_over_real_line<cpp_bin_float_quad, 51>();
     test_right_limit_infinite<cpp_bin_float_quad, 51>();
@@ -310,6 +357,7 @@ void gauss_quadrature_test()
     test_linear<cpp_bin_float_quad, 61>();
     test_quadratic<cpp_bin_float_quad, 61>();
     test_ca<cpp_bin_float_quad, 61>();
+    test_error_scaling<cpp_bin_float_quad, 61>();
     test_three_quadrature_schemes_examples<cpp_bin_float_quad, 61>();
     test_integration_over_real_line<cpp_bin_float_quad, 61>();
     test_right_limit_infinite<cpp_bin_float_quad, 61>();
