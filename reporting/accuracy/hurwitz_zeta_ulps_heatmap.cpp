@@ -10,7 +10,7 @@
 //   hurwitz_a_cplx: |zeta(s, a)| with a = 0.3125 + 0.8125 i over the same rectangle of s.
 //   hurwitz_near_one:  zeta(1 + eps, a) by hurwitz_zeta_near_one for real eps in [1e-30, 0.5] (logarithmic axis, the offset is exact) and real a in [0.01, 10];
 // and, for the other branches of the function, in double (the references have 100 digits, 160 terms):
-//   hurwitz_near_pole: zeta(s, a) for real s in [0.5, 1.5] (the branch with the pole split off, abs(s - 1) < 0.5, and its border) and real a in [0.01, 100];
+//   hurwitz_near_pole: zeta(s, a) for real s in [0.5, 1.5] (around the pole) and real a in [0.01, 100];
 //   hurwitz_large_a:   zeta(s, a) for real s in [-10, 30] and real a in [100, 1e5] (a on a logarithmic axis);
 //   hurwitz_large_s:   |zeta(s, 1)| for s = x + i y, x in [-20, 100], y in [-300, 300] (abs(s) up to 316, the limit of the function is 400).
 // Near the zeros the relative error is unbounded, and the maps show it. The points where the function returns NaN (it refuses the

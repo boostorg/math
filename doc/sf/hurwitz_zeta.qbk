@@ -47,56 +47,34 @@ number `1 + eps` is not representable. It is the way to evaluate the function ne
 
 [h4 Accuracy]
 
-The function is computed in the arithmetic of `T` (`float` in `double`). The error below is the relative error divided by
-[epsilon][kappa], where [kappa] is the condition number of the function with respect to `s` and `a`.
-For `double`, over a 64[super 3] grid of `Re s` in \[-13, 30\], `Im s` in \[0, 40\] and `Re a` in \[0.05, 100\] (logarithmic),
-against the same function at 50 digits:
+The error below is the relative error divided by [epsilon][kappa], where [kappa] is the condition number of the function
+with respect to `s` and `a`. For `double`, over a 64[super 3] grid of `Re s` in \[-13, 30\], `Im s` in \[0, 40\] and
+`Re a` in \[0.05, 100\] (logarithmic), against the same function at 50 digits:
 
 [table
 [[`Im a`][Answered][Within 4][Within 10][Worst]]
 [[0][100%][99.98%][99.99%][30.5]]
-[[2][99.98%][99.3%][99.7%][257]]
+[[2][99.95%][99.3%][99.7%][284]]
 ]
 
-The function estimates its own error from the cancellation index `kappa` (the sum of the absolute values of the terms over the
-absolute value of the result) as `15 eps kappa (1 + abs(s) ln(abs(a) + terms + 1))` (the coefficient is about 3.4 times the largest
-ratio measured on a calibration set of 136 points). It raises an evaluation error (NaN with a policy that does not
-throw) when the estimate is above `epsilon^0.6` or `kappa` is above `1 / epsilon`.
-
-[h4 Testing]
-
-[table
-[[Test][What it checks]]
-[[`test_hurwitz_zeta.cpp`][220 points against arb at 800 bits for `double` and `float`, 24 points near the pole, 136 + 136 points of arb for `long double`, `cpp_bin_float_50` and `cpp_bin_float_100` (the error against the estimate returned), the identities `zeta(s, 1) = zeta(s)`, `zeta(0, a) = 1/2 - a` and `zeta(2, a) - zeta(2, a + 1) = 1/a^2` at 50 digits, and the error cases.]]
-]
+The function estimates its own relative error from the cancellation of its terms, and raises an evaluation error
+when the estimate is above `epsilon^0.6`. A result outside the range of `T` raises the overflow or the underflow error.
 
 [h4 Implementation]
 
-The function sums `N` terms of the series and adds `w^(1-s)/(s-1) + w^(-s)/2` and up to `40 + digits/2` terms of the Bernoulli series
-of the Euler-Maclaurin formula, with `w = a + N` and `abs(w)` of about `abs(s)/2 + 4`; `N` grows
-until the first omitted term is below the precision. For `abs(s - 1) < 0.5` the pole is split off and
-`(w^(1-s) - 1)/(s - 1)` is evaluated by its Taylor series, so that the result is accurate to the last digit at `s = 1 + 1e-30`.
+The function is computed in the arithmetic of `T` (`float` in `double`) by the Euler-Maclaurin formula: `N` terms of the series,
+then `w^(1-s)/(s-1) + w^(-s)/2` and the Bernoulli series, with `w = a + N` and `abs(w)` of about `abs(s)/2 + 4`.
 
-For `Re s < 0` and small `a` the terms of that formula cancel. There, for `float`, `double` and `long double`, the function also evaluates Hermite's integral
+For `Re s < 0` and small `a` the terms of that formula cancel. There, for `float`, `double` and `long double`, the function
+uses the functional equation `zeta(s) = 2^s pi^(s-1) sin(pi s/2) Gamma(1-s) zeta(1-s)` with the
+[link math_toolkit.sf_gamma.complex_gamma complex `lgamma`] when `a = 1`, and `zeta(s, 1/2) = (2^s - 1) zeta(s)` when `a = 1/2`.
+For other `a` it also evaluates Hermite's integral
 
 [expression zeta(s, a) = a^(-s)/2 + a^(1-s)/(s-1) + 2 int_0^inf sin(s atan(t/a)) (a^2 + t^2)^(-s/2) / (exp(2 pi t) - 1) dt]
 
-with [link math_toolkit.double_exponential.de_exp_sinh exp_sinh] along a ray `t = r exp(i phi)` turned towards the saddle point `t = -s/(2 pi)` and clear of the branch points `t = +-i a`,
-at `Re a` in `(c, c + 1]` with `c = floor(abs(Im a))`, followed by the recurrence `zeta(s, a + 1) = zeta(s, a) - a^(-s)`.
-It keeps the result whose terms cancel less. This branch costs about 250 microseconds in `double`; the other about 1.
+with [link math_toolkit.double_exponential.de_exp_sinh exp_sinh] along a ray turned towards the saddle point `t = -s/(2 pi)`
+and clear of the branch points `t = +-i a`, and keeps the result whose terms cancel less.
 
-For `a = 1` and `a = 1/2` with `Re s < 0` the function instead uses the functional equation of the Riemann zeta function,
-
-[expression zeta(s) = 2^s pi^(s-1) sin(pi s/2) Gamma(1-s) zeta(1-s),]
-
-with the [link math_toolkit.sf_gamma.complex_gamma complex `lgamma`], and `zeta(s, 1/2) = (2^s - 1) zeta(s)`. On a 96[super 2] grid of `Re s` in \[-13, 0.5\] and
-`Im s` in \[0, 40\] the largest error is 14.5 at `a = 1` and 25.6 at `a = 1/2`, at about 15 microseconds a call.
-
-A result outside the range of `T` raises the overflow error, and a modulus below the smallest normal number the underflow error, of the policy.
-
-[h4 Not covered]
-
-`Re a <= 0`; `abs(s) > 400`; multiprecision types use the Euler-Maclaurin formula alone and raise an evaluation error where it cancels;
-`mpfr_float` and `gmp_float` and more than 200 digits were not tested. The Lerch transcendent and the polylogarithm are not in this header.
+Multiprecision types use the Euler-Maclaurin formula alone and raise an evaluation error where it cancels.
 
 [endsect]

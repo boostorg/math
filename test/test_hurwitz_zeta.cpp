@@ -110,11 +110,8 @@ template <class T, std::size_t N>
 void test_mp_table(const char* name, const hz_mp_row (&data)[N], int min_answered)
 {
    using boost::math::detail::hzg_zeta;
-   const T eps = std::numeric_limits<T>::epsilon();
    int answered = 0, refused = 0;
-   double worst_ratio = 0;
    double worst_over_est = 0;
-   double worst_model = 0;
    for (const auto& row : data)
    {
       const std::complex<T> a(T(row.a_re), T(row.a_im));
@@ -134,15 +131,11 @@ void test_mp_table(const char* name, const hz_mp_row (&data)[N], int min_answere
       }
       ++answered;
       const double rel = static_cast<double>(cabs_t(r.value - ref) / cabs_t(ref));
-      // the reference of 70 digits is only as exact as the type allows to compare: the error is measured in the type
-      const double ratio = rel / (static_cast<double>(eps) * r.kappa);
-      worst_ratio = (std::max)(worst_ratio, ratio);
       worst_over_est = (std::max)(worst_over_est, rel / r.error);
-      worst_model = (std::max)(worst_model, ratio / (1.0 + static_cast<double>(cabs_t(s)) * std::log(static_cast<double>(cabs_t(a)) + r.terms + 1.0)));
       CHECK_LE(rel, r.error);
    }
    CHECK_GE(answered, min_answered);
-   std::cout << name << " answered " << answered << ", refused " << refused << ", largest error over (eps kappa) " << worst_ratio << ", largest error over its estimate " << worst_over_est << ", largest error over eps kappa (1 + abs(s) ln(abs(a) + terms + 1)) " << worst_model << "\n";
+   std::cout << name << " answered " << answered << ", refused " << refused << ", largest error over its estimate " << worst_over_est << "\n";
 }
 
 // zeta(s) = -1/2 - s log(2 pi) / 2 + O(s^2), through the functional equation, where 1 - s is rounded
