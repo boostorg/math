@@ -182,7 +182,7 @@ public:
         return node;
     };
     // nodes are numbered, so that a variable can tell whether its node is still on the tape
-    std::uint64_t next_number() const { return gradient_nodes_.next_number(); }
+    std::uint64_t last_number() const { return gradient_nodes_.last_number(); }
     bool          contains(std::uint64_t number) const { return gradient_nodes_.contains(number); }
 
     /* manual reset button for all adjoints */
@@ -410,24 +410,24 @@ private:
     {
         gradient_tape<RealType, DerivativeOrder, BOOST_MATH_BUFFER_SIZE> &tape
             = get_active_tape<RealType, DerivativeOrder>();
-        number_                                    = tape.next_number();
         node_                                      = tape.emplace_leaf_node();
+        number_                                    = tape.last_number();
     }
 
     void make_unary_node()
     {
         gradient_tape<RealType, DerivativeOrder, BOOST_MATH_BUFFER_SIZE> &tape
             = get_active_tape<RealType, DerivativeOrder>();
-        number_                                    = tape.next_number();
         node_                                      = tape.emplace_active_unary_node();
+        number_                                    = tape.last_number();
     }
 
     void make_multi_node(size_t n)
     {
         gradient_tape<RealType, DerivativeOrder, BOOST_MATH_BUFFER_SIZE> &tape
             = get_active_tape<RealType, DerivativeOrder>();
-        number_                                    = tape.next_number();
         node_                                      = tape.emplace_active_multi_node(n);
+        number_                                    = tape.last_number();
     }
 
     template<size_t n>
@@ -435,8 +435,8 @@ private:
     {
         gradient_tape<RealType, DerivativeOrder, BOOST_MATH_BUFFER_SIZE> &tape
             = get_active_tape<RealType, DerivativeOrder>();
-        number_                                    = tape.next_number();
         node_                                      = tape.template emplace_active_multi_node<n>();
+        number_                                    = tape.last_number();
     }
 
     // false once the tape is cleared or rewound past the node
@@ -575,7 +575,14 @@ public:
     }
 
     /***************************************************************************************************/
-    const inner_t &adjoint() const { return *node_->get_adjoint_ptr(); }
+    const inner_t &adjoint() const
+    {
+        if (on_tape())
+            return *node_->get_adjoint_ptr();
+        // A variable whose node is gone is a constant; node_ may point into freed memory.
+        static const inner_t zero{};
+        return zero;
+    }
     inner_t       &adjoint()
     {
         ensure_on_tape();

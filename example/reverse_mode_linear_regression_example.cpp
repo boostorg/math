@@ -96,6 +96,6 @@ int main()
     std::cout << "true intercept: " << intercept;
     std::cout << " regression: " << b.item() << "\n";
     std::cout << "absolute error (intercept): " << intercept_error << "\n";
-    std::cout << "aelative error (intercept): " << relative_intercept_error << "\n";
+    std::cout << "relative error (intercept): " << relative_intercept_error << "\n";
     std::cout << "-------------------------------" << std::endl;
 }

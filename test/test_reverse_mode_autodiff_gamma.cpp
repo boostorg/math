@@ -12,6 +12,7 @@
 #include <boost/math/special_functions/sqrt1pm1.hpp>
 #include <boost/math/special_functions/trigamma.hpp>
 #include <boost/math/special_functions/zeta.hpp>
+#include <cmath>
 #include <initializer_list>
 #include "math_unit_test.hpp"
 
@@ -91,6 +92,15 @@ void test_cleared_tape()
     after = 3.0; // records it again
     y = before * after;
     CHECK_EQUAL(2.0, grad(y, &after)[0]);
+
+    // The adjoint of a variable whose node is gone is zero, read through a const reference too.
+    var gone = 4.0;
+    var z = gone * gone;
+    z.backward();
+    const var& read_only = gone;
+    CHECK_EQUAL(8.0, read_only.adjoint());
+    tape.clear();
+    CHECK_EQUAL(0.0, read_only.adjoint());
 }
 
 int main()

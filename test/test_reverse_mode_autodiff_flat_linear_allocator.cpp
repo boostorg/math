@@ -3,6 +3,7 @@
 //      (See accompanying file LICENSE_1_0.txt or copy at
 //           https://www.boost.org/LICENSE_1_0.txt)
 #include "test_autodiff_reverse.hpp"
+#include <cstdint>
 #include <stdexcept>
 #include <vector>
 
@@ -276,6 +277,68 @@ void second_order_tape_adds_no_first_order_nodes()
   CHECK_EQUAL(tape1.end() - tape1.begin(), before);
 }
 
+// Elements are numbered so that a number is never used twice, by batches of numbers: an allocator that
+// uses up its batch goes on in a new one, and the elements it already has keep their numbers.
+void flat_linear_allocator_test_numbering()
+{
+  // batches of 64 numbers, blocks of 16 elements
+  rdiff_detail::flat_linear_allocator<int, 16, 6> a{};
+  rdiff_detail::flat_linear_allocator<int, 16, 6> b{};
+
+  std::vector<std::uint64_t> kept;
+  for (int i = 0; i < 200; ++i) {
+    a.emplace_back(i);
+    kept.push_back(a.last_number());
+  }
+  b.emplace_back(0);
+  CHECK_EQUAL(a.contains(b.last_number()), false);
+  // 200 elements are more than three batches, each taken from a range of 2^32 numbers
+  CHECK_EQUAL(kept.back() - kept.front() >= (std::uint64_t(3) << 32), true);
+  for (size_t i = 0; i < kept.size(); ++i) {
+    CHECK_EQUAL(a.contains(kept[i]), true);
+    CHECK_EQUAL(b.contains(kept[i]), false);
+    CHECK_EQUAL(i == 0 || kept[i] > kept[i - 1], true);
+  }
+  CHECK_EQUAL(a.contains(a.last_number() + 1), false);
+
+  // A rewind removes the elements past the checkpoint, and those added next get numbers not used before.
+  a.add_checkpoint();
+  std::uint64_t last = kept.back();
+  for (int rewinds = 0; rewinds < 100; ++rewinds) {
+    std::vector<std::uint64_t> added;
+    for (int i = 0; i < 21; ++i) {
+      a.emplace_back(i);
+      added.push_back(a.last_number());
+    }
+    for (std::uint64_t n : added) {
+      CHECK_EQUAL(a.contains(n), true);
+      CHECK_EQUAL(n > last, true);
+      last = n;
+    }
+    a.rewind_to_last_checkpoint();
+    for (std::uint64_t n : added) {
+      CHECK_EQUAL(a.contains(n), false);
+    }
+  }
+  CHECK_EQUAL(a.size(), kept.size());
+  for (std::uint64_t n : kept) {
+    CHECK_EQUAL(a.contains(n), true);
+  }
+
+  a.clear();
+  for (std::uint64_t n : kept) {
+    CHECK_EQUAL(a.contains(n), false);
+  }
+  // Elements in one block are numbered in a row, whatever padding came before them.
+  for (int i = 0; i < 40; ++i) {
+    a.emplace_back_contiguous(7);
+    for (std::uint64_t k = 1; k <= 7; ++k) {
+      CHECK_EQUAL(a.contains(a.last_number() + 1 - k), true);
+    }
+    CHECK_EQUAL(a.contains(a.last_number() + 1), false);
+  }
+}
+
 int main()
 {
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) { flat_linear_allocator_constructors<typename decltype(t)::type>(); });
@@ -285,6 +348,7 @@ int main()
    flat_linear_allocator_test_destruction();
    flat_linear_allocator_test_contiguous();
    small_block_tape_test();
+   flat_linear_allocator_test_numbering();
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, boost::mp11::mp_list<float, double, cpp_bin_float_50>>>([](auto t) { second_order_tape_adds_no_first_order_nodes<typename decltype(t)::type>(); });
    return boost::math::test::report_errors();
 }
