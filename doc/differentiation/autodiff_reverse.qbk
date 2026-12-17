@@ -179,6 +179,8 @@ Some key points about reverse mode automatic differentiation:
 
 4. A copy of an `rvar` shares its node on the tape, even after one of them is assigned a new number, so derivatives with respect to the two are added together. So `std::vector<rvar<double, 1>> x(n, rvar<double, 1>(0))` holds one variable n times. Write `std::vector<rvar<double, 1>> x(n)`, or assign each element a new `rvar`, to get n independent variables.
 
+5. Clearing the tape removes all of its nodes, and rewinding it those recorded after the checkpoint. A variable whose node was removed, or which was recorded on another thread, keeps its value but acts as a constant: its gradient is zero. Assigning it a number, as in `x = x.item()`, records it again. So in a loop that rewinds the tape, update a parameter by `x = x.item() - step`, not by `x -= step`, which records a new node after the checkpoint.
+
 [h1:overloaded-functions List of overloaded functions]
 [table
     [[Function] [argument types]              [implementation]        [return type]         [left derivative] [right derivative]]
@@ -460,6 +462,7 @@ Tape management: `get_active_tape<double,1>` returns a reference to a global tap
       rvar<double, 1> loss_v = loss(noisy_data_y, y_fit);
 
 The model and loss functions are called. This is just to initialize y_fit and loss_v to be used inside the while loop.
+
       // 5. Gradient Descent Loop
       double learning_rate = 1e-3;
 
@@ -483,14 +486,18 @@ It is essentially to zero out the gradients at every iteration so as to not reac
           tape.rewind_to_last_checkpoint(); // Rewind the tape for a new iteration
 
 Rewinds the tape to right before the model and loss calculates were done.
+
           y_fit = model(a, b, noisy_data_x);
           loss_v = loss(noisy_data_y, y_fit);
           loss_v.backward(); // backward pass
-Calls the model and computes the gradeints.
-          a -= a.adjoint() * learning_rate; // Update 'a' by subtracting the gradient scaled by the learning rate
-          b -= b.adjoint() * learning_rate; // Update 'b' similarly
+
+Calls the model and computes the gradients.
+
+          a = a.item() - a.adjoint() * learning_rate; // Update the value of a by the gradient scaled by the learning rate
+          b = b.item() - b.adjoint() * learning_rate; // Update b similarly
       }
-updates `a` and `b` based on their gradients.
+
+Updates `a` and `b` based on their gradients. Assigning a value keeps the nodes recorded before the checkpoint. `a -= ...` would record a new node, which the next rewind removes.
 
       // 6. Print Results
       std::cout << "Autodiff Linear Regression Summary \n";
@@ -503,7 +510,7 @@ updates `a` and `b` based on their gradients.
       std::cout << "true intercept: " << intercept;
       std::cout << " regression: " << b.item() << "\n";
       std::cout << "absolute error (intercept): " << intercept_error << "\n";
-      std::cout << "aelative error (intercept): " << relative_intercept_error << "\n";
+      std::cout << "relative error (intercept): " << relative_intercept_error << "\n";
       std::cout << "-------------------------------" << std::endl;
     }
 A sample output of the above code
@@ -515,7 +522,7 @@ A sample output of the above code
   absolute error (slope): 0.0900868
   true intercept: 2.23378 regression: 2.22309
   absolute error (intercept): 0.0106901
-  aelative error (intercept): 0.00478563
+  relative error (intercept): 0.00478563
   -------------------------------
 
 [h2:example-black-scholes Example 2: Black-Scholes Option Pricing with Greeks]

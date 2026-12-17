@@ -61,10 +61,8 @@ BOOST_MATH_GPU_ENABLED T beta_imp(T a, T b, const Lanczos&, const Policy& pol)
       return 1 / b;
    else if((c == b) && (a < tools::epsilon<T>()))
       return 1 / a;
-   if(b == 1)
-      return 1/a;
-   else if(a == 1)
-      return 1/b;
+   if(!tools::has_derivative<T>::value && ((a == 1) || (b == 1)))
+      return 1 / (a * b);
    else if(c < tools::epsilon<T>())
    {
       result = c / a;
@@ -151,10 +149,8 @@ BOOST_MATH_GPU_ENABLED T beta_imp(T a, T b, const lanczos::undefined_lanczos& l,
       return 1 / b;
    else if ((c == b) && (a < tools::epsilon<T>()))
       return 1 / a;
-   if (b == 1)
-      return 1 / a;
-   else if (a == 1)
-      return 1 / b;
+   if(!tools::has_derivative<T>::value && ((a == 1) || (b == 1)))
+      return 1 / (a * b);
    else if (c < tools::epsilon<T>())
    {
       T result = c / a;
@@ -247,10 +243,8 @@ BOOST_MATH_GPU_ENABLED T lbeta_imp(T a, T b, const Lanczos&, const Policy& pol)
       return -log(b) - b * log(a);
    else if((c == b) && (a < tools::epsilon<T>()))
       return -log(a) - a * log(b);
-   if(b == 1)
-      return -log(a);
-   else if(a == 1)
-      return -log(b);
+   if(!tools::has_derivative<T>::value && ((a == 1) || (b == 1)))
+      return -log(a * b);
    else if(c < tools::epsilon<T>())
       return log(c) - log(a) - log(b);
 
@@ -300,10 +294,8 @@ BOOST_MATH_GPU_ENABLED T lbeta_imp(T a, T b, const lanczos::undefined_lanczos& l
       return -log(b) - b * log(a);
    else if ((c == b) && (a < tools::epsilon<T>()))
       return -log(a) - a * log(b);
-   if (b == 1)
-      return -log(a);
-   else if (a == 1)
-      return -log(b);
+   if(!tools::has_derivative<T>::value && ((a == 1) || (b == 1)))
+      return -log(a * b);
    else if (c < tools::epsilon<T>())
       return log(c) - log(a) - log(b);
 
@@ -1493,7 +1485,7 @@ BOOST_MATH_GPU_ENABLED T ibeta_large_ab(T a, T b, T x, T y, bool invert, bool no
    if (!normalised)
       mul = BOOST_MATH_NAMESPACE::beta(a, b, pol);
    // T log_erf_remainder = -0.5 * log(2 * constants::pi<T>() * (a+b)) + a * log(x / x0) + b * log((1-x) / (1-x0)) + log(abs(1/nu - sqrt(x0 * (1-x0)) / (x-x0)));
-   return mul * ((invert ? (1 + BOOST_MATH_NAMESPACE::erf(-nu * sqrt((a + b) / 2), pol)) / 2 : BOOST_MATH_NAMESPACE::erfc(-nu * sqrt((a + b) / 2), pol) / 2));
+   return mul * ((invert ? T((1 + BOOST_MATH_NAMESPACE::erf(-nu * sqrt((a + b) / 2), pol)) / 2) : T(BOOST_MATH_NAMESPACE::erfc(-nu * sqrt((a + b) / 2), pol) / 2)));
 }
 
 

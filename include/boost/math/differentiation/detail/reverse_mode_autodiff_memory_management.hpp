@@ -9,6 +9,7 @@
 #ifndef BOOST_MATH_BUILD_MODULE
 #include <algorithm>
 #include <array>
+#include <atomic>
 #endif
 #include <boost/math/tools/assert.hpp>
 #include <boost/math/tools/config.hpp>
@@ -16,11 +17,13 @@
 #ifndef BOOST_MATH_BUILD_MODULE
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <iterator>
 #include <memory>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
 #include <vector>
 #endif
 BOOST_MATH_NAMESPACE_BEGIN
@@ -208,7 +211,15 @@ public:
   bool operator!() const noexcept { return storage_ == nullptr; }
 };
 /* memory management helps for tape */
-template<typename RealType, size_t buffer_size>
+// A batch of 2^32 numbers that no allocator has had, for flat_linear_allocator to number its elements.
+inline std::uint64_t new_batch_of_numbers()
+{
+  static std::atomic<std::uint64_t> batches{0};
+  return batches++ << 32;
+}
+
+// batch_bits is 32 except in the tests, which use up a smaller batch.
+template<typename RealType, size_t buffer_size, unsigned batch_bits = 32>
 class flat_linear_allocator
 {
   /** @brief basically a vector<array<T*, size>>
@@ -234,20 +245,45 @@ private:
   std::vector<buffer_ptr> data_;
   size_t total_size_ = 0;
   std::vector<size_t> checkpoints_; //{0};
+  // Elements are numbered in order of creation, and a number is never used again, not even by another
+  // allocator. Within a run {index, number} both count up together; removing elements starts a new run.
+  std::vector<std::pair<size_t, std::uint64_t>> runs_;
+
+  // The numbers come in batches from one counter for all allocators (see new_batch_of_numbers): an allocator
+  // takes a batch when it is created and another whenever it runs out, so neither the elements one allocator
+  // creates nor the number of allocators is limited, only their sum, to 2^64 numbers. A run stays within one
+  // batch.
+  static constexpr std::uint64_t batch_size = std::uint64_t(1) << batch_bits;
+  static_assert(batch_bits <= 32 && buffer_size <= batch_size, "a block must fit in a batch of numbers");
+  // The number after the current run's last.
+  std::uint64_t next_number() const { return runs_.back().second + (total_size_ - runs_.back().first); }
+  // How many numbers the current run's batch has left.
+  std::uint64_t numbers_left() const { return (runs_.back().second | (batch_size - 1)) + 1 - next_number(); }
+  // Starts a run at element n, to be called while the elements from n on are still counted. The run goes on
+  // from the last number, or in a new batch if this one has less than a block's worth left: elements are
+  // numbered without a check until the next block is entered, which is at most a block's worth of them.
+  void start_run(size_t n)
+  {
+    const std::uint64_t number = numbers_left() < buffer_size ? new_batch_of_numbers() : next_number();
+    while (!runs_.empty() && runs_.back().first >= n) {
+      runs_.pop_back();
+    }
+    runs_.emplace_back(n, number);
+  }
 
 public:
   friend class flat_linear_allocator_iterator<
-    flat_linear_allocator<RealType, buffer_size>,
+    flat_linear_allocator,
     buffer_size>;
   friend class flat_linear_allocator_iterator<
-    const flat_linear_allocator<RealType, buffer_size>,
+    const flat_linear_allocator,
     buffer_size>;
   using value_type = RealType;
   using iterator =
-    flat_linear_allocator_iterator<flat_linear_allocator<RealType, buffer_size>,
+    flat_linear_allocator_iterator<flat_linear_allocator,
                                    buffer_size>;
   using const_iterator = flat_linear_allocator_iterator<
-    const flat_linear_allocator<RealType, buffer_size>,
+    const flat_linear_allocator,
     buffer_size>;
 
   size_t buffer_id() const noexcept { return total_size_ / buffer_size; }
@@ -258,13 +294,22 @@ private:
   BOOST_MATH_FORCEINLINE RealType* slot(size_t i)
   {
     BOOST_MATH_ASSERT(i <= total_size_);
-    if (i / buffer_size == data_.size()) {
-      add_block();
+    if (i % buffer_size == 0) {
+      enter_block(i);
     }
     return &(*data_[i / buffer_size])[i % buffer_size];
   }
-  // kept out of line so slot() inlines to the bounds check
-  BOOST_MATH_NOINLINE void add_block() { data_.emplace_back(buffer_ptr(new buffer_type)); }
+  // Element i is the first of its block: allocates the block if it is new, and takes a new batch of numbers
+  // if the current one could run out within the block. Kept out of line so slot() inlines to the check.
+  BOOST_MATH_NOINLINE void enter_block(size_t i)
+  {
+    if (i / buffer_size == data_.size()) {
+      data_.emplace_back(buffer_ptr(new buffer_type));
+    }
+    if (i == total_size_ && numbers_left() < buffer_size) {
+      start_run(i);
+    }
+  }
   // The index of the element at address item, size() if it is not one of ours.
   size_t index_of(const RealType* const item) const
   {
@@ -288,11 +333,12 @@ private:
     for (size_t i = n; i < total_size_; ++i) {
       (*this)[i].~RealType();
     }
+    start_run(n);
     total_size_ = n;
   }
 
 public:
-  flat_linear_allocator() { slot(0); }
+  flat_linear_allocator() : runs_(1, {0, new_batch_of_numbers()}) { slot(0); }
   flat_linear_allocator(const flat_linear_allocator&) = delete;
   flat_linear_allocator& operator=(const flat_linear_allocator&) = delete;
   flat_linear_allocator(flat_linear_allocator&&) = delete;
@@ -318,6 +364,7 @@ public:
   {
     destroy_all();
     data_.resize(1); // the first block is kept: a stale pointer into it is not into freed memory
+    start_run(0);
     total_size_ = 0;
     checkpoints_.clear();
   }
@@ -409,6 +456,22 @@ public:
       ++total_size_; // one at a time, so a throwing constructor leaves the size right
     }
     return first;
+  }
+
+  /** @brief the number of the last element, which must exist. (The next element's number is not known
+   * before it is created, as it may be the first of a new batch.) */
+  std::uint64_t last_number() const { return next_number() - 1; }
+  /** @brief whether the element with this number is still here */
+  bool contains(std::uint64_t number) const
+  {
+    size_t end = total_size_;
+    for (auto run = runs_.rbegin(); run != runs_.rend(); ++run) {
+      if (number >= run->second) {
+        return number - run->second < end - run->first;
+      }
+      end = run->first;
+    }
+    return false;
   }
 
   /** @brief number of elements */

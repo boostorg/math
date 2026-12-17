@@ -32,6 +32,7 @@
 #include <boost/math/special_functions/atanh.hpp>
 #include <boost/math/special_functions/digamma.hpp>
 #include <boost/math/special_functions/erf.hpp>
+#include <boost/math/special_functions/gamma.hpp>
 #include <boost/math/special_functions/lambert_w.hpp>
 #include <boost/math/special_functions/polygamma.hpp>
 #include <boost/math/special_functions/round.hpp>
@@ -40,6 +41,7 @@
 #include <boost/math/tools/promotion.hpp>
 #ifndef BOOST_MATH_BUILD_MODULE
 #include <cstddef>
+#include <cstdint>
 #include <iostream>
 #include <type_traits>
 #include <vector>
@@ -179,6 +181,10 @@ public:
         }
         return node;
     };
+    // nodes are numbered, so that a variable can tell whether its node is still on the tape
+    std::uint64_t last_number() const { return gradient_nodes_.last_number(); }
+    bool          contains(std::uint64_t number) const { return gradient_nodes_.contains(number); }
+
     /* manual reset button for all adjoints */
     void zero_grad()
     {
@@ -334,6 +340,8 @@ public:
             return;
 
         for (size_t i = 0; i < n_; ++i) {
+            if (!argument_nodes_[i]) // a constant
+                continue;
             auto adjoint          = get_adjoint_v();
             auto derivative       = get_derivative_v(i);
             auto argument_adjoint = get_argument_adjoint_v(i);
@@ -359,6 +367,7 @@ private:
     friend class gradient_node<RealType, DerivativeOrder>;
     inner_t                  value_;
     gradient_node<RealType, DerivativeOrder> *node_ = nullptr;
+    std::uint64_t            number_ = 0; // of node_
     template<typename, size_t>
     friend class rvar;
     /*****************************************************************************************/
@@ -402,6 +411,7 @@ private:
         gradient_tape<RealType, DerivativeOrder, BOOST_MATH_BUFFER_SIZE> &tape
             = get_active_tape<RealType, DerivativeOrder>();
         node_                                      = tape.emplace_leaf_node();
+        number_                                    = tape.last_number();
     }
 
     void make_unary_node()
@@ -409,6 +419,7 @@ private:
         gradient_tape<RealType, DerivativeOrder, BOOST_MATH_BUFFER_SIZE> &tape
             = get_active_tape<RealType, DerivativeOrder>();
         node_                                      = tape.emplace_active_unary_node();
+        number_                                    = tape.last_number();
     }
 
     void make_multi_node(size_t n)
@@ -416,6 +427,7 @@ private:
         gradient_tape<RealType, DerivativeOrder, BOOST_MATH_BUFFER_SIZE> &tape
             = get_active_tape<RealType, DerivativeOrder>();
         node_                                      = tape.emplace_active_multi_node(n);
+        number_                                    = tape.last_number();
     }
 
     template<size_t n>
@@ -424,6 +436,15 @@ private:
         gradient_tape<RealType, DerivativeOrder, BOOST_MATH_BUFFER_SIZE> &tape
             = get_active_tape<RealType, DerivativeOrder>();
         node_                                      = tape.template emplace_active_multi_node<n>();
+        number_                                    = tape.last_number();
+    }
+
+    // false once the tape is cleared or rewound past the node
+    bool on_tape() const { return get_active_tape<RealType, DerivativeOrder>().contains(number_); }
+    void ensure_on_tape()
+    {
+        if (!on_tape())
+            make_leaf_node();
     }
 
     template<typename E>
@@ -456,9 +477,7 @@ public:
     rvar &operator=(RealType v)
     {
         value_ = inner_t(v);
-        if (node_ == nullptr) {
-            make_leaf_node();
-        }
+        ensure_on_tape();
         return *this;
     }
     rvar(const rvar<RealType, DerivativeOrder> &other)            = default;
@@ -468,7 +487,16 @@ public:
     void propagatex(gradient_node<RealType, DerivativeOrder> *node, inner_t adj) const
     {
         node->update_derivative_v(arg_index, adj);
-        node->update_argument_ptr_at(arg_index, node_);
+        // A variable that outlives its node is a constant, such as a coefficient in a function-local static.
+        node->update_argument_ptr_at(arg_index, on_tape() ? node_ : nullptr);
+    }
+
+    /** @brief f(argument), given f's value and derivative there */
+    rvar(const rvar &argument, const inner_t &value, const inner_t &derivative)
+        : value_(value)
+    {
+        make_multi_node<1>();
+        argument.template propagatex<0>(node_, derivative);
     }
 
     template<class E>
@@ -547,8 +575,19 @@ public:
     }
 
     /***************************************************************************************************/
-    const inner_t &adjoint() const { return *node_->get_adjoint_ptr(); }
-    inner_t       &adjoint() { return *node_->get_adjoint_ptr(); }
+    const inner_t &adjoint() const
+    {
+        if (on_tape())
+            return *node_->get_adjoint_ptr();
+        // A variable whose node is gone is a constant; node_ may point into freed memory.
+        static const inner_t zero{};
+        return zero;
+    }
+    inner_t       &adjoint()
+    {
+        ensure_on_tape();
+        return *node_->get_adjoint_ptr();
+    }
 
     const inner_t &evaluate() const { return value_; };
     inner_t       &get_value() { return value_; };
@@ -587,6 +626,7 @@ public:
     {
         gradient_tape<RealType, DerivativeOrder, BOOST_MATH_BUFFER_SIZE> &tape
             = get_active_tape<RealType, DerivativeOrder>();
+        ensure_on_tape(); // f may be a constant
         node_->update_adjoint_v(inner_t(static_cast<RealType>(1.0)));
         tape.backward_from(node_);
     }
@@ -814,8 +854,97 @@ auto grad_nd(ftype &f, First first, Other... other)
     std::vector<rvar<RealType, DerivativeOrder_2> *> x_vec = {first, other...};
     return detail::grad_nd_impl<N, RealType, DerivativeOrder_1, DerivativeOrder_1>{}(f, x_vec);
 }
+
+namespace detail {
+// polygamma(n, x), whose derivative is polygamma(n + 1, x)
+template<typename RealType, typename Policy>
+RealType polygamma_imp(int n, const RealType &x, const Policy &pol)
+{
+    return BOOST_MATH_NAMESPACE::polygamma(n, x, pol);
+}
+template<typename RealType, size_t N, typename Policy>
+rvar<RealType, N> polygamma_imp(int n, const rvar<RealType, N> &x, const Policy &pol)
+{
+    return {x, polygamma_imp(n, x.evaluate(), pol), polygamma_imp(n + 1, x.evaluate(), pol)};
+}
+} // namespace detail
+
+/* The gamma functions look these up by ADL. Differentiating the scalar algorithms instead gives zero
+ * wherever they read a factorial from a table. */
+template<typename RealType, size_t N, typename Policy, typename Lanczos>
+rvar<RealType, N> gamma_imp(rvar<RealType, N> x, const Policy &pol, const Lanczos &)
+{
+    const rvar_t<RealType, N - 1> value = BOOST_MATH_NAMESPACE::tgamma(x.evaluate(), pol);
+    return {x, value, value * detail::polygamma_imp(0, x.evaluate(), pol)};
+}
+template<typename RealType, size_t N, typename Policy, typename Lanczos>
+rvar<RealType, N> tgammap1m1_imp(rvar<RealType, N> x, const Policy &pol, const Lanczos &)
+{
+    const rvar_t<RealType, N - 1> value = BOOST_MATH_NAMESPACE::tgamma1pm1(x.evaluate(), pol);
+    const rvar_t<RealType, N - 1> xp1   = x.evaluate() + static_cast<RealType>(1);
+    return {x, value, (value + static_cast<RealType>(1)) * detail::polygamma_imp(0, xp1, pol)};
+}
+template<typename RealType, size_t N, typename Policy, typename Lanczos>
+rvar<RealType, N> lgamma_imp(rvar<RealType, N> x, const Policy &pol, const Lanczos &, int *sign = nullptr)
+{
+    const rvar_t<RealType, N - 1> value = BOOST_MATH_NAMESPACE::lgamma(x.evaluate(), sign, pol);
+    return {x, value, detail::polygamma_imp(0, x.evaluate(), pol)};
+}
+/* Q(a, x) for integer and half-integer a. The scalar version uses a only to count terms. Here the
+ * recurrence Q(a + 1, x) = Q(a, x) + x^a e^-x / Gamma(a + 1) starts from d = a - floor(a), which is
+ * 0 or 1/2 but still varies with a. */
+template<typename RealType, size_t N, typename Policy>
+rvar<RealType, N> finite_gamma_q(rvar<RealType, N> a, rvar<RealType, N> x, const Policy &pol, rvar<RealType, N> *pderivative = nullptr)
+{
+    using var = rvar<RealType, N>;
+    const int n    = static_cast<int>(a);
+    const var d    = a - static_cast<RealType>(n);
+    const var dp1  = d + static_cast<RealType>(1);
+    var       term = pow(x, d) * exp(-x) / BOOST_MATH_NAMESPACE::tgamma(dp1, pol);
+    var       sum  = term * d * BOOST_MATH_NAMESPACE::detail::upper_gamma_fraction(d, x, policies::get_epsilon<var, Policy>(), pol);
+    for (int k = 0; k < n; ++k) {
+        sum += term;
+        term *= x / (dp1 + static_cast<RealType>(k));
+    }
+    if (pderivative)
+        *pderivative = term * a;
+    return sum;
+}
+template<typename RealType, size_t N, typename Policy>
+rvar<RealType, N> finite_half_gamma_q(rvar<RealType, N> a, rvar<RealType, N> x, rvar<RealType, N> *pderivative, const Policy &pol)
+{
+    return finite_gamma_q(a, x, pol, pderivative);
+}
+// The scalar algorithms overload on undefined_lanczos, which would otherwise be ambiguous.
+template<typename RealType, size_t N, typename Policy>
+rvar<RealType, N> gamma_imp(rvar<RealType, N> x, const Policy &pol, const lanczos::undefined_lanczos &)
+{
+    return gamma_imp(x, pol, 0);
+}
+template<typename RealType, size_t N, typename Policy>
+rvar<RealType, N> tgammap1m1_imp(rvar<RealType, N> x, const Policy &pol, const lanczos::undefined_lanczos &)
+{
+    return tgammap1m1_imp(x, pol, 0);
+}
+template<typename RealType, size_t N, typename Policy>
+rvar<RealType, N> lgamma_imp(rvar<RealType, N> x, const Policy &pol, const lanczos::undefined_lanczos &, int *sign = nullptr)
+{
+    return lgamma_imp(x, pol, 0, sign);
+}
 } // namespace reverse_mode
 } // namespace differentiation
+
+namespace tools {
+// Special functions called with an expression work on the variable it evaluates to.
+template<typename E>
+struct evaluated_type<E, std::enable_if_t<differentiation::reverse_mode::detail::is_expression<E>::value>>
+{
+    using type = differentiation::reverse_mode::rvar<typename E::value_type, E::order_v>;
+};
+template<typename RealType, size_t DerivativeOrder>
+struct has_derivative<differentiation::reverse_mode::rvar<RealType, DerivativeOrder>> : std::true_type
+{};
+} // namespace tools
 BOOST_MATH_NAMESPACE_END
 namespace std {
 

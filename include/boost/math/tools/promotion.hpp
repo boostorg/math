@@ -66,11 +66,24 @@ BOOST_MATH_NAMESPACE_BEGIN
       // where pow(int, float) is converted to pow(double, double).
 
 
+      // The type to compute with for an argument of type T: T itself, unless T is an expression template
+      template <class T, class Enable = void>
+      struct evaluated_type {
+         using type = T;
+      };
+
+
       // Promotes a single argument to double if it is an integer type
       template <class T>
       struct promote_arg {
-         using type = typename BOOST_MATH_NAMESPACE::conditional<BOOST_MATH_NAMESPACE::is_integral<T>::value, double, T>::type;
+         using type = typename BOOST_MATH_NAMESPACE::conditional<BOOST_MATH_NAMESPACE::is_integral<T>::value, double, typename evaluated_type<T>::type>::type;
       };
+
+
+      // True for types that carry a derivative. They must not take a shortcut for a special value,
+      // such as beta(a, 1) = 1 / a, that drops the dependence on an argument.
+      template <class T>
+      struct has_derivative : public BOOST_MATH_NAMESPACE::false_type {};
 
 
       // Promotes two arguments, neither of which is an integer type using an asymmetric
