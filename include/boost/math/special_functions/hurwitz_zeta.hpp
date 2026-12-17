@@ -8,25 +8,20 @@
 //
 //    zeta(s, a) = sum_{k<N} (a+k)^(-s) + w^(1-s) / (s-1) + w^(-s) / 2 + sum_{j=1}^{M} B_2j / (2j)! (s)_(2j-1) w^(-s-2j+1) + R,
 //
-// with w = a + N. The algorithm is written once, on a "working arithmetic" that says how a complex working number is added, multiplied,
-// divided, exponentiated and logarithmed; the working arithmetic is chosen from the result type T:
-//
-//    float                 double
-//    double                double-word (a pair of doubles, boost/math/tools/double_word_functions.hpp): about 32 digits
-//    any other type T      T itself (long double, the types of Boost.Multiprecision, ...), with the Bernoulli numbers of bernoulli_b2n<T>
+// with w = a + N, in the arithmetic of T (float is computed in double). For float, double and long double, where the terms of that
+// formula cancel (Re s < 0 and a small) the function also evaluates Hermite's integral on a rotated ray and keeps the result whose
+// terms cancel less.
 //
 // The cancellation index kappa (the sum of the absolute values of the terms over the absolute value of the result) gives the estimate
-// e_W + 0.55 eps_T of the relative error, e_W the estimate of the working arithmetic (2e-29 kappa for the double-word, and
-// 15 eps_W kappa (1 + abs(s) ln(abs(a) + terms + 1)) for the native types); the function raises an evaluation error
-// (NaN with a policy that does not throw) when the estimate is above the tolerance, when kappa is above 1 / eps_W (every digit of the
-// working arithmetic lost), when the series does not converge, and when a value leaves the range of the working type; a result beyond the
+// 15 eps kappa (1 + abs(s) ln(abs(a) + terms + 1)) + 0.55 eps of the relative error; the function raises an evaluation error
+// (NaN with a policy that does not throw) when the estimate is above the tolerance, when kappa is above 1 / eps, when the series does
+// not converge, and when a value leaves the range of the working type; a result beyond the
 // range of T is an overflow error (an infinity with a policy that ignores it) and one below the smallest normal number an underflow error. A domain
 // error is raised for Re a <= 0 and abs(s) > 400, a pole error for s = 1. For abs(s - 1) < 0.5 the pole is split off and the
 // function computes zeta(s, a) - 1/(s - 1), where (w^(1-s) - 1)/(s - 1) is evaluated by its Taylor series; at s = 1 this regular part is
 // -psi(a).
 //
-// The constants of the estimates are measured, not derived; they are stated in each working arithmetic, with the points they come from. The double-word arithmetic needs the IEEE 754 rounding of every operation:
-// do not compile with -ffast-math (or /fp:fast).
+// The constants of the estimate are measured, not derived; they are stated with the points they come from.
 
 #ifndef BOOST_MATH_SPECIAL_FUNCTIONS_HURWITZ_ZETA_HPP
 #define BOOST_MATH_SPECIAL_FUNCTIONS_HURWITZ_ZETA_HPP
@@ -36,6 +31,7 @@
 #endif
 
 #include <boost/math/tools/config.hpp>
+#include <boost/math/tools/precision.hpp>
 
 #ifdef BOOST_MATH_NO_CXX17_IF_CONSTEXPR
 #error "The header <boost/math/special_functions/hurwitz_zeta.hpp> requires C++17 or later."
@@ -49,125 +45,23 @@
 #include <type_traits>
 #include <vector>
 #endif
+#include <boost/math/constants/constants.hpp>
 #include <boost/math/policies/error_handling.hpp>
 #include <boost/math/policies/policy.hpp>
+#include <boost/math/quadrature/exp_sinh.hpp>
 #include <boost/math/special_functions/bernoulli.hpp>
 #include <boost/math/special_functions/factorials.hpp>
 #include <boost/math/special_functions/fpclassify.hpp>
-#include <boost/math/tools/double_word_functions.hpp>
 
 BOOST_MATH_NAMESPACE_BEGIN namespace detail {
 
-inline constexpr double hz_coef[61][2] = {
-   {0x0p+0, 0x0p+0},
-   {0x1.5555555555555p-4, 0x1.5555555555555p-58},
-   {-0x1.6c16c16c16c17p-10, 0x1.f49f49f49f49fp-65},
-   {0x1.1566abc011567p-15, -0x1.50ffbaa655100p-69},
-   {-0x1.bbd779334ef0bp-21, 0x1.4e65f77088199p-75},
-   {0x1.66a8f2bf70ebep-26, -0x1.75a7bb0599f07p-80},
-   {-0x1.22805d644267fp-31, 0x1.16a73200360d2p-88},
-   {0x1.d6db2c4e09162p-37, -0x1.1ed444b9ec588p-95},
-   {-0x1.7da4e1f79955cp-42, -0x1.2ff894d037a17p-96},
-   {0x1.355871d652e9ep-47, -0x1.88d4ccd141422p-101},
-   {-0x1.f57d968caacf1p-53, 0x1.9c31f0af5255fp-108},
-   {0x1.967e1f09c376fp-58, -0x1.3ea5a927db8abp-116},
-   {-0x1.497d9033a2b5cp-63, -0x1.b843f32aad364p-117},
-   {0x1.0b132d7c6ad06p-68, 0x1.01d4526c8e75ep-122},
-   {-0x1.b0f72d59f1c16p-74, -0x1.f30b7489fb679p-128},
-   {0x1.5ef2da4cca26dp-79, 0x1.6b993adfdd467p-133},
-   {-0x1.1c77df96de38bp-84, 0x1.dac59dd0d33acp-143},
-   {0x1.cd299de521b62p-90, -0x1.4075f86821e83p-144},
-   {-0x1.75cde656574a7p-95, 0x1.89cf9cb4d5178p-150},
-   {0x1.2efe8db3b4adfp-100, -0x1.cc0e9671edd3fp-155},
-   {-0x1.eb322904761ffp-106, 0x1.3082df2e94ceep-162},
-   {0x1.8e25ff9328464p-111, 0x1.857b060807e1ap-166},
-   {-0x1.42ba1a349b5d3p-116, 0x1.a4e6a837d57bbp-171},
-   {0x1.0597b61cb30d4p-121, -0x1.c3c944137025dp-175},
-   {-0x1.a813f6eaa7073p-127, 0x1.625a078b3ac75p-182},
-   {0x1.57bea2950f124p-132, -0x1.7a0aec792749ep-186},
-   {-0x1.16a101c5fde97p-137, -0x1.b396f8faef3cep-192},
-   {0x1.c3b23b05e39f9p-143, 0x1.05c83a5d11a4bp-198},
-   {-0x1.6e2193ae496d5p-148, -0x1.6c0e0eaa78934p-202},
-   {0x1.28c65557ea2a6p-153, -0x1.ef314e3332960p-207},
-   {-0x1.e11cf33c632a8p-159, -0x1.b8a3195fa69e3p-214},
-   {0x1.85f9bf8d6b2b2p-164, -0x1.2a07632a10a42p-218},
-   {-0x1.3c1a3035e663dp-169, 0x1.b6e0246478591p-225},
-   {0x1.00390e238ecb8p-174, 0x1.210d2954046e1p-228},
-   {-0x1.9f5f74b6c8690p-180, 0x1.d8eb035c302f1p-234},
-   {0x1.50b0462832a12p-185, -0x1.89d3a4722aac7p-240},
-   {-0x1.10e8d36905d5ep-190, 0x1.94a5316b7a0d6p-245},
-   {0x1.ba6c96ed10bc4p-196, 0x1.af25ec432751fp-251},
-   {-0x1.669d9371721f7p-201, 0x1.ab74e14fc6b0cp-255},
-   {0x1.22aecc05ace19p-206, 0x1.3a34b6509977dp-260},
-   {-0x1.d73cb99591091p-212, 0x1.3f16a443b1f3dp-268},
-   {0x1.7df8723315bfcp-217, -0x1.e8372dc5edf4fp-271},
-   {-0x1.359d1628b7da8p-222, 0x1.7e42b2944ce8dp-279},
-   {0x1.f5ed3bd476459p-228, 0x1.3a5ee75eca690p-286},
-   {-0x1.96d8b1366dc40p-233, -0x1.c9e0dc2e84aa4p-287},
-   {0x1.49c6fe119408fp-238, -0x1.3d0d9a9e6c56dp-294},
-   {-0x1.0b4eb33edc78ap-243, -0x1.c349246cf8c54p-297},
-   {0x1.b157ac319d001p-249, 0x1.091b7c48a8286p-305},
-   {-0x1.5f4111bbef1f7p-254, -0x1.fc360fb21e576p-310},
-   {0x1.1cb745fc9b633p-259, -0x1.7b4cd68b4f4dap-316},
-   {-0x1.cd9065a12ae55p-265, 0x1.183f76a50de9bp-320},
-   {0x1.762135d3b7626p-270, 0x1.1457e57f3daf2p-327},
-   {-0x1.2f42151d3e836p-275, -0x1.5ee53db84bf1ap-329},
-   {0x1.eb9fa2508e48dp-281, -0x1.f767a4488925bp-335},
-   {-0x1.8e7ebc0670e83p-286, -0x1.2889d042de776p-341},
-   {0x1.4302077771e3dp-291, 0x1.4bd139c45b822p-345},
-   {-0x1.05d20356e10a9p-296, -0x1.4304c82894791p-350},
-   {0x1.a8727ac8a00c8p-302, 0x1.747a92c233abbp-357},
-   {-0x1.580b3f036df3ap-307, -0x1.2845f888f054bp-361},
-   {0x1.16df1b02e485dp-312, -0x1.1a5c178a36a27p-367},
-   {-0x1.c416e6a7847b9p-318, -0x1.532f2e3d4880dp-373}
-};
-
-
 // ------------------------------------------------------------------------------------------------------------------------------
-// The working arithmetics. Each one has: real, complex, from(std::complex<U>), zero, one, from_int, add, sub, neg, mul, div, scale,
-// exp, log, abs (a modulus, in the type mag: a double for the double-word, the type itself for the native arithmetics, so that a modulus
-// outside the range of a double is not lost), abs_d (the same as a double, for the quantities that are moderate: abs(s), abs(eps)),
-// re_positive, is_zero, finite, coef(j) = B_2j / (2j)!, max_terms, stop (the threshold of a series, a mag), tiny (a mag), est (the estimate
-// of the relative error of the working arithmetic from kappa, abs(s) and ln(abs(a) + terms + 1)), log_scale, eps_w (the unit roundoff),
-// to<T>(complex).
+// The working arithmetic: real, complex, from(std::complex<U>), zero, one, from_int, add, sub, neg, mul, div, scale,
+// exp, log, abs (a modulus, in the type itself, so that a modulus outside the range of a double is not lost), abs_d (the same as a
+// double, for the quantities that are moderate: abs(s), abs(eps)), re_positive, is_zero, finite, coef(j) = B_2j / (2j)!, max_terms,
+// stop (the threshold of a series), tiny, est (the estimate of the relative error from kappa, abs(s) and ln(abs(a) + terms + 1)),
+// log_scale, eps_w (the unit roundoff), to<T>(complex).
 // ------------------------------------------------------------------------------------------------------------------------------
-
-struct hzg_double_word
-{
-   using real = dw64;
-   using complex = dw_complex;
-   template <class U>
-   static complex from(const std::complex<U>& z) { return dw_cfrom(std::complex<double>(static_cast<double>(z.real()), static_cast<double>(z.imag()))); }
-   static complex zero() { return {{0.0, 0.0}, {0.0, 0.0}}; }
-   static complex one() { return {{1.0, 0.0}, {0.0, 0.0}}; }
-   static complex from_int(int n) { return {{static_cast<double>(n), 0.0}, {0.0, 0.0}}; }
-   static complex add(const complex& a, const complex& b) { return dw_cadd(a, b); }
-   static complex sub(const complex& a, const complex& b) { return dw_csub(a, b); }
-   static complex neg(const complex& a) { return dw_cneg(a); }
-   static complex mul(const complex& a, const complex& b) { return dw_cmul(a, b); }
-   static complex div(const complex& a, const complex& b) { return dw_cdiv(a, b); }
-   static complex scale_half(const complex& a) { return dw_creal(a, dw64{0.5, 0.0}); }
-   static complex scale_coef(const complex& a, int j) { return dw_creal(a, coef(j)); }
-   static complex exp(const complex& a) { return dw_cexp(a); }
-   static complex log(const complex& a) { return dw_clog(a); }
-   using mag = double;
-   static mag abs(const complex& a) { return dw_cabs(a); }
-   static double abs_d(const complex& a) { return dw_cabs(a); }
-   static double to_d(mag m) { return m; }
-   static bool re_positive(const complex& a) { return a.re.hi > 0.0; }
-   static bool is_zero(const complex& a) { return a.re.hi == 0.0 && a.im.hi == 0.0; }
-   static bool finite(const complex& a) { return dw_cfinite(a); }
-   static real coef(int j) { return real{hz_coef[j][0], hz_coef[j][1]}; }
-   static int max_terms() { return 60; }
-   static mag stop() { return 1e-33; }
-   static mag tiny() { return 1e-300; }
-   static double log_scale(const complex& a, int terms) { return std::log(dw_cabs(a) + terms + 1.0); }
-   // the estimate of the relative error of the working arithmetic: 2e-29 kappa, measured (6.1e-30 kappa was the largest ratio of the calibration)
-   static double est(double kappa, double, double) { return 2e-29 * kappa; }
-   static double eps_w() { return 1.2325951644078309e-32; } // 2^-106
-   template <class T>
-   static std::complex<T> to(const complex& a) { return std::complex<T>(static_cast<T>(a.re.hi + a.re.lo), static_cast<T>(a.im.hi + a.im.lo)); }
-};
 
 template <class T>
 struct hzg_native
@@ -291,23 +185,6 @@ struct hzg_native
    static std::complex<U> to(const complex& a) { return std::complex<U>(static_cast<U>(a.re), static_cast<U>(a.im)); }
 };
 
-// the working arithmetic of a result type
-template <class T>
-struct hzg_working
-{
-   using type = hzg_native<T>;
-};
-template <>
-struct hzg_working<float>
-{
-   using type = hzg_native<double>;
-};
-template <>
-struct hzg_working<double>
-{
-   using type = hzg_double_word;
-};
-
 // ------------------------------------------------------------------------------------------------------------------------------
 // the algorithm
 // ------------------------------------------------------------------------------------------------------------------------------
@@ -354,7 +231,8 @@ hzg_core<Ops> hzg_regular(const typename Ops::complex& s, const typename Ops::co
       return bad;
    }
    const int jmax = Ops::max_terms();
-   int n = (std::max)(10, static_cast<int>(Ops::abs_d(s) / 2.0) + 4);
+   // the forward sum stops where the Bernoulli series converges, abs(a + n) of about abs(s) / 2 + 4: a longer sum only adds cancellation
+   int n = static_cast<int>((std::max)(0.0, std::ceil((std::max)(10.0, Ops::abs_d(s) / 2.0 + 4.0) - Ops::abs_d(a))));
    C partial = zero;
    int k_done = 0;
    M abs_sum = M(0);
@@ -441,6 +319,61 @@ hzg_core<Ops> hzg_regular(const typename Ops::complex& s, const typename Ops::co
    return bad;
 }
 
+// Hermite's integral
+//
+//    zeta(s, a) = a^(-s) / 2 + a^(1-s) / (s - 1) + 2 int_0^inf sin(s atan(t / a)) (a^2 + t^2)^(-s/2) / (exp(2 pi t) - 1) dt,
+//
+// for Im s >= 0, along the ray t = r exp(i phi): on the real axis the integrand cancels like exp(pi Im(s) / 2), on a ray turned towards its
+// saddle point t = -s / (2 pi) it does not. The ray has to stay clear of the branch points t = +-i a. The integral is taken at
+// Re a in (0, 1] and the terms a^(-s), (a + 1)^(-s), ... are subtracted, the stable direction of the recurrence for Re s < 0, which is
+// where the terms of the Euler-Maclaurin formula cancel. Returns the value and writes the sum of the moduli of its terms.
+template <class T>
+std::complex<T> hzg_hermite(std::complex<T> s, std::complex<T> a, T* abs_sum, int* terms)
+{
+   using std::abs;
+   using C = std::complex<T>;
+   static const quadrature::exp_sinh<T> integrator;
+   // Re a in (c, c + 1] with c = floor(abs(Im a)), so that the branch points are at least 45 degrees from the real axis
+   const int m = static_cast<int>(std::ceil(a.real())) - 1 - static_cast<int>(std::fabs(a.imag()));
+   *terms = std::abs(m);
+   a -= T(m);
+   const T branch = std::atan2(a.real(), std::fabs(a.imag()));
+   const T low = a.imag() >= 0 ? T(-0.9) * branch : T(-1.4), high = a.imag() >= 0 ? T(1.4) : T(0.9) * branch;
+   const C ray = std::polar(T(1), (std::min)(high, (std::max)(low, (std::max)(T(-1.4), std::arg(-s))))), i(0, 1);
+   bool in_range = true;
+   const auto f = [&](T r) -> C {
+      const C t = r * ray, x = 2 * constants::pi<T>() * t;
+      if (!(x.real() < tools::log_max_value<T>()))
+      {
+         return C(0);
+      }
+      const C lp = std::log(a + i * t), lm = std::log(a - i * t);
+      // half the difference of the logarithms is i atan(t / a): the difference cancels for small t
+      const C d = abs(t) < T(0.3) * abs(a) ? i * std::atan(t / a) : (lp - lm) / T(2);
+      const T h = std::sin(x.imag() / 2);
+      const C expm1x(std::expm1(x.real()) * std::cos(x.imag()) - 2 * h * h, std::exp(x.real()) * std::sin(x.imag()));
+      const C y = T(2) * i * std::exp(-s * (lp + lm) / T(2)) * std::sinh(-s * d) / expm1x * ray;
+      if (!(BOOST_MATH_NAMESPACE::isfinite)(y.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(y.imag()))
+      {
+         in_range = false;
+         return C(0);
+      }
+      return y;
+   };
+   T error, l1;
+   const C integral = integrator.integrate(f, std::sqrt(std::numeric_limits<T>::epsilon()) / 1024, &error, &l1);
+   const C half = std::exp(-s * std::log(a)) / T(2), pole = T(2) * half * a / (s - T(1));
+   C value = half + pole + integral;
+   *abs_sum = in_range ? abs(half) + abs(pole) + l1 : std::numeric_limits<T>::infinity();
+   for (int j = (std::min)(m, 0); j < (std::max)(m, 0); ++j)
+   {
+      const C term = std::exp(-s * std::log(a + T(j)));
+      value += m < 0 ? term : -term;
+      *abs_sum += abs(term);
+   }
+   return value;
+}
+
 template <class T>
 struct hzg_result
 {
@@ -451,14 +384,10 @@ struct hzg_result
    int terms;  // the number of terms of the sum and of the Bernoulli series
 };
 
-// the default tolerance: 1e-10 for double (the double-word arithmetic), eps^0.6 for the other types (float: 7e-5)
+// the default tolerance: eps^0.6 (double: 4e-10, float: 7e-5)
 template <class T>
 double hzg_default_tolerance()
 {
-   if (std::is_same<T, double>::value)
-   {
-      return 1e-10;
-   }
    return std::pow(static_cast<double>(std::numeric_limits<T>::epsilon()), 0.6);
 }
 
@@ -466,7 +395,9 @@ double hzg_default_tolerance()
 template <class T>
 hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<T>* eps, double tol)
 {
-   using Ops = typename hzg_working<T>::type;
+   // float is computed in double, as the promote_float policy of the library does by default
+   using W = typename std::conditional<std::is_same<T, float>::value, double, T>::type;
+   using Ops = hzg_native<W>;
    using C = typename Ops::complex;
    const double nan = std::numeric_limits<double>::quiet_NaN();
    const std::complex<T> nan_value(std::numeric_limits<T>::quiet_NaN(), std::numeric_limits<T>::quiet_NaN());
@@ -507,36 +438,59 @@ hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<
    const bool split = Ops::abs_d(eps_c) < 0.5;
    const hzg_core<Ops> core = hzg_regular<Ops>(s_w, a_w, eps_c, split);
    const double inf = std::numeric_limits<double>::infinity();
-   if (!core.ok)
+   C z = Ops::zero();
+   typename Ops::mag zabs(0);
+   double kappa = inf;
+   int terms = core.terms;
+   if (core.ok)
+   {
+      const C pole = split ? Ops::div(one, eps_c) : Ops::zero();
+      z = Ops::add(core.value, pole);
+      zabs = Ops::abs(z);
+      // kappa is formed in the type of the moduli, so that a sum and a result outside the range of a double do not give inf / inf
+      kappa = Ops::to_d((core.abs_sum + Ops::abs(pole)) / zabs);
+   }
+   if constexpr (std::is_floating_point<T>::value)
+   {
+      // where the terms of the Euler-Maclaurin formula cancel (Re s < 0 and a small), Hermite's integral often does not: take the one that cancels less
+      if (!split && !(kappa <= 4.0) && a.real() < T(2000) && std::fabs(a.imag()) < T(2000))
+      {
+         const bool conjugate = s.imag() < 0;
+         const std::complex<W> s_h(s.real(), conjugate ? -s.imag() : s.imag()), a_h(a.real(), conjugate ? -a.imag() : a.imag());
+         W abs_sum;
+         int shift;
+         const std::complex<W> h = hzg_hermite(s_h, a_h, &abs_sum, &shift);
+         const double kappa_h = static_cast<double>(abs_sum / std::abs(h));
+         if (kappa_h < kappa)
+         {
+            z = Ops::from(conjugate ? std::conj(h) : h);
+            zabs = Ops::abs(z);
+            kappa = kappa_h;
+            terms = shift;
+         }
+      }
+   }
+   if (!(kappa < inf) || zabs == typename Ops::mag(0) || !Ops::finite(z))
    {
       return {nan_value, inf, inf, 3, 0};
    }
-   const C pole = split ? Ops::div(one, eps_c) : Ops::zero();
-   const C z = Ops::add(core.value, pole);
-   const typename Ops::mag zabs = Ops::abs(z);
-   if (zabs == typename Ops::mag(0) || !Ops::finite(z))
-   {
-      return {nan_value, inf, inf, 3, 0};
-   }
-   // kappa is formed in the type of the moduli, so that a sum and a result outside the range of a double do not give inf / inf
-   const double kappa = Ops::to_d((core.abs_sum + Ops::abs(pole)) / zabs);
-   const double est = Ops::est(kappa, Ops::abs_d(s_w), Ops::log_scale(a_w, core.terms)) + 0.55 * static_cast<double>(std::numeric_limits<T>::epsilon());
+   const double est = Ops::est(kappa, Ops::abs_d(s_w), Ops::log_scale(a_w, terms)) + 0.55 * static_cast<double>(std::numeric_limits<T>::epsilon());
    // written so that a NaN fails: a comparison with a NaN is false
    if (!(kappa <= 1.0 / Ops::eps_w()) || !(est <= tol))
    {
-      return {nan_value, kappa, est, 3, core.terms};
+      return {nan_value, kappa, est, 3, terms};
    }
    // a result outside the range of T is not rounded: overflow (an infinite part), or underflow (a modulus below the smallest normal number)
    const std::complex<T> value = Ops::template to<T>(z);
    if (!(BOOST_MATH_NAMESPACE::isfinite)(value.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(value.imag()))
    {
-      return {nan_value, kappa, est, 4, core.terms};
+      return {nan_value, kappa, est, 4, terms};
    }
    if (zabs < static_cast<typename Ops::mag>((std::numeric_limits<T>::min)()))
    {
-      return {nan_value, kappa, est, 5, core.terms};
+      return {nan_value, kappa, est, 5, terms};
    }
-   return {value, kappa, est, 0, core.terms};
+   return {value, kappa, est, 0, terms};
 }
 
 template <class RealType, class Policy>
