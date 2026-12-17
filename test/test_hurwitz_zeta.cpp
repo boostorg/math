@@ -92,9 +92,9 @@ void test_identities()
    using C = boost::math::tools::detail::complex_from_real_t<T>;
    const double eps = static_cast<double>(std::numeric_limits<T>::epsilon()), tol = boost::math::detail::hzg_default_tolerance<T>();
    const auto bound = [](const boost::math::detail::hzg_result<T>& r) { return r.error * static_cast<double>(abs(r.value)); };
-   for (const C s : {C(T(-3.25), T(0)), C(T(0.5), T(14.125)), C(T(2.75), T(-1.5)), C(T(11.5), T(6.25))})
+   for (const C& s : {C(T(-3.25), T(0)), C(T(0.5), T(14.125)), C(T(2.75), T(-1.5)), C(T(11.5), T(6.25))})
    {
-      for (const C a : {C(T(0.375), T(0)), C(T(1.75), T(-2.5)), C(T(13.5), T(4.25))})
+      for (const C& a : {C(T(0.375), T(0)), C(T(1.75), T(-2.5)), C(T(13.5), T(4.25))})
       {
          const auto z = hzg_zeta<T>(s, a, nullptr, tol), up = hzg_zeta<T>(s, C(a + T(1)), nullptr, tol);
          const auto low = hzg_zeta<T>(s, C(a / T(2)), nullptr, tol), high = hzg_zeta<T>(s, C((a + T(1)) / T(2)), nullptr, tol);
@@ -108,7 +108,7 @@ void test_identities()
    // the estimate of the function, and the rounding of the other side
    const auto allowed = [&](const C& s, const C& a) { return hzg_zeta<T>(s, a, nullptr, tol).error + 64 * eps; };
    // zeta(-n, a) = -B_(n + 1)(a) / (n + 1), a Bernoulli polynomial
-   for (const C a : {C(T(0.25), T(0)), C(T(2.5), T(1.5)), C(T(7), T(-3))})
+   for (const C& a : {C(T(0.25), T(0)), C(T(2.5), T(1.5)), C(T(7), T(-3))})
    {
       const C a2 = a * a, b2 = a2 - a + T(1) / 6, b4 = a2 * a2 - T(2) * a2 * a + a2 - T(1) / 30;
       CHECK_LE(static_cast<double>(abs(hurwitz_zeta(C(T(-1), T(0)), a) + b2 / T(2)) / abs(b2 / T(2))), allowed(C(T(-1), T(0)), a));

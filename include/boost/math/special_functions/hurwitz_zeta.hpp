@@ -217,7 +217,7 @@ std::complex<T> hzg_hermite(std::complex<T> s, std::complex<T> a, T* abs_sum, T*
       }
       return y;
    };
-   T l1;
+   T l1 = std::numeric_limits<T>::infinity();  // stays infinite, so the result is refused, if the integrator gives up early
    const C integral = integrator.integrate(f, std::sqrt(std::numeric_limits<T>::epsilon()) / 1024, error, &l1);
    const C half = std::exp(-s * std::log(a)) / T(2), pole = T(2) * half * a / (s - T(1));
    C value = half + pole + integral;
@@ -340,7 +340,7 @@ hzg_result<T> hzg_zeta(const tools::detail::complex_from_real_t<T>& s, const too
       {
          const bool conjugate = s.imag() < 0;
          const C s_h(s.real(), conjugate ? -s.imag() : s.imag()), a_h(a.real(), conjugate ? -a.imag() : a.imag());
-         T abs_sum, error;
+         T abs_sum, error = std::numeric_limits<T>::infinity();
          int shift;
          const C h = hzg_hermite(s_h, a_h, &abs_sum, &error, &shift);
          const double kappa_h = static_cast<double>(abs_sum / std::abs(h)), quadrature_h = static_cast<double>(error / std::abs(h));
