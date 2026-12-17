@@ -54,42 +54,58 @@
 #include <cstddef>
 #include <limits>
 #include <type_traits>
+
+#include <boost/math/constants/constants.hpp>
+#include <boost/math/quadrature/gauss.hpp>
+#include <boost/math/tools/config.hpp>
 #include <boost/math/constants/constants.hpp>
 #include <boost/math/quadrature/gauss.hpp>
 
-namespace lerch_detail {
-
-using std::abs;
-using std::ceil;
-using std::exp;
-using std::fabs;
-using std::floor;
-using std::isfinite;
-using std::lround;
-using std::log;
-using std::log1p;
-using std::pow;
-using std::sin;
-using std::sqrt;
+BOOST_MATH_NAMESPACE_BEGIN namespace detail {
 
 // Constants that depend on the real type T. The values for double are the ones this file was calibrated with; for another
 // T they are scaled with the epsilon of T (the exponent cutoffs with the range of T), keeping the double values.
 // pi to the precision of T: from Boost.Math (any T) when it is there, from a literal (up to long double) otherwise.
 template <class T> inline T mb_pi()
 {
-   return boost::math::constants::pi<T>();
+   return constants::pi<T>();
 }
-template <class T> inline const T& mb_exp_lo() { static const T v = T(0.4235) * log((std::numeric_limits<T>::min)()); return v; }  // -300 for double
-template <class T> inline const T& mb_exp_hi() { static const T v = T(0.9158) * log((std::numeric_limits<T>::max)()); return v; }  //  650 for double
-template <class T> inline const T& mb_digits_ratio() { static const T v = log(std::numeric_limits<T>::epsilon()) / log(static_cast<T>(2.220446049250313e-16L)); return v; } // 1 for double
-template <class T> inline const T& mb_tail_switch() { static const T v = T(0.97) * (-log(std::numeric_limits<T>::epsilon())); return v; }  // 35 for double
-template <class T> inline const T& mb_cut() { static const T v = T(55) * mb_digits_ratio<T>(); return v; }  // the 55 of y_lim: exp(-55) ~ eps^1.5
+template <class T> inline const T& mb_exp_lo()
+{
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+   static const T v = T(0.4235) * log((std::numeric_limits<T>::min)()); return v;
+}  // -300 for double
+template <class T> inline const T& mb_exp_hi()
+{
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+   static const T v = T(0.9158) * log((std::numeric_limits<T>::max)()); return v;
+}  //  650 for double
+template <class T> inline const T& mb_digits_ratio()
+{
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+   static const T v = log(std::numeric_limits<T>::epsilon()) / log(static_cast<T>(2.220446049250313e-16L)); return v;
+} // 1 for double
+template <class T> inline const T& mb_tail_switch()
+{
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+   static const T v = T(0.97) * (-log(std::numeric_limits<T>::epsilon())); return v;
+}  // 35 for double
+template <class T> inline const T& mb_cut()
+{
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+   static const T v = T(55) * mb_digits_ratio<T>(); return v;
+}  // the 55 of y_lim: exp(-55) ~ eps^1.5
 // The default tolerance: 0.25 eps^0.6 (1.03e-10 for double, which was 1e-10 before it depended on T).
-template <class T> inline T lerch_default_tol() { return T(T(0.25)) * pow(std::numeric_limits<T>::epsilon(), T(T(0.6))); }
+template <class T> inline T lerch_default_tol()
+{
+   using std::pow;
+   return T(0.25) * pow(std::numeric_limits<T>::epsilon(), T(0.6));
+}
 
 template <class C>
 inline C mb_integrand(const C& u, const C& s, const C& a, const C& ln_neg_z, const typename C::value_type& c)
 {
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
    using cd = C;
    using T = typename C::value_type;
    const T pi_y = mb_pi<T>() * u.imag();
@@ -110,7 +126,7 @@ inline C mb_integrand(const C& u, const C& s, const C& a, const C& ln_neg_z, con
    return exp(e) / sin(mb_pi<T>() * u);
 }
 
-// The 64 nodes and weights on [-1, 1] for the type T, computed once: with Boost.Math from boost::math::quadrature::gauss<T, 64>
+// The 64 nodes and weights on [-1, 1] for the type T, computed once: with Boost.Math from quadrature::gauss<T, 64>
 // (its abscissae are the non-negative zeros of the Legendre polynomial of degree 64, computed in T), without it the table above,
 // which exists for double only.
 template <class T>
@@ -123,9 +139,10 @@ struct mb_gl64
 template <class T>
 inline const mb_gl64<T>& mb_gauss_legendre_64()
 {
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
    static const mb_gl64<T> g = [] {
       mb_gl64<T> r;
-      using G = boost::math::quadrature::gauss<T, 64>;
+      using G = quadrature::gauss<T, 64>;
       const auto& ab = G::abscissa();
       const auto& wt = G::weights();
       for (std::size_t i = 0; i < ab.size(); ++i)
@@ -154,6 +171,7 @@ using mb_result = mb_result_t<std::complex<double>>;
 template <class T>
 inline T mb_logcosh(T x)
 {
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
    const T ax = fabs(x);
    return ax + log1p(exp(-T(2.0) * ax)) - log(T(2));
 }
@@ -163,6 +181,7 @@ inline T mb_logcosh(T x)
 template <class C>
 inline C mb_integrand_shifted(const C& u, const C& s, const C& a, const C& ln_neg_z, const typename C::value_type& sign)
 {
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
    using cd = C;
    using T = typename C::value_type;
    const cd e = u * ln_neg_z - s * log(a + u) - mb_logcosh(mb_pi<T>() * u.imag());
@@ -173,6 +192,7 @@ inline C mb_integrand_shifted(const C& u, const C& s, const C& a, const C& ln_ne
 template <class C>
 inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
 {
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
    using cd = C;
    using T = typename C::value_type;
    if (!(a.real() > T(0.0)))
@@ -314,6 +334,7 @@ inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
    return {cd(0, 0), kappa, last_disagree, false};
 }
 
-} // namespace lerch_detail
+} // namespace detail
+BOOST_MATH_NAMESPACE_END
 
 #endif
