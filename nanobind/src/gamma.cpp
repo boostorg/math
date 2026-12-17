@@ -2,6 +2,7 @@
 // Distributed under the Boost Software License, Version 1.0.
 // https://www.boost.org/LICENSE_1_0.txt
 
+#include <boost/math/special_functions/complex_gamma.hpp>
 #include <boost/math/special_functions/gamma.hpp>
 #include <boost/math/special_functions/digamma.hpp>
 #include <boost/math/special_functions/trigamma.hpp>
@@ -10,10 +11,25 @@
 #include <boost/math/special_functions/binomial.hpp>
 #include <boost/math/special_functions/bernoulli.hpp>
 
+#include <nanobind/stl/complex.h>
+
+#include <complex>
+
 #include "bindings.hpp"
 #include "macros.hpp"
 
 void bmpy::bind_gamma(nb::module_& m) {
+   // The complex overloads come first: the vectorized ones take any object and reject complex numbers.
+#define BMPY_COMPLEX1(fn, doc)                                                                                      \
+   m.def(#fn, [](nb::handle z) {                                                                                   \
+      if (!PyComplex_Check(z.ptr()))                                                                               \
+         throw nb::next_overload();                                                                                \
+      return bm::fn(nb::cast<std::complex<double>>(z));                                                            \
+   }, nb::arg("z"), nb::sig("def " #fn "(z: complex, /) -> complex"), doc)
+   BMPY_COMPLEX1(tgamma, "Γ(z) for complex z.");
+   BMPY_COMPLEX1(lgamma, "log Γ(z) for complex z, on the branch that is continuous off the negative real axis and real for z > 0.");
+   BMPY_COMPLEX1(digamma, "ψ(z) for complex z.");
+#undef BMPY_COMPLEX1
    BMPY_R1(tgamma, "z", "The gamma function Γ(z)." BMPY_URL("sf_gamma/tgamma"));
    BMPY_R2(tgamma, "a", "z", "The upper incomplete gamma function Γ(a, z), not normalised (gamma_q is).");
    BMPY_R1(tgamma1pm1, "z", "Γ(1 + z) − 1, accurate for small z." BMPY_URL("sf_gamma/tgamma"));

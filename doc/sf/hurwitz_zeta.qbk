@@ -1,0 +1,76 @@
+[section:hurwitz_zeta Hurwitz Zeta Function]
+
+[h4 Synopsis]
+
+``
+#include <boost/math/special_functions/hurwitz_zeta.hpp>
+``
+
+   namespace boost{ namespace math{
+
+   template <class T>
+   T hurwitz_zeta(const T& s, const T& a);
+
+   template <class T, class ``__Policy``>
+   T hurwitz_zeta(const T& s, const T& a, const ``__Policy``&);
+
+   template <class Complex>
+   Complex hurwitz_zeta_1p(const Complex& eps, const Complex& a);
+
+   template <class Complex, class ``__Policy``>
+   Complex hurwitz_zeta_1p(const Complex& eps, const Complex& a, const ``__Policy``&);
+
+   }} // namespaces
+
+`T` is a real floating-point type or a complex one: `std::complex` of `float`, `double` or `long double`, or a complex type of
+Boost.Multiprecision such as `cpp_complex_50`. A real multiprecision type needs the header of its complex type as well,
+for example `<boost/multiprecision/cpp_complex.hpp>` for `cpp_bin_float_50`. The header requires C++17.
+
+[optional_policy]
+
+[h4 Description]
+
+The Hurwitz zeta function
+
+[expression zeta(s, a) = sum_{k >= 0} (a + k)^(-s)]
+
+for complex `s` and `a` with `Re a > 0` and `abs(s) <= 400`, `s != 1`, continued analytically in `s`. For `a = 1` it is the
+Riemann zeta function, for `a = 1/2` it is `(2^s - 1) zeta(s)`, and `zeta(1, a)` is a pole.
+
+`hurwitz_zeta_1p(eps, a)` is `hurwitz_zeta(1 + eps, a)` with the offset `eps` taken exactly: for `abs(eps) < 1e-16` the
+number `1 + eps` is not representable. It is the way to evaluate the function near its pole, where
+`zeta(1 + eps, a) = 1/eps - digamma(a) + O(eps)`.
+
+[h4 Accuracy]
+
+The error below is the relative error divided by [epsilon][kappa], where [kappa] is the condition number of the function
+with respect to `s` and `a`. For `double`, over a 64[super 3] grid of `Re s` in \[-13, 30\], `Im s` in \[0, 40\] and
+`Re a` in \[0.05, 100\] (logarithmic), against the same function at 50 digits:
+
+[table
+[[`Im a`][Answered][Within 4][Within 10][Worst]]
+[[0][100%][99.98%][99.99%][30.5]]
+[[2][100%][99.2%][99.7%][350]]
+]
+
+The function estimates its own relative error from the cancellation of its terms, and raises an evaluation error
+when the estimate is above the square root of epsilon. A result outside the range of `T` raises the overflow or the underflow error.
+
+[h4 Implementation]
+
+The function is computed in the arithmetic of `T` by the Euler-Maclaurin formula: `N` terms of the series,
+then `w^(1-s)/(s-1) + w^(-s)/2` and the Bernoulli series, with `w = a + N` and `abs(w)` of about `abs(s)/2 + 4`.
+
+For `Re s < 0` and small `a` the terms of that formula cancel. There, for `float`, `double` and `long double`, the function
+uses the functional equation `zeta(s) = 2^s pi^(s-1) sin(pi s/2) Gamma(1-s) zeta(1-s)` with the
+[link math_toolkit.sf_gamma.complex_gamma complex `lgamma`] when `a = 1`, and `zeta(s, 1/2) = (2^s - 1) zeta(s)` when `a = 1/2`.
+For other `a` it also evaluates Hermite's integral
+
+[expression zeta(s, a) = a^(-s)/2 + a^(1-s)/(s-1) + 2 int_0^inf sin(s atan(t/a)) (a^2 + t^2)^(-s/2) / (exp(2 pi t) - 1) dt]
+
+with [link math_toolkit.double_exponential.de_exp_sinh exp_sinh] along a ray turned towards the saddle point `t = -s/(2 pi)`
+and clear of the branch points `t = +-i a`, and keeps the result whose terms cancel less.
+
+Multiprecision types use the Euler-Maclaurin formula alone and raise an evaluation error where it cancels.
+
+[endsect]

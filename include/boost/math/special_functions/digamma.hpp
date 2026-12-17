@@ -16,6 +16,7 @@
 #include <boost/math/tools/config.hpp>
 #include <boost/math/tools/type_traits.hpp>
 #include <boost/math/tools/rational.hpp>
+#include <boost/math/tools/complex.hpp>
 #include <boost/math/tools/promotion.hpp>
 #include <boost/math/policies/policy.hpp>
 #include <boost/math/policies/error_handling.hpp>
@@ -886,11 +887,19 @@ T digamma_imp(T x, const BOOST_MATH_NAMESPACE::integral_constant<int, 0>* t, con
 
 #endif
 
-} // namespace detail
+// Complex arguments: defined in <boost/math/special_functions/complex_gamma.hpp>.
+template <class Complex, class Policy>
+Complex complex_digamma_imp(const Complex& z, const Policy& pol);
 
-BOOST_MATH_EXPORT template <class T, class Policy>
+template <class T, class Policy>
+inline T digamma_dispatch(const T& z, const Policy& pol, const BOOST_MATH_NAMESPACE::true_type&)
+{
+   return complex_digamma_imp(z, pol);
+}
+
+template <class T, class Policy>
 BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T>::type
-   digamma(T x, const Policy&)
+   digamma_dispatch(T x, const Policy&, const BOOST_MATH_NAMESPACE::false_type&)
 {
    typedef typename tools::promote_args<T>::type result_type;
    typedef typename policies::evaluation<result_type, Policy>::type value_type;
@@ -909,6 +918,15 @@ BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T>::type
       policies::assert_undefined<> >::type forwarding_policy;
 
    return policies::checked_narrowing_cast<result_type, Policy>(detail::digamma_imp(static_cast<value_type>(x), static_cast<const tag_type*>(nullptr), forwarding_policy()), "boost::math::digamma<%1%>(%1%)");
+}
+
+} // namespace detail
+
+BOOST_MATH_EXPORT template <class T, class Policy>
+BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T>::type
+   digamma(T x, const Policy& pol)
+{
+   return detail::digamma_dispatch(x, pol, BOOST_MATH_NAMESPACE::integral_constant<bool, tools::is_complex_type<T>::value>());
 }
 
 BOOST_MATH_EXPORT template <class T>

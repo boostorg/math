@@ -10,6 +10,8 @@
 #include <boost/math/distributions/kullback_leibler_divergence.hpp>
 #include <boost/math/special_functions/softmax.hpp>
 #include <boost/math/special_functions.hpp>
+#include <boost/math/special_functions/complex_gamma.hpp>
+#include <boost/math/special_functions/hurwitz_zeta.hpp>
 #include <boost/math/special_functions/spheroidal.hpp>
 #include <boost/math/special_functions/struve.hpp>
 #include <boost/math/tools/fft.hpp>
@@ -297,6 +299,10 @@ val power_spectrum_axis(const val& x, const val& shape, double axis)
 EMSCRIPTEN_BINDINGS(boost_math)
 {
    F1(tgamma); F2(tgamma); F1(lgamma); F1(digamma); F1(trigamma); FN(polygamma, int); F1(tgamma1pm1);
+   // of a complex z = re + i im, as [Re, Im]; lgamma_complex is log Gamma(z), continuous off the negative real axis
+#define C1(f) function(#f "_complex", +[](double re, double im) { std::vector<cplx> z{bm::f(cplx(re, im))}; return to_js(z); })
+   C1(tgamma); C1(lgamma); C1(digamma);
+#undef C1
    F2(tgamma_lower); F2(tgamma_ratio); F2(tgamma_delta_ratio);
    F2(gamma_p); F2(gamma_q); F2(gamma_p_inv); F2(gamma_q_inv); F2(gamma_p_derivative);
    F2(beta); F3(beta); F3(betac); F3(ibeta); F3(ibetac); F3(ibeta_inv); F3(ibetac_inv); F3(ibeta_derivative);
@@ -325,6 +331,13 @@ EMSCRIPTEN_BINDINGS(boost_math)
       for (std::size_t k = 0; k < x.size(); ++k)
          z[k] = bm::fresnel_cis(x[k]);
       return to_js(z); });
+   // hurwitz_zeta(s, a) is real; with four arguments, the parts of a complex s and a, it gives [Re, Im], as hurwitz_zeta_1p does
+   // for zeta(1 + eps, a).
+   F2(hurwitz_zeta);
+   function("hurwitz_zeta", +[](double s_re, double s_im, double a_re, double a_im) {
+      std::vector<cplx> z{bm::hurwitz_zeta(cplx(s_re, s_im), cplx(a_re, a_im))}; return to_js(z); });
+   function("hurwitz_zeta_1p", +[](double eps_re, double eps_im, double a_re, double a_im) {
+      std::vector<cplx> z{bm::hurwitz_zeta_1p(cplx(eps_re, eps_im), cplx(a_re, a_im))}; return to_js(z); });
    F3(ellint_rf); F3(ellint_rd); F2(ellint_rc); F3(ellint_rg);
    F2(cyl_bessel_j_prime); F2(cyl_neumann_prime); F2(cyl_bessel_i_prime); F2(cyl_bessel_k_prime);
    // Zeros are numbered m = 1, 2, ...; the order n of gegenbauer and spherical_harmonic_* comes first.

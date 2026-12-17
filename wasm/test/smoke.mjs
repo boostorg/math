@@ -26,6 +26,12 @@ test('special functions', () => {
    close(bm.erfc(5), 1.5374597944280349e-12);
    close(bm.expint(1), 1.8951178163559368);
    close(bm.zeta(3), 1.2020569031595943);
+   close(bm.tgamma_complex(4.5, 0)[0], 11.631728396567452);
+   close(bm.lgamma_complex(0, 1)[1], -1.8724366472624298);
+   close(bm.digamma_complex(0, 1)[0], 0.094650320622476977);
+   close(bm.hurwitz_zeta(3, 1), 1.2020569031595943);
+   close(bm.hurwitz_zeta(3, 0, 1, 0)[0], 1.2020569031595943);
+   close(bm.hurwitz_zeta_1p(1e-20, 0, 1, 0)[0], 1e20);
    close(bm.cyl_bessel_j(2.5, 4), 0.44088497455734117);
    close(bm.cyl_bessel_k(1, 2), 0.13986588181652243);
    close(bm.sph_bessel(3, 2), 0.060722097662874828);

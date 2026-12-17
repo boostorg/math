@@ -20,6 +20,7 @@
 #include <boost/math/tools/precision.hpp>
 #include <boost/math/tools/promotion.hpp>
 #include <boost/math/tools/type_traits.hpp>
+#include <boost/math/tools/complex.hpp>
 #include <boost/math/tools/numeric_limits.hpp>
 #include <boost/math/tools/cstdint.hpp>
 #include <boost/math/tools/assert.hpp>
@@ -2504,9 +2505,18 @@ BOOST_MATH_GPU_ENABLED T gamma_p_derivative_imp(T a, T x, const Policy& pol)
    return f1;
 }
 
+template <class Complex, class Policy>
+Complex complex_tgamma_imp(const Complex& z, const Policy& pol);
+
+template <class T, class Policy>
+inline T tgamma_dispatch(const T& z, const Policy& pol, const BOOST_MATH_NAMESPACE::true_type&)
+{
+   return complex_tgamma_imp(z, pol);
+}
+
 template <class T, class Policy>
 BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T>::type
-   tgamma(T z, const Policy& /* pol */, const BOOST_MATH_NAMESPACE::true_type)
+   tgamma_dispatch(T z, const Policy& /* pol */, const BOOST_MATH_NAMESPACE::false_type&)
 {
    BOOST_FPU_EXCEPTION_GUARD
    typedef typename tools::promote_args<T>::type result_type;
@@ -2519,6 +2529,13 @@ BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T>::type
       policies::discrete_quantile<>,
       policies::assert_undefined<> >::type forwarding_policy;
    return policies::checked_narrowing_cast<result_type, forwarding_policy>(detail::gamma_imp(static_cast<value_type>(z), forwarding_policy(), evaluation_type()), "boost::math::tgamma<%1%>(%1%)");
+}
+
+template <class T, class Policy>
+BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T>::type
+   tgamma(T z, const Policy& pol, const BOOST_MATH_NAMESPACE::true_type)
+{
+   return tgamma_dispatch(z, pol, BOOST_MATH_NAMESPACE::integral_constant<bool, tools::is_complex_type<T>::value>());
 }
 
 template <class T1, class T2, class Policy>
@@ -2550,6 +2567,16 @@ BOOST_MATH_GPU_ENABLED inline tools::promote_args_t<T1, T2>
 }
 
 
+// Complex arguments: defined in <boost/math/special_functions/complex_gamma.hpp>.
+template <class Complex, class Policy>
+Complex complex_lgamma_imp(const Complex& z, const Policy& pol);
+
+template <class T, class Policy>
+inline T lgamma_dispatch(const T& z, const Policy& pol, const BOOST_MATH_NAMESPACE::true_type&)
+{
+   return complex_lgamma_imp(z, pol);
+}
+
 } // namespace detail
 
 BOOST_MATH_EXPORT template <class T, class Policy>
@@ -2577,18 +2604,26 @@ BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T>::type
    return lgamma(z, sign, policies::policy<>());
 }
 
+namespace detail {
+template <class T, class Policy>
+BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T>::type lgamma_dispatch(T x, const Policy& pol, const BOOST_MATH_NAMESPACE::false_type&)
+{
+   return ::BOOST_MATH_NAMESPACE::lgamma(x, nullptr, pol);
+}
+} // namespace detail
+
 BOOST_MATH_EXPORT template <class T, class Policy>
 BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T>::type
    lgamma(T x, const Policy& pol)
 {
-   return ::BOOST_MATH_NAMESPACE::lgamma(x, nullptr, pol);
+   return detail::lgamma_dispatch(x, pol, BOOST_MATH_NAMESPACE::integral_constant<bool, tools::is_complex_type<T>::value>());
 }
 
 BOOST_MATH_EXPORT template <class T>
 BOOST_MATH_GPU_ENABLED inline typename tools::promote_args<T>::type
    lgamma(T x)
 {
-   return ::BOOST_MATH_NAMESPACE::lgamma(x, nullptr, policies::policy<>());
+   return ::BOOST_MATH_NAMESPACE::lgamma(x, policies::policy<>());
 }
 
 BOOST_MATH_EXPORT template <class T, class Policy>
