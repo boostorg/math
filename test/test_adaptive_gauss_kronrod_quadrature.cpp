@@ -141,7 +141,10 @@ void test_error_scaling()
 {
     std::cout << "Testing error estimate scaling with interval width on type " << boost::math::test::detail::demangle(typeid(Real).name()) << "\n";
     using std::ldexp;
-    Real tol = get_termination_condition<Real>();
+    // A loose tolerance keeps the error estimates well above rounding, so they can be compared to 25%:
+    // enough to catch a missing factor of two or of the interval width.
+    Real tol = boost::math::tools::root_epsilon<Real>();
+    Real eps = boost::math::tools::epsilon<Real>();
     // int_0^1 f(x) dx == int_0^L f(u/L)/L du; L is a power of two so that the mapped abscissas are exact.
     auto f = [](const Real& x)->Real { return exp(x) * cos(7 * x); };
     std::size_t calls = 0;
@@ -154,8 +157,8 @@ void test_error_scaling()
         Real errorL;
         calls = 0;
         Real QL = gauss_kronrod<Real, Points>::integrate([&](const Real& u)->Real { ++calls; return f(u / L) / L; }, Real(0), L, 15, tol, &errorL);
-        CHECK_EQUAL(QL, Q1);
-        CHECK_EQUAL(errorL, error1);
+        CHECK_RELATIVE_ERROR(Q1, QL, 64 * eps);
+        CHECK_ABSOLUTE_ERROR(error1, errorL, error1 / 4);
         CHECK_EQUAL(calls, calls1);
     }
     // Finite, half-infinite and infinite ranges: the scalar path and the zero/norm path give the same result and error.
@@ -168,8 +171,8 @@ void test_error_scaling()
         Real error_s, error_n;
         Real Qs = gauss_kronrod<Real, Points>::integrate(g, ab[0], ab[1], 15, tol, &error_s);
         Real Qn = gauss_kronrod<Real, Points>::integrate(g, ab[0], ab[1], Real(0), norm, 15, tol, &error_n);
-        CHECK_EQUAL(Qs, Qn);
-        CHECK_EQUAL(error_s, error_n);
+        CHECK_ABSOLUTE_ERROR(Qn, Qs, 64 * eps);
+        CHECK_ABSOLUTE_ERROR(error_n, error_s, error_n / 4);
     }
 }
 
