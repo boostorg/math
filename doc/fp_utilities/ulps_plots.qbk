@@ -249,6 +249,47 @@ If `BOOST_MATH_USE_LODEPNG` is defined (or `lodepng.h` is included first), [@htt
 otherwise, pass your own encoder to `png_encoder`, or the `write` functions throw `std::logic_error`.
 An example is given [@../../reporting/accuracy/ligamma_ulps_heatmap.cpp here].
 
+[h4 Functions of three variables]
+
+    #include <boost/math/tools/ulps_volume.hpp>
+
+    namespace boost::math::tools {
+
+    template<class F, typename PreciseReal, typename CoarseReal>
+    class ulps_volume {
+    public:
+        // Samples f(x, y, z) at the cell centres of an n[0] x n[1] x n[2] grid on the box [min, max];
+        // a logarithmic axis needs a positive minimum.
+        // The reference is evaluated on threads (0 means all cores), so hi_acc_impl must be thread safe:
+        ulps_volume(F hi_acc_impl, std::array<CoarseReal, 3> const & min, std::array<CoarseReal, 3> const & max,
+                    std::array<size_t, 3> const & n = {64, 64, 64},
+                    std::array<bool, 3> const & log_axis = {false, false, false}, unsigned threads = 0);
+        // Add an implementation to test, which must be thread safe too:
+        template<class G>
+        ulps_volume& add_fn(G g, std::string const & label = "");
+        // The three quantities, for the function added at position fn; valid until the next add_fn:
+        using view = std::mdspan<float const, std::dextents<std::size_t, 3>>;
+        view ulps(std::size_t fn = 0) const;
+        view ulps_envelope(std::size_t fn = 0) const;
+        view error_over_cond(std::size_t fn = 0) const;
+        // The cell centres along an axis:
+        std::vector<CoarseReal> const & abscissas(std::size_t axis) const;
+        // For each function, counts of cells outside 1/2 ulp and outside the envelope, and the worst cells:
+        std::string summary() const;
+    };
+
+    } // namespaces
+
+`ulps_volume` computes the two quantities of `ulps_heatmap` for a function of three variables, at the cell centres of a grid over a box:
+max(½, |ulps|), and max(1, |ulps|/max(½, cond/2)) with cond = /|x f[sub x]/f| + |y f[sub y]/f| + |z f[sub z]/f|/, from finite differences along the grid lines.
+It also computes |relative error|/(ε max(1, cond)), the error over the condition number.
+There are no random probes. Instead of a picture it returns the values, for a volume renderer.
+Cells are classified as above: a bug (NaN, a domain error, a spurious overflow, a mishandled out-of-range value) is stored as 1/ε, which is no correct digits,
+and a cell with nothing to measure (the true value is undefined, or out of range and handled correctly) as NaN, which renderers draw as transparent.
+
+The header requires `std::mdspan`, from C++23. The elements of a view are contiguous, with the last index fastest, so `data_handle()` can be passed to the writer of whatever format the renderer reads.
+An example is given [@../../reporting/accuracy/hypergeometric_1F1_ulps_volume.cpp here].
+
 [heading References]
 
 * Cleve Moler. ['Ulps Plots Reveal Math Function Accuracy], https://blogs.mathworks.com/cleve/2017/01/23/ulps-plots-reveal-math-function-accurary/
