@@ -62,25 +62,15 @@
 
 #include <boost/math/special_functions/detail/lerch_mellin_barnes.hpp>
 
+#include <boost/math/constants/constants.hpp>
+#include <boost/math/policies/error_handling.hpp>
 #include <boost/math/policies/policy.hpp>
 #include <boost/math/special_functions/complex_gamma.hpp>
+#include <boost/math/special_functions/fpclassify.hpp>
 #include <boost/math/special_functions/hurwitz_zeta.hpp>
+#include <boost/math/tools/config.hpp>
 
-namespace lerch_native {
-
-using std::abs;
-using std::ceil;
-using std::exp;
-using std::fabs;
-using std::floor;
-using std::isfinite;
-using std::lround;
-using std::log;
-using std::log1p;
-using std::pow;
-using std::round;
-using std::sin;
-using std::sqrt;
+BOOST_MATH_NAMESPACE_BEGIN namespace detail {
 
 template <class C>
 struct lp_result_t
@@ -104,40 +94,44 @@ struct lerch_impl
    // pi and Euler's constant to the precision of T (Boost.Math constants when Boost is there)
    static T lp_pi_f()
    {
-      return boost::math::constants::pi<T>();
+      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      return constants::pi<T>();
    }
    static T lp_euler_f()
    {
-      return boost::math::constants::euler<T>();
+      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      return constants::euler<T>();
    }
    static T lp_eps_f() { return std::numeric_limits<T>::epsilon(); }
    static T lp_stop_f() { return T(0.05) * std::numeric_limits<T>::epsilon(); } // stops a series: 1.1e-17 for double
 
    static lp_result lp_fail()
    {
+      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
       return {cd(std::numeric_limits<T>::quiet_NaN(), std::numeric_limits<T>::quiet_NaN()), std::numeric_limits<T>::infinity(), std::numeric_limits<T>::infinity(), 0, 0, false};
    }
 
-   // Boost's default policy throws (boost::math::evaluation_error) when a function cannot converge, a pole is hit,
+   // Boost's default policy throws (evaluation_error) when a function cannot converge, a pole is hit,
    // or a domain check fails, instead of returning NaN - this crashed test_lerch_phi_native_near_one.cpp partway
    // through its 18,648 points (17 December 2026: boost::math::hurwitz_zeta<T> threw "did not converge" on one
    // of them, killing the whole run after only 5,435 lines). All four calls below use an ignore_error policy
    // instead, as Nick Thompson's own reporting/accuracy tools do, plus a try/catch as a second line of defence (a
    // stray throw from anywhere else in these should become a failed branch here, not a crashed benchmark).
-   using lp_policy = boost::math::policies::policy<
-       boost::math::policies::evaluation_error<boost::math::policies::ignore_error>,
-       boost::math::policies::domain_error<boost::math::policies::ignore_error>,
-       boost::math::policies::pole_error<boost::math::policies::ignore_error>,
-       boost::math::policies::overflow_error<boost::math::policies::ignore_error>,
-       boost::math::policies::underflow_error<boost::math::policies::ignore_error>>;
+   using lp_policy = policies::policy<
+       policies::evaluation_error<policies::ignore_error>,
+       policies::domain_error<policies::ignore_error>,
+       policies::pole_error<policies::ignore_error>,
+       policies::overflow_error<policies::ignore_error>,
+       policies::underflow_error<policies::ignore_error>>;
 
    static cd lp_nan() { return cd(std::numeric_limits<T>::quiet_NaN(), std::numeric_limits<T>::quiet_NaN()); }
 
    static cd lp_tgamma(cd z)
    {
+      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
       try
       {
-         return boost::math::tgamma(z, lp_policy());
+         return BOOST_MATH_NAMESPACE::tgamma(z, lp_policy());
       }
       catch (...)
       {
@@ -146,9 +140,10 @@ struct lerch_impl
    }
    static cd lp_lgamma(cd z)
    {
+      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
       try
       {
-         return boost::math::lgamma(z, lp_policy());
+         return BOOST_MATH_NAMESPACE::lgamma(z, lp_policy());
       }
       catch (...)
       {
@@ -157,9 +152,10 @@ struct lerch_impl
    }
    static cd lp_digamma(cd z)
    {
+      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
       try
       {
-         return boost::math::digamma(z, lp_policy());
+         return BOOST_MATH_NAMESPACE::digamma(z, lp_policy());
       }
       catch (...)
       {
@@ -168,9 +164,10 @@ struct lerch_impl
    }
    static cd lp_hzeta(cd s, cd a)
    {
+      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
       try
       {
-         return boost::math::hurwitz_zeta(s, a, lp_policy());
+         return BOOST_MATH_NAMESPACE::hurwitz_zeta(s, a, lp_policy());
       }
       catch (...)
       {
@@ -189,6 +186,7 @@ struct lerch_impl
    // ---------------------------------------------------------------------------
    static lp_result lp_direct(cd z, cd s, cd a)
    {
+      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
       constexpr int max_k = 5000;
       cd total(T(0.0), T(0.0)), zk(T(1.0), T(0.0)), big(T(0.0), T(0.0));
       T abs_sum = 0;
@@ -228,6 +226,7 @@ struct lerch_impl
    // ---------------------------------------------------------------------------
    static lp_result lp_erdelyi(cd z, cd s, cd a)
    {
+      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
       constexpr int max_k = 120;
       const cd ln_z = log(z);
       if (abs(a * ln_z) > T(2.0) || abs(z - T(1.0)) > T(0.45))
@@ -303,6 +302,7 @@ struct lerch_impl
    // ---------------------------------------------------------------------------
    static cd lp_eulerian_scaled_ml(int k, cd w, int jmax)
    {
+      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
       const cd log_w = log(w), wm1 = w - T(1.0);
       const int n = k + 1;
       cd total = pow(wm1 / log_w, static_cast<T>(n));
@@ -338,6 +338,7 @@ struct lerch_impl
 
    static lp_result lp_uniform_ml(cd z, cd s, cd a)
    {
+      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
       constexpr int k_max = 40;
       if (!(a.real() > T(0.0)) || abs(a) < T(250.0) || abs(s) > T(0.25) * abs(a))
       {
@@ -385,7 +386,8 @@ struct lerch_impl
    // ---------------------------------------------------------------------------
    static lp_result lp_mellin_barnes(cd z, cd s, cd a)
    {
-      const lerch_detail::mb_result_t<C> r = lerch_detail::lerch_mellin_barnes(z, s, a);
+      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      const mb_result_t<C> r = lerch_mellin_barnes(z, s, a);
       if (!r.ok)
       {
          return lp_fail();
@@ -399,6 +401,7 @@ struct lerch_impl
    // ---------------------------------------------------------------------------
    static lp_result lp_inversion(cd s, cd z, T tol)
    {
+      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
       if (abs(z) <= T(1.0) || (z.imag() == T(0.0) && z.real() >= T(1.0)))
       {
          return lp_fail();
@@ -444,6 +447,7 @@ struct lerch_impl
    // ---------------------------------------------------------------------------
    static lp_result lp_inversion_general(cd z, cd s, cd a, T tol)
    {
+      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
       if (!(a.real() > T(0.0)) || !isfinite(a.imag()) || abs(z) <= T(1.0) || (z.imag() == T(0.0) && z.real() >= T(1.0)))
       {
          return lp_fail();
@@ -573,6 +577,7 @@ struct lerch_impl
    // ---------------------------------------------------------------------------
    static lp_result lp_phi(cd z, cd s, cd a, T tol)
    {
+      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
       if (!(a.real() > T(0.0)) || !isfinite(a.imag()) || !isfinite(z.real()) || !isfinite(z.imag()) || !isfinite(s.real()) || !isfinite(s.imag()))
       {
          return lp_fail();
@@ -685,6 +690,7 @@ struct lerch_impl
 
    static lp_result lp_polylog(cd s, cd z, T tol)
    {
+      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
       lp_result r = lp_phi(z, s, cd(T(1.0), T(0.0)), tol);
       if (r.ok)
       {
@@ -702,90 +708,172 @@ struct lerch_impl
 
 };
 
-// The names of the double version, as before.
-using cd = std::complex<double>;
-using lp_result = lp_result_t<std::complex<double>>;
-constexpr double lp_pi = 3.14159265358979323846264338327950288;
-constexpr double lp_eps = 2.220446049250313e-16;
-inline lp_result lp_fail() { return lerch_impl<std::complex<double>>::lp_fail(); }
-inline lp_result lp_direct(cd z, cd s, cd a) { return lerch_impl<std::complex<double>>::lp_direct(z, s, a); }
-inline lp_result lp_erdelyi(cd z, cd s, cd a) { return lerch_impl<std::complex<double>>::lp_erdelyi(z, s, a); }
-inline lp_result lp_uniform_ml(cd z, cd s, cd a) { return lerch_impl<std::complex<double>>::lp_uniform_ml(z, s, a); }
-inline lp_result lp_mellin_barnes(cd z, cd s, cd a) { return lerch_impl<std::complex<double>>::lp_mellin_barnes(z, s, a); }
-inline lp_result lp_inversion(cd s, cd z, double tol) { return lerch_impl<std::complex<double>>::lp_inversion(s, z, tol); }
-inline lp_result lp_inversion_general(cd z, cd s, cd a, double tol) { return lerch_impl<std::complex<double>>::lp_inversion_general(z, s, a, tol); }
-inline lp_result lp_phi(cd z, cd s, cd a, double tol) { return lerch_impl<std::complex<double>>::lp_phi(z, s, a, tol); }
-inline lp_result lp_polylog(cd s, cd z, double tol) { return lerch_impl<std::complex<double>>::lp_polylog(s, z, tol); }
-
 inline const char* lp_branch_name(int b)
 {
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
    static const char* names[] = {"none", "direct", "erdelyi", "mellin_barnes", "uniform_ml", "inversion", "inversion_general"};
    return (b >= 0 && b <= 6) ? names[b] : "?";
 }
 
 // ---------------------------------------------------------------------------
-// The interface on the real type T of the arguments and of the result: the arithmetic is that of T. Supported: float,
-// double and a long double with at most 64 binary digits (the x87 one). Every tuned constant of the branches is either the
-// one found for double or scaled with the epsilon of T, but it was measured against Arb only for the types listed in the
-// page of the project; any other T (a quad long double, the Boost.Multiprecision types) is refused at compile time.
-// A refused point (no branch answers with an estimate at most tol) gives NaN, not an exception. So does a point whose
-// value is not zero but is outside the range of T (below its smallest normal number or above its largest, which for float
-// happens already at 1e-38: a result of 1e-68 would otherwise come back as 0, a wrong answer that looks like an answer);
-// after #1722 this is the underflow and overflow of hurwitz_zeta, there reported as errors.
+// The working type: T itself, except that float is evaluated in double and the result is rounded to float: the branches estimate
+// their error from epsilon times a cancellation index, which for float does not bound the error at large abs(s) (6 of 314
+// answers were above the tolerance when float was computed in float, measured on 360 points).
 // ---------------------------------------------------------------------------
-// The working type: T itself, except that a type with fewer digits than double (float) is evaluated in double and the result is
-// rounded to T: the branches estimate their error from epsilon times a cancellation index, which for float does not bound the
-// error at large abs(s) (6 of 314 answers were above tolerance when float was computed in float, measured on 360 points).
 template <class T>
 struct lerch_working_type
 {
    using type = typename std::conditional<(std::numeric_limits<T>::digits < 53), double, T>::type;
 };
 
-template <class T>
-inline T lerch_default_tolerance() { return lerch_detail::lerch_default_tol<T>(); }
-
-template <class T>
-inline bool lerch_in_range(const std::complex<T>& v)
+// The evaluation errors of the policy, for a point where no branch answers (3), or whose value is beyond the range of T (4, 5). The
+// value that comes back with a policy that ignores the error is a NaN, or an infinity for an overflow.
+template <class T, class Policy>
+std::complex<T> lerch_raise(int status, const char* function, const Policy& pol)
 {
-   const T m = abs(v);
-   return m == 0 || (m >= (std::numeric_limits<T>::min)() && m <= (std::numeric_limits<T>::max)());
+   T bad = std::numeric_limits<T>::quiet_NaN();
+   if (status == 4)
+   {
+      bad = policies::raise_overflow_error<T>(function, nullptr, pol);
+   }
+   else if (status == 5)
+   {
+      bad = policies::raise_underflow_error<T>(function, nullptr, pol);
+   }
+   else
+   {
+      // with a policy that ignores the error, raise_evaluation_error returns the value it is given: give it a NaN
+      bad = policies::raise_evaluation_error<T>(function, "No branch of the evaluation reaches the tolerance, got %1%.", std::numeric_limits<T>::quiet_NaN(), pol);
+   }
+   return std::complex<T>(bad, bad);
 }
 
-template <class T>
-inline std::complex<T> lerch_phi(std::complex<T> z, std::complex<T> s, std::complex<T> a, T tol = lerch_detail::lerch_default_tol<T>())
+// The domain of the function: finite arguments, Re(a) > 0, and z not a real number >= 1 (the branch cut). A domain error is raised and
+// its value returned through *bad where the arguments are outside it; the function returns true when they are inside.
+template <class T, class Policy>
+bool lerch_domain(const std::complex<T>& z, const std::complex<T>& s, const T& a_re, const T& a_im, const char* function, const Policy& pol, std::complex<T>* bad)
 {
-   static_assert(std::is_floating_point<T>::value && std::numeric_limits<T>::digits <= 64,
-                 "lerch_native: only float, double and an x87 long double are supported (see the comment above)");
+   const auto domain = [&](const char* message, const T& value) {
+      const T v = policies::raise_domain_error<T>(function, message, value, pol);
+      *bad = std::complex<T>(v, v);
+      return false;
+   };
+   if (!(BOOST_MATH_NAMESPACE::isfinite)(z.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(z.imag()))
+   {
+      return domain("z must be finite, but got Re(z) = %1%.", z.real());
+   }
+   if (!(BOOST_MATH_NAMESPACE::isfinite)(s.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(s.imag()))
+   {
+      return domain("s must be finite, but got Re(s) = %1%.", s.real());
+   }
+   if (!(BOOST_MATH_NAMESPACE::isfinite)(a_re) || !(BOOST_MATH_NAMESPACE::isfinite)(a_im) || !(a_re > T(0)))
+   {
+      return domain("Requires Re(a) > 0, but got Re(a) = %1%.", a_re);
+   }
+   if (z.imag() == T(0) && z.real() >= T(1))
+   {
+      return domain("z must not be a real number >= 1 (the branch cut of the function), but got z = %1%.", z.real());
+   }
+   return true;
+}
+
+// Phi(z, s, a) for a complex type with Re(a) > 0: the function of the pull request that takes a real a calls it with a zero imaginary
+// part, and a later one will take a complex a through it. T is float, double or an x87 long double (more digits than that, and the
+// Boost.Multiprecision types, are not measured: see the comments above); float is evaluated in double.
+template <class T, class Policy>
+std::complex<T> lerch_phi_c(const std::complex<T>& z, const std::complex<T>& s, const std::complex<T>& a, const Policy& pol)
+{
    using E = typename lerch_working_type<T>::type;
    using CE = std::complex<E>;
-   const typename lerch_impl<CE>::lp_result r = lerch_impl<CE>::lp_phi(CE(static_cast<E>(z.real()), static_cast<E>(z.imag())), CE(static_cast<E>(s.real()), static_cast<E>(s.imag())),
-                                                                      CE(static_cast<E>(a.real()), static_cast<E>(a.imag())), (std::min)(static_cast<E>(tol), lerch_detail::lerch_default_tol<E>()));
-   const std::complex<T> v(static_cast<T>(r.value.real()), static_cast<T>(r.value.imag()));
-   if (!r.ok || !lerch_in_range<T>(v))
+   static_assert(std::is_floating_point<T>::value && std::numeric_limits<T>::digits <= 64, "boost::math::lerch_phi supports float, double and an x87 long double");
+   constexpr const char* function = "boost::math::lerch_phi<%1%>(%1%, %1%, %1%)";
+   std::complex<T> bad;
+   if (!lerch_domain<T>(z, s, a.real(), a.imag(), function, pol, &bad))
    {
-      return std::complex<T>((std::numeric_limits<T>::quiet_NaN)(), (std::numeric_limits<T>::quiet_NaN)());
+      return bad;
    }
-   return v;
+   const lp_result_t<CE> r = lerch_impl<CE>::lp_phi(CE(static_cast<E>(z.real()), static_cast<E>(z.imag())), CE(static_cast<E>(s.real()), static_cast<E>(s.imag())),
+                                                    CE(static_cast<E>(a.real()), static_cast<E>(a.imag())), lerch_default_tol<E>());
+   if (!r.ok)
+   {
+      return lerch_raise<T>(3, function, pol);
+   }
+   const E m = abs(r.value);
+   if (!(BOOST_MATH_NAMESPACE::isfinite)(m) || m > static_cast<E>((std::numeric_limits<T>::max)()))
+   {
+      return lerch_raise<T>(4, function, pol);
+   }
+   if (m != E(0) && m < static_cast<E>((std::numeric_limits<T>::min)()))
+   {
+      // not zero but below the smallest normal number of T (for float, 1e-38): a result of 1e-68 must not come back as 0
+      return lerch_raise<T>(5, function, pol);
+   }
+   return std::complex<T>(static_cast<T>(r.value.real()), static_cast<T>(r.value.imag()));
 }
 
-template <class T>
-inline std::complex<T> lerch_polylog(std::complex<T> s, std::complex<T> z, T tol = lerch_detail::lerch_default_tol<T>())
+// Li_s(z) = z Phi(z, s, 1)
+template <class T, class Policy>
+std::complex<T> lerch_polylog_c(const std::complex<T>& s, const std::complex<T>& z, const Policy& pol)
 {
-   static_assert(std::is_floating_point<T>::value && std::numeric_limits<T>::digits <= 64,
-                 "lerch_native: only float, double and an x87 long double are supported (see the comment above)");
    using E = typename lerch_working_type<T>::type;
    using CE = std::complex<E>;
-   const typename lerch_impl<CE>::lp_result r = lerch_impl<CE>::lp_polylog(CE(static_cast<E>(s.real()), static_cast<E>(s.imag())), CE(static_cast<E>(z.real()), static_cast<E>(z.imag())),
-                                                                          (std::min)(static_cast<E>(tol), lerch_detail::lerch_default_tol<E>()));
-   const std::complex<T> v(static_cast<T>(r.value.real()), static_cast<T>(r.value.imag()));
-   if (!r.ok || !lerch_in_range<T>(v))
+   static_assert(std::is_floating_point<T>::value && std::numeric_limits<T>::digits <= 64, "boost::math::lerch_polylog supports float, double and an x87 long double");
+   constexpr const char* function = "boost::math::lerch_polylog<%1%>(%1%, %1%)";
+   std::complex<T> bad;
+   if (!lerch_domain<T>(z, s, T(1), T(0), function, pol, &bad))
    {
-      return std::complex<T>((std::numeric_limits<T>::quiet_NaN)(), (std::numeric_limits<T>::quiet_NaN)());
+      return bad;
    }
-   return v;
+   const lp_result_t<CE> r = lerch_impl<CE>::lp_polylog(CE(static_cast<E>(s.real()), static_cast<E>(s.imag())), CE(static_cast<E>(z.real()), static_cast<E>(z.imag())), lerch_default_tol<E>());
+   if (!r.ok)
+   {
+      return lerch_raise<T>(3, function, pol);
+   }
+   const E m = abs(r.value);
+   if (!(BOOST_MATH_NAMESPACE::isfinite)(m) || m > static_cast<E>((std::numeric_limits<T>::max)()))
+   {
+      return lerch_raise<T>(4, function, pol);
+   }
+   if (m != E(0) && m < static_cast<E>((std::numeric_limits<T>::min)()))
+   {
+      return lerch_raise<T>(5, function, pol);
+   }
+   return std::complex<T>(static_cast<T>(r.value.real()), static_cast<T>(r.value.imag()));
 }
 
-} // namespace lerch_native
+} // namespace detail
+
+// ---------------------------------------------------------------------------
+// The Lerch transcendent Phi(z, s, a) = sum_{k >= 0} z^k (a + k)^(-s) for complex z and s and a real a > 0 (the function continued
+// analytically off the unit disc, with the branch cut on the real z >= 1), and the polylogarithm Li_s(z) = z Phi(z, s, 1). T is float,
+// double or long double. The errors are those of the policy: a domain error for z or s that are not finite, a <= 0 and z a real number
+// >= 1; an evaluation error where no method of the function reaches its tolerance (0.25 eps^0.6, 1.0e-10 for double; the points that
+// are refused are listed in the documentation of the project); an overflow or underflow error where the value is beyond the range of T.
+// ---------------------------------------------------------------------------
+BOOST_MATH_EXPORT template <class T, class Policy>
+std::complex<T> lerch_phi(const std::complex<T>& z, const std::complex<T>& s, const T& a, const Policy& pol)
+{
+   return detail::lerch_phi_c(z, s, std::complex<T>(a, T(0)), pol);
+}
+
+BOOST_MATH_EXPORT template <class T>
+std::complex<T> lerch_phi(const std::complex<T>& z, const std::complex<T>& s, const T& a)
+{
+   return lerch_phi(z, s, a, policies::policy<>());
+}
+
+BOOST_MATH_EXPORT template <class T, class Policy>
+std::complex<T> lerch_polylog(const std::complex<T>& s, const std::complex<T>& z, const Policy& pol)
+{
+   return detail::lerch_polylog_c(s, z, pol);
+}
+
+BOOST_MATH_EXPORT template <class T>
+std::complex<T> lerch_polylog(const std::complex<T>& s, const std::complex<T>& z)
+{
+   return lerch_polylog(s, z, policies::policy<>());
+}
+
+BOOST_MATH_NAMESPACE_END
 
 #endif
