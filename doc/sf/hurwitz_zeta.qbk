@@ -50,15 +50,15 @@ with respect to `s` and `a`. For `double`, over a 64[super 3] grid of `Re s` in 
 [table
 [[`Im a`][Answered][Within 4][Within 10][Worst]]
 [[0][100%][99.98%][99.99%][30.5]]
-[[2][99.95%][99.3%][99.7%][284]]
+[[2][100%][99.2%][99.7%][350]]
 ]
 
 The function estimates its own relative error from the cancellation of its terms, and raises an evaluation error
-when the estimate is above `epsilon^0.6`. A result outside the range of `T` raises the overflow or the underflow error.
+when the estimate is above the square root of epsilon. A result outside the range of `T` raises the overflow or the underflow error.
 
 [h4 Implementation]
 
-The function is computed in the arithmetic of `T` (`float` in `double`) by the Euler-Maclaurin formula: `N` terms of the series,
+The function is computed in the arithmetic of `T` by the Euler-Maclaurin formula: `N` terms of the series,
 then `w^(1-s)/(s-1) + w^(-s)/2` and the Bernoulli series, with `w = a + N` and `abs(w)` of about `abs(s)/2 + 4`.
 
 For `Re s < 0` and small `a` the terms of that formula cancel. There, for `float`, `double` and `long double`, the function

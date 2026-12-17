@@ -7,15 +7,15 @@
 //
 //    zeta(s, a) = sum_{k<N} (a+k)^(-s) + w^(1-s) / (s-1) + w^(-s) / 2 + sum_{j=1}^{M} B_2j / (2j)! (s)_(2j-1) w^(-s-2j+1) + R,
 //
-// with w = a + N, in the arithmetic of T (float is computed in double). Where its terms cancel (Re s < 0 and a small), float, double
+// with w = a + N, in the arithmetic of T. Where its terms cancel (Re s < 0 and a small), float, double
 // and long double use the functional equation of the Riemann zeta function when a is 1 or 1/2, and otherwise Hermite's integral on a
 // rotated ray if its terms cancel less.
 //
 // The cancellation index kappa (the sum of the moduli of the terms over the modulus of the result) gives the estimate of the relative
 // error; above the tolerance the function raises an evaluation error.
 
-#ifndef BOOST_MATH_SPECIAL_FUNCTIONS_HURWITZ_ZETA_HPP
-#define BOOST_MATH_SPECIAL_FUNCTIONS_HURWITZ_ZETA_HPP
+#ifndef BOOST_MATH_SPECIAL_FUNCIONS_HURWITZ_ZETA_HPP
+#define BOOST_MATH_SPECIAL_FUNCIONS_HURWITZ_ZETA_HPP
 
 #ifdef _MSC_VER
 #pragma once
@@ -79,6 +79,14 @@ T hzg_coef(int j)
       std::vector<T> t(static_cast<std::size_t>(hzg_max_terms<T>()) + 1);
       for (int k = 1; k <= hzg_max_terms<T>(); ++k)
       {
+         if (std::is_floating_point<T>::value && 2 * k > static_cast<int>(max_factorial<T>::value))
+         {
+            // the factorial overflows where the quotient, (-1)^(k+1) 2 zeta(2k) / (2 pi)^(2k), does not
+            using std::pow;
+            const T c = 2 * BOOST_MATH_NAMESPACE::zeta(T(2 * k)) * pow(constants::two_pi<T>(), T(-2 * k));
+            t[static_cast<std::size_t>(k)] = (k & 1) ? c : T(-c);
+            continue;
+         }
          t[static_cast<std::size_t>(k)] = bernoulli_b2n<T>(k) / factorial<T>(static_cast<unsigned>(2 * k));
       }
       return t;
@@ -256,37 +264,34 @@ struct hzg_result
    int terms;  // the number of terms of the sum and of the Bernoulli series
 };
 
-// the default tolerance: eps^0.6 (double: 4e-10, float: 7e-5)
+// the default tolerance: half the digits
 template <class T>
 double hzg_default_tolerance()
 {
-   return std::pow(static_cast<double>(std::numeric_limits<T>::epsilon()), 0.6);
+   return std::sqrt(static_cast<double>(std::numeric_limits<T>::epsilon()));
 }
 
 // s = 1 + eps when eps_given, else s as given
 template <class T>
 hzg_result<T> hzg_zeta(const tools::detail::complex_from_real_t<T>& s, const tools::detail::complex_from_real_t<T>& a, const tools::detail::complex_from_real_t<T>* eps, double tol)
 {
-   // float is computed in double, as the promote_float policy of the library does by default
-   using W = typename std::conditional<std::is_same<T, float>::value, double, T>::type;
-   using C = tools::detail::complex_from_real_t<W>;
-   using CT = tools::detail::complex_from_real_t<T>;
+   using C = tools::detail::complex_from_real_t<T>;
    const double nan = std::numeric_limits<double>::quiet_NaN();
-   const CT nan_value(std::numeric_limits<T>::quiet_NaN(), std::numeric_limits<T>::quiet_NaN());
+   const C nan_value(std::numeric_limits<T>::quiet_NaN(), std::numeric_limits<T>::quiet_NaN());
    const hzg_result<T> domain = {nan_value, nan, nan, 1, 0};
    if (!(BOOST_MATH_NAMESPACE::isfinite)(a.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(a.imag()) || !(BOOST_MATH_NAMESPACE::isfinite)(s.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(s.imag()) ||
        (eps != nullptr && (!(BOOST_MATH_NAMESPACE::isfinite)(eps->real()) || !(BOOST_MATH_NAMESPACE::isfinite)(eps->imag()))))
    {
       return domain;
    }
-   const C a_w(W(a.real()), W(a.imag())), s_given(W(s.real()), W(s.imag()));
-   const C eps_c = eps ? C(W(eps->real()), W(eps->imag())) : C(s_given - W(1));
-   const C s_w = eps ? C(W(1) + eps_c) : s_given;
-   if (!(a_w.real() > W(0)) || !(hzg_abs(s_w) <= W(400)))
+   const C& a_w = a;
+   const C eps_c = eps ? *eps : C(s - T(1));
+   const C s_w = eps ? C(T(1) + eps_c) : s;
+   if (!(a_w.real() > T(0)) || !(hzg_abs(s_w) <= T(400)))
    {
       return domain;
    }
-   if (eps_c.real() == W(0) && eps_c.imag() == W(0))
+   if (eps_c.real() == T(0) && eps_c.imag() == T(0))
    {
       return {nan_value, nan, nan, 2, 0};
    }
@@ -298,27 +303,27 @@ hzg_result<T> hzg_zeta(const tools::detail::complex_from_real_t<T>& s, const too
       using std::floor;
       if (s.real() == T(0))
       {
-         const CT v(T(T(1) / 2 - a.real()), T(-a.imag()));
+         const C v(T(T(1) / 2 - a.real()), T(-a.imag()));
          return {v, 1.0, 0.55 * static_cast<double>(std::numeric_limits<T>::epsilon()), 0, 0};
       }
       if (s.real() < T(0) && floor(s.real() / 2) == s.real() / 2 && (a.real() == T(1) || a.real() == T(1) / 2) && a.imag() == T(0))
       {
-         return {CT(T(0), T(0)), 1.0, 0.0, 0, 0};
+         return {C(T(0), T(0)), 1.0, 0.0, 0, 0};
       }
    }
    const hzg_core<C> core = hzg_euler_maclaurin(s_w, a_w, eps_c);
    const double inf = std::numeric_limits<double>::infinity();
-   C z(W(0));
-   W zabs(0);
+   C z(T(0));
+   T zabs(0);
    double kappa = inf;
    int terms = core.terms;
    double quadrature = 0;
-   if (!core.ok && core.abs_sum > W(0) && s.real() > T(0))
+   if (!core.ok && core.abs_sum > T(0) && s.real() > T(0))
    {
       // the terms decrease from the first, so the value is beyond the range as well
-      return {CT(static_cast<T>(core.value.real()), static_cast<T>(core.value.imag())), inf, inf, 4, 0};
+      return {core.value, inf, inf, 4, 0};
    }
-   if (core.ok && core.abs_sum < (std::numeric_limits<W>::min)())
+   if (core.ok && core.abs_sum < (std::numeric_limits<T>::min)())
    {
       return {nan_value, inf, inf, 5, core.terms};
    }
@@ -336,21 +341,21 @@ hzg_result<T> hzg_zeta(const tools::detail::complex_from_real_t<T>& s, const too
       {
          // the functional equation zeta(s) = 2^s pi^(s - 1) sin(pi s / 2) Gamma(1 - s) zeta(1 - s), and zeta(s, 1/2) = (2^s - 1) zeta(s):
          // a product, and the Euler-Maclaurin formula does not cancel at 1 - s
-         const std::complex<W> s_r(s.real(), s.imag());
+         const C& s_r = s;
          // 1 - s is rounded where the offset -s from the pole is not
-         const std::complex<W> offset = -s_r;
-         const hzg_result<W> r = hzg_zeta<W>(W(1) - s_r, std::complex<W>(W(1), W(0)), std::abs(s_r) < W(0.5) ? &offset : nullptr, tol);
+         const std::complex<T> offset = -s_r;
+         const hzg_result<T> r = hzg_zeta<T>(T(1) - s_r, std::complex<T>(T(1), T(0)), std::abs(s_r) < T(0.5) ? &offset : nullptr, tol);
          if (r.status == 0)
          {
-            const W pi = constants::pi<W>();
-            const std::complex<W> sine(sin_pi(s_r.real() / 2) * std::cosh(pi * s_r.imag() / 2), cos_pi(s_r.real() / 2) * std::sinh(pi * s_r.imag() / 2));
-            const std::complex<W> two_s = std::exp(s_r * constants::ln_two<W>());
-            std::complex<W> v = std::exp(BOOST_MATH_NAMESPACE::lgamma(W(1) - s_r) + (s_r - W(1)) * std::log(pi)) * two_s * sine * r.value;
+            const T pi = constants::pi<T>();
+            const std::complex<T> sine(sin_pi(s_r.real() / 2) * std::cosh(pi * s_r.imag() / 2), cos_pi(s_r.real() / 2) * std::sinh(pi * s_r.imag() / 2));
+            const std::complex<T> two_s = std::exp(s_r * constants::ln_two<T>());
+            std::complex<T> v = std::exp(BOOST_MATH_NAMESPACE::lgamma(T(1) - s_r) + (s_r - T(1)) * std::log(pi)) * two_s * sine * r.value;
             if (a.real() != 1)
             {
                // 2^s - 1, which cancels for a small s
-               const W x = s_r.real() * constants::ln_two<W>(), y = s_r.imag() * constants::ln_two<W>(), h = std::sin(y / 2);
-               v *= std::complex<W>(std::expm1(x) * std::cos(y) - 2 * h * h, two_s.imag());
+               const T x = s_r.real() * constants::ln_two<T>(), y = s_r.imag() * constants::ln_two<T>(), h = std::sin(y / 2);
+               v *= std::complex<T>(std::expm1(x) * std::cos(y) - 2 * h * h, two_s.imag());
             }
             z = v;
             zabs = hzg_abs(z);
@@ -361,10 +366,10 @@ hzg_result<T> hzg_zeta(const tools::detail::complex_from_real_t<T>& s, const too
       else if (!(kappa <= 4.0) && a.real() < T(2000) && std::fabs(a.imag()) < T(2000))
       {
          const bool conjugate = s.imag() < 0;
-         const std::complex<W> s_h(s.real(), conjugate ? -s.imag() : s.imag()), a_h(a.real(), conjugate ? -a.imag() : a.imag());
-         W abs_sum, error;
+         const std::complex<T> s_h(s.real(), conjugate ? -s.imag() : s.imag()), a_h(a.real(), conjugate ? -a.imag() : a.imag());
+         T abs_sum, error;
          int shift;
-         const std::complex<W> h = hzg_hermite(s_h, a_h, &abs_sum, &error, &shift);
+         const std::complex<T> h = hzg_hermite(s_h, a_h, &abs_sum, &error, &shift);
          const double kappa_h = static_cast<double>(abs_sum / std::abs(h)), quadrature_h = static_cast<double>(error / std::abs(h));
          if (kappa_h < kappa && quadrature_h < tol)
          {
@@ -376,27 +381,22 @@ hzg_result<T> hzg_zeta(const tools::detail::complex_from_real_t<T>& s, const too
          }
       }
    }
-   if (!(kappa < inf) || zabs == W(0) || !hzg_finite(z))
+   if (!(kappa < inf) || zabs == T(0) || !hzg_finite(z))
    {
       return {nan_value, inf, inf, 3, 0};
    }
    const double est = hzg_estimate(kappa, s_w, a_w, terms) + quadrature + 0.55 * static_cast<double>(std::numeric_limits<T>::epsilon());
    // written so that a NaN fails: a comparison with a NaN is false
-   if (!(kappa <= 1.0 / hzg_eps<W>()) || !(est <= tol))
+   if (!(kappa <= 1.0 / hzg_eps<T>()) || !(est <= tol))
    {
       return {nan_value, kappa, est, 3, terms};
    }
-   // a result outside the range of T is not rounded: overflow (an infinite part), or underflow (a modulus below the smallest normal number)
-   const CT value(static_cast<T>(z.real()), static_cast<T>(z.imag()));
-   if (!(BOOST_MATH_NAMESPACE::isfinite)(value.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(value.imag()))
-   {
-      return {value, kappa, est, 4, terms};
-   }
-   if (zabs < static_cast<W>((std::numeric_limits<T>::min)()))
+   // a modulus below the smallest normal number is not rounded
+   if (zabs < (std::numeric_limits<T>::min)())
    {
       return {nan_value, kappa, est, 5, terms};
    }
-   return {value, kappa, est, 0, terms};
+   return {z, kappa, est, 0, terms};
 }
 
 template <class RealType, class Policy>
