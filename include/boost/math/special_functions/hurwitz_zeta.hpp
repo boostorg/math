@@ -188,7 +188,8 @@ std::complex<T> hzg_hermite(std::complex<T> s, std::complex<T> a, T* abs_sum, T*
 {
    using std::abs;
    using C = std::complex<T>;
-   static const quadrature::exp_sinh<T> integrator;
+   // an integral that fails is not taken: the caller looks at its error estimate
+   static const quadrature::exp_sinh<T, policies::policy<policies::domain_error<policies::ignore_error>, policies::evaluation_error<policies::ignore_error>>> integrator;
    // Re a in (c, c + 1] with c = floor(abs(Im a)), so that the branch points are at least 45 degrees from the real axis
    const int m = static_cast<int>(std::ceil(a.real())) - 1 - static_cast<int>(std::fabs(a.imag()));
    *terms = std::abs(m);

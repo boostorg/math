@@ -109,6 +109,7 @@ CASES = [
     ("expint", (1.5,), mp.ei),
     ("expint", (3, 1.5), mp.expint),
     ("zeta", (2.5,), mp.zeta),
+    ("hurwitz_zeta", (2.5, 0.75), mp.zeta),
     ("owens_t", (0.5, 0.75), owens_t),
     ("lambert_w0", (1.5,), lambda z: mp.lambertw(z, 0)),
     ("lambert_wm1", (-0.2,), lambda z: mp.lambertw(z, -1)),
@@ -262,6 +263,12 @@ def test_scalar_value(case):
     else:
         want = ref(*[mp.mpf(a) if isinstance(a, float) else a for a in args])
         assert close(got, want), (got, want)
+
+
+def test_hurwitz_zeta_complex():
+    s, a = 2.5 - 3j, 0.75 + 0.5j
+    assert close(bm.hurwitz_zeta(s, a), mp.zeta(s, a))
+    assert close(bm.hurwitz_zeta_1p(1e-20j, a), 1 / mp.mpc(0, 1e-20) - mp.digamma(a))
 
 
 @pytest.mark.parametrize("case", [c for c in CASES if c[0] != "hypergeometric_pFq"], ids=case_id)

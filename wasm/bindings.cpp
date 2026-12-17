@@ -8,6 +8,7 @@
 
 #include <boost/math/distributions.hpp>
 #include <boost/math/special_functions.hpp>
+#include <boost/math/special_functions/hurwitz_zeta.hpp>
 #include <boost/math/special_functions/spheroidal.hpp>
 #include <boost/math/special_functions/struve.hpp>
 #include <boost/math/tools/fft.hpp>
@@ -263,6 +264,13 @@ EMSCRIPTEN_BINDINGS(boost_math)
       for (std::size_t k = 0; k < x.size(); ++k)
          z[k] = bm::fresnel_cis(x[k]);
       return to_js(z); });
+   // hurwitz_zeta(s, a) is real; with four arguments, the parts of a complex s and a, it gives [Re, Im], as hurwitz_zeta_1p does
+   // for zeta(1 + eps, a).
+   F2(hurwitz_zeta);
+   function("hurwitz_zeta", +[](double s_re, double s_im, double a_re, double a_im) {
+      std::vector<cplx> z{bm::hurwitz_zeta(cplx(s_re, s_im), cplx(a_re, a_im))}; return to_js(z); });
+   function("hurwitz_zeta_1p", +[](double eps_re, double eps_im, double a_re, double a_im) {
+      std::vector<cplx> z{bm::hurwitz_zeta_1p(cplx(eps_re, eps_im), cplx(a_re, a_im))}; return to_js(z); });
    F3(ellint_rf); F3(ellint_rd); F2(ellint_rc); F3(ellint_rg);
    F2(cyl_bessel_j_prime); F2(cyl_neumann_prime); F2(cyl_bessel_i_prime); F2(cyl_bessel_k_prime);
    // Zeros are numbered m = 1, 2, ...; the order n of gegenbauer and spherical_harmonic_* comes first.
