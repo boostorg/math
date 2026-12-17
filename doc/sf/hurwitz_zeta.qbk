@@ -9,26 +9,22 @@
    namespace boost{ namespace math{
 
    template <class T>
-   std::complex<T> hurwitz_zeta(std::complex<T> s, std::complex<T> a);
+   T hurwitz_zeta(const T& s, const T& a);
 
    template <class T, class ``__Policy``>
-   std::complex<T> hurwitz_zeta(std::complex<T> s, std::complex<T> a, const ``__Policy``&);
+   T hurwitz_zeta(const T& s, const T& a, const ``__Policy``&);
 
-   template <class T>
-   T hurwitz_zeta(T s, T a);
+   template <class Complex>
+   Complex hurwitz_zeta_near_one(const Complex& eps, const Complex& a);
 
-   template <class T, class ``__Policy``>
-   T hurwitz_zeta(T s, T a, const ``__Policy``&);
-
-   template <class T>
-   std::complex<T> hurwitz_zeta_near_one(std::complex<T> eps, std::complex<T> a);
-
-   template <class T, class ``__Policy``>
-   std::complex<T> hurwitz_zeta_near_one(std::complex<T> eps, std::complex<T> a, const ``__Policy``&);
+   template <class Complex, class ``__Policy``>
+   Complex hurwitz_zeta_near_one(const Complex& eps, const Complex& a, const ``__Policy``&);
 
    }} // namespaces
 
-`T` is any real floating-point type: `float`, `double`, `long double` or a type of Boost.Multiprecision. The header requires C++17.
+`T` is a real floating-point type or a complex one: `std::complex` of `float`, `double` or `long double`, or a complex type of
+Boost.Multiprecision such as `cpp_complex_50`. A real multiprecision type needs the header of its complex type as well,
+for example `<boost/multiprecision/cpp_complex.hpp>` for `cpp_bin_float_50`. The header requires C++17.
 
 [optional_policy]
 

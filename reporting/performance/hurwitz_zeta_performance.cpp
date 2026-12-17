@@ -30,6 +30,7 @@
 #include <boost/math/special_functions/hurwitz_zeta.hpp>
 #include <boost/math/special_functions/zeta.hpp>
 #include <boost/multiprecision/cpp_bin_float.hpp>
+#include <boost/multiprecision/cpp_complex.hpp>
 
 namespace {
 
@@ -49,8 +50,8 @@ double log_uniform(std::mt19937_64& g, double lo, double hi) { return std::exp(u
 template <class T>
 struct inputs
 {
-   std::vector<std::complex<T>> s;
-   std::vector<std::complex<T>> a;
+   std::vector<boost::math::tools::detail::complex_from_real_t<T>> s;
+   std::vector<boost::math::tools::detail::complex_from_real_t<T>> a;
 };
 
 template <class T>
@@ -95,14 +96,14 @@ inputs<T> make_inputs(int d)
       {
          sr = 2.5;
       }
-      in.s.push_back(std::complex<T>(static_cast<T>(sr), static_cast<T>(si)));
-      in.a.push_back(std::complex<T>(static_cast<T>(ar), static_cast<T>(ai)));
+      in.s.push_back(boost::math::tools::detail::complex_from_real_t<T>(static_cast<T>(sr), static_cast<T>(si)));
+      in.a.push_back(boost::math::tools::detail::complex_from_real_t<T>(static_cast<T>(ar), static_cast<T>(ai)));
    }
    return in;
 }
 
-template <class T>
-bool finite_value(const std::complex<T>& v)
+template <class C>
+bool finite_value(const C& v)
 {
    return (boost::math::isfinite)(v.real()) && (boost::math::isfinite)(v.imag());
 }
@@ -114,7 +115,7 @@ void complex_arguments(benchmark::State& state, int d)
    std::size_t i = 0, answered = 0, total = 0;
    for (auto _ : state)
    {
-      std::complex<T> v = boost::math::hurwitz_zeta(in.s[i], in.a[i], ignore_all());
+      boost::math::tools::detail::complex_from_real_t<T> v = boost::math::hurwitz_zeta(in.s[i], in.a[i], ignore_all());
       benchmark::DoNotOptimize(v);
       answered += finite_value(v) ? 1 : 0;
       ++total;
@@ -146,7 +147,7 @@ void near_one(benchmark::State& state, int d)
    std::size_t i = 0, answered = 0, total = 0;
    for (auto _ : state)
    {
-      std::complex<T> v = boost::math::hurwitz_zeta_near_one(in.s[i], in.a[i], ignore_all());
+      boost::math::tools::detail::complex_from_real_t<T> v = boost::math::hurwitz_zeta_near_one(in.s[i], in.a[i], ignore_all());
       benchmark::DoNotOptimize(v);
       answered += finite_value(v) ? 1 : 0;
       ++total;

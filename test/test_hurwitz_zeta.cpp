@@ -19,6 +19,7 @@
 #include <boost/math/policies/policy.hpp>
 #include <boost/math/special_functions/hurwitz_zeta.hpp>
 #include <boost/multiprecision/cpp_bin_float.hpp>
+#include <boost/multiprecision/cpp_complex.hpp>
 
 #include "hurwitz_zeta_data.ipp"
 #include "hurwitz_zeta_mp_data.ipp"
@@ -98,12 +99,11 @@ void test_float_table()
    std::cout << "FLOAT answered " << answered << "\n";
 }
 
-// the modulus in the type T: std::abs of a complex number needs std::hypot(T, T), which a multiprecision type does not have in libc++
-template <class T>
-T cabs_t(const std::complex<T>& z)
+template <class C>
+boost::math::tools::detail::real_from_complex_t<C> cabs_t(const C& z)
 {
-   using std::sqrt;
-   return sqrt(z.real() * z.real() + z.imag() * z.imag());
+   using std::abs;
+   return abs(z);
 }
 
 template <class T, std::size_t N>
@@ -114,14 +114,14 @@ void test_mp_table(const char* name, const hz_mp_row (&data)[N], int min_answere
    double worst_over_est = 0;
    for (const auto& row : data)
    {
-      const std::complex<T> a(T(row.a_re), T(row.a_im));
+      const boost::math::tools::detail::complex_from_real_t<T> a(T(row.a_re), T(row.a_im));
       const T zr = parse<T>(row.z_re), zi = parse<T>(row.z_im);
-      const std::complex<T> ref(zr, zi);
-      std::complex<T> s(T(row.s_re), T(row.s_im));
-      std::complex<T> e(T(row.eps_re), T(row.eps_im));
+      const boost::math::tools::detail::complex_from_real_t<T> ref(zr, zi);
+      boost::math::tools::detail::complex_from_real_t<T> s(T(row.s_re), T(row.s_im));
+      boost::math::tools::detail::complex_from_real_t<T> e(T(row.eps_re), T(row.eps_im));
       if (row.near_pole)
       {
-         s = std::complex<T>(T(1), T(0)) + e;
+         s = boost::math::tools::detail::complex_from_real_t<T>(T(1), T(0)) + e;
       }
       const auto r = hzg_zeta<T>(s, a, row.near_pole ? &e : nullptr, boost::math::detail::hzg_default_tolerance<T>());
       if (r.status != 0)
@@ -160,7 +160,7 @@ void test_errors()
    CHECK_NAN(hurwitz_zeta(std::complex<float>(-150.0f, 20.0f), std::complex<float>(40.0f, 0.0f), ignore_all()).real());
    using R = boost::multiprecision::cpp_bin_float_50;
    CHECK_TRUE((boost::math::isnan)(hurwitz_zeta(R(2), R(-1), ignore_all())));
-   CHECK_TRUE((boost::math::isnan)(hurwitz_zeta(std::complex<R>(R(-300), R(300)), std::complex<R>(R(1), R(0)), ignore_all()).real()));
+   CHECK_TRUE((boost::math::isnan)(hurwitz_zeta(boost::math::tools::detail::complex_from_real_t<R>(R(-300), R(300)), boost::math::tools::detail::complex_from_real_t<R>(R(1), R(0)), ignore_all()).real()));
    CHECK_THROW(hurwitz_zeta(2.0L, -1.0L), std::domain_error);
 }
 
@@ -294,9 +294,9 @@ void test_functional_equation()
          {
             const std::complex<double> v = hurwitz_zeta(std::complex<double>(re, im), std::complex<double>(a, 0.0));
             // a looser tolerance than the default of the type: 20 digits are enough for a double
-            const auto r = boost::math::detail::hzg_zeta<R>(std::complex<R>(R(re), R(im)), std::complex<R>(R(a), R(0)), nullptr, 1e-20);
+            const auto r = boost::math::detail::hzg_zeta<R>(boost::math::tools::detail::complex_from_real_t<R>(R(re), R(im)), boost::math::tools::detail::complex_from_real_t<R>(R(a), R(0)), nullptr, 1e-20);
             CHECK_EQUAL(r.status, 0);
-            const std::complex<R> ref = r.value;
+            const boost::math::tools::detail::complex_from_real_t<R> ref = r.value;
             const std::complex<double> expected(static_cast<double>(ref.real()), static_cast<double>(ref.imag()));
             // the conditioning in s grows like abs(s) ln abs(s)
             CHECK_LE(std::abs(v - expected) / std::abs(expected), 32 * eps * (1 + std::abs(std::complex<double>(re, im))));

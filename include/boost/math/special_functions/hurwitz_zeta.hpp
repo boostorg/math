@@ -44,80 +44,24 @@
 #include <boost/math/special_functions/complex_gamma.hpp>
 #include <boost/math/special_functions/factorials.hpp>
 #include <boost/math/special_functions/fpclassify.hpp>
+#include <boost/math/special_functions/sign.hpp>
+#include <boost/math/tools/complex.hpp>
+#include <boost/math/tools/detail/complex_from_real.hpp>
 
 BOOST_MATH_NAMESPACE_BEGIN namespace detail {
 
-// A complex number of the working type: std::complex is specified for float, double and long double alone.
-template <class T>
-struct hzg_complex
+// the modulus, as the real type
+template <class C>
+tools::detail::real_from_complex_t<C> hzg_abs(const C& z)
 {
-   T re, im;
-   hzg_complex(const T& r = T(0), const T& i = T(0)) : re(r), im(i) {}
-   template <class U>
-   explicit hzg_complex(const std::complex<U>& z) : re(z.real()), im(z.imag()) {}
-   friend hzg_complex operator+(const hzg_complex& a, const hzg_complex& b) { return {a.re + b.re, a.im + b.im}; }
-   friend hzg_complex operator-(const hzg_complex& a, const hzg_complex& b) { return {a.re - b.re, a.im - b.im}; }
-   friend hzg_complex operator-(const hzg_complex& a) { return {-a.re, -a.im}; }
-   friend hzg_complex operator*(const hzg_complex& a, const hzg_complex& b) { return {a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re}; }
-   friend hzg_complex operator*(const hzg_complex& a, const T& b) { return {a.re * b, a.im * b}; }
-   // the divisor is scaled by a power of two so that its larger part is in [0.5, 1): the square of a small or large divisor
-   // underflows or overflows, and the quotient does not
-   friend hzg_complex operator/(const hzg_complex& a, const hzg_complex& b)
-   {
-      using std::fabs;
-      using std::frexp;
-      using std::ldexp;
-      const T m = (std::max)(fabs(b.re), fabs(b.im));
-      int e = 0;
-      if (m > T(0) && (BOOST_MATH_NAMESPACE::isfinite)(m))
-      {
-         frexp(m, &e);
-      }
-      const T br = ldexp(b.re, -e), bi = ldexp(b.im, -e);
-      const T den = br * br + bi * bi;
-      return {ldexp((a.re * br + a.im * bi) / den, -e), ldexp((a.im * br - a.re * bi) / den, -e)};
-   }
-   bool finite() const { return (BOOST_MATH_NAMESPACE::isfinite)(re) && (BOOST_MATH_NAMESPACE::isfinite)(im); }
-};
-
-template <class T>
-hzg_complex<T> hzg_exp(const hzg_complex<T>& a)
-{
-   using std::exp;
-   using std::cos;
-   using std::sin;
-   const T e = exp(a.re);
-   return {e * cos(a.im), e * sin(a.im)};
+   using std::abs;
+   return abs(z);
 }
 
-// the modulus, scaled so that it is not lost outside the range of the squares
-template <class T>
-T hzg_abs(const hzg_complex<T>& a)
+template <class C>
+bool hzg_finite(const C& z)
 {
-   using std::fabs;
-   using std::sqrt;
-   const T m = (std::max)(fabs(a.re), fabs(a.im));
-   if (m == T(0))
-   {
-      return T(0);
-   }
-   const T x = a.re / m, y = a.im / m;
-   return m * sqrt(x * x + y * y);
-}
-
-template <class T>
-hzg_complex<T> hzg_log(const hzg_complex<T>& w)
-{
-   using std::fabs;
-   using std::log;
-   using std::atan2;
-   const T m = (std::max)(fabs(w.re), fabs(w.im));
-   if (m == T(0))
-   {
-      return {-std::numeric_limits<T>::infinity(), atan2(w.im, w.re)};
-   }
-   const T x = w.re / m, y = w.im / m;
-   return {log(m) + log(x * x + y * y) / 2, atan2(w.im, w.re)};
+   return (BOOST_MATH_NAMESPACE::isfinite)(z.real()) && (BOOST_MATH_NAMESPACE::isfinite)(z.imag());
 }
 
 // max_bernoulli_b2n<T>::value is the size of the table that Boost has precomputed, not a limit of bernoulli_b2n<T>(k)
@@ -152,61 +96,63 @@ double hzg_eps()
 // The estimate of the relative error, eps kappa (c_1 + c_2 abs(s) L): the second term is the error of exp(-s log(a + k)), and L is the
 // larger of the logarithm of the largest a + k and of that of a small a. On the 136 calibration points of long double, cpp_bin_float_50
 // and cpp_bin_float_100 the largest error over eps kappa (1 + abs(s) L) was 1.3, 4.3 and 4.4; c = 15 is about 3.4 times the largest.
-template <class T>
-double hzg_estimate(double kappa, const hzg_complex<T>& s, const hzg_complex<T>& a, int terms)
+template <class C>
+double hzg_estimate(double kappa, const C& s, const C& a, int terms)
 {
    using std::fabs;
    using std::log;
+   using T = tools::detail::real_from_complex_t<C>;
    const T m = hzg_abs(a);
-   const double up = static_cast<double>(log(m + T(terms + 1)));
+   const double up = static_cast<double>(log(T(m + (terms + 1))));
    const double down = m > T(0) ? static_cast<double>(fabs(log(m))) : 0.0;
    return 15.0 * hzg_eps<T>() * kappa * (1.0 + static_cast<double>(hzg_abs(s)) * (std::max)(up, down));
 }
 
-template <class T>
+template <class C>
 struct hzg_core
 {
-   hzg_complex<T> value;
-   T abs_sum;
+   C value;
+   tools::detail::real_from_complex_t<C> abs_sum;
    int terms;
    bool ok;
 };
 
 // The Euler-Maclaurin formula; eps = s - 1 is given apart, so that it is exact when abs(eps) is below the unit roundoff
-template <class T>
-hzg_core<T> hzg_euler_maclaurin(const hzg_complex<T>& s, const hzg_complex<T>& a, const hzg_complex<T>& eps)
+template <class C>
+hzg_core<C> hzg_euler_maclaurin(const C& s, const C& a, const C& eps)
 {
-   using C = hzg_complex<T>;
-   const hzg_core<T> bad = {C(), T(0), 0, false};
+   using std::exp;
+   using std::log;
+   using T = tools::detail::real_from_complex_t<C>;
+   const hzg_core<C> bad = {C(), T(0), 0, false};
    const T stop = static_cast<T>(0.1 * hzg_eps<T>());
    const double abs_s = static_cast<double>(hzg_abs(s));
    // the forward sum stops where the Bernoulli series converges, abs(a + n) of about abs(s) / 2 + 4: a longer sum only adds cancellation
    int n = static_cast<int>((std::max)(0.0, std::ceil((std::max)(10.0, abs_s / 2.0 + 4.0) - static_cast<double>(hzg_abs(a)))));
-   C partial;
+   C partial(T(0));
    int k_done = 0;
    T abs_sum(0);
    for (int attempt = 0; attempt < 14; ++attempt)
    {
       for (; k_done < n; ++k_done)
       {
-         const C t = hzg_exp(-s * hzg_log(a + T(k_done)));
-         if (!t.finite())
+         const C w_k = a + T(k_done), t = exp(-s * log(w_k));
+         if (!hzg_finite(t))
          {
             // an infinite sum of moduli marks a term beyond the range of the type
             return {t, std::numeric_limits<T>::infinity(), 0, false};
          }
-         partial = partial + t;
+         partial += t;
          abs_sum += hzg_abs(t);
       }
-      const C w = a + T(n), lw = hzg_log(w), w_pow = hzg_exp(-s * lw);
-      if (!w_pow.finite())
+      const C w = a + T(n), lw = log(w), w_pow = exp(-s * lw);
+      if (!hzg_finite(w_pow))
       {
          return bad;
       }
       // w^(1 - s) = exp(-eps log w), computed directly: w^(-s) alone is below the smallest normal number (or above the largest number) for
       // some w where w^(1 - s) is not, and the product w * w^(-s) would lose the digits (or the result)
-      const C pole = hzg_exp(-(eps * lw)) / eps;
-      const C half = w_pow * T(0.5), winv = C(T(1)) / w, winv2 = winv * winv;
+      const C x = -eps * lw, pole = exp(x) / eps, half = w_pow / T(2), winv = T(1) / w, winv2 = winv * winv;
       C total = partial + pole + half, poch = s, wodd = winv;
       T extra(0), prev = (std::numeric_limits<T>::max)();
       bool converged = false;
@@ -219,7 +165,7 @@ hzg_core<T> hzg_euler_maclaurin(const hzg_complex<T>& s, const hzg_complex<T>& a
          {
             break;
          }
-         total = total + term;
+         total += term;
          extra += m;
          used = j;
          prev = m;
@@ -228,10 +174,10 @@ hzg_core<T> hzg_euler_maclaurin(const hzg_complex<T>& s, const hzg_complex<T>& a
             converged = true;
             break;
          }
-         poch = poch * ((s + T(2 * j - 1)) * (s + T(2 * j)));
-         wodd = wodd * winv2;
+         poch *= (s + T(2 * j - 1)) * (s + T(2 * j));
+         wodd *= winv2;
       }
-      if (converged && total.finite())
+      if (converged && hzg_finite(total))
       {
          return {total, abs_sum + hzg_abs(pole) + hzg_abs(half) + extra, n + used, true};
       }
@@ -303,7 +249,7 @@ std::complex<T> hzg_hermite(std::complex<T> s, std::complex<T> a, T* abs_sum, T*
 template <class T>
 struct hzg_result
 {
-   std::complex<T> value;
+   tools::detail::complex_from_real_t<T> value;
    double kappa;
    double error;
    int status; // 0 ok, 1 domain (Re a <= 0 or abs(s) > 400), 2 pole, 3 evaluation (series, cancellation), 4 overflow, 5 underflow
@@ -319,27 +265,28 @@ double hzg_default_tolerance()
 
 // s = 1 + eps when eps_given, else s as given
 template <class T>
-hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<T>* eps, double tol)
+hzg_result<T> hzg_zeta(const tools::detail::complex_from_real_t<T>& s, const tools::detail::complex_from_real_t<T>& a, const tools::detail::complex_from_real_t<T>* eps, double tol)
 {
    // float is computed in double, as the promote_float policy of the library does by default
    using W = typename std::conditional<std::is_same<T, float>::value, double, T>::type;
-   using C = hzg_complex<W>;
+   using C = tools::detail::complex_from_real_t<W>;
+   using CT = tools::detail::complex_from_real_t<T>;
    const double nan = std::numeric_limits<double>::quiet_NaN();
-   const std::complex<T> nan_value(std::numeric_limits<T>::quiet_NaN(), std::numeric_limits<T>::quiet_NaN());
+   const CT nan_value(std::numeric_limits<T>::quiet_NaN(), std::numeric_limits<T>::quiet_NaN());
    const hzg_result<T> domain = {nan_value, nan, nan, 1, 0};
    if (!(BOOST_MATH_NAMESPACE::isfinite)(a.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(a.imag()) || !(BOOST_MATH_NAMESPACE::isfinite)(s.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(s.imag()) ||
        (eps != nullptr && (!(BOOST_MATH_NAMESPACE::isfinite)(eps->real()) || !(BOOST_MATH_NAMESPACE::isfinite)(eps->imag()))))
    {
       return domain;
    }
-   const C a_w(a);
-   const C eps_c = eps ? C(*eps) : C(s) - W(1);
-   const C s_w = eps ? W(1) + eps_c : C(s);
-   if (!(a_w.re > W(0)) || !(hzg_abs(s_w) <= W(400)))
+   const C a_w(W(a.real()), W(a.imag())), s_given(W(s.real()), W(s.imag()));
+   const C eps_c = eps ? C(W(eps->real()), W(eps->imag())) : C(s_given - W(1));
+   const C s_w = eps ? C(W(1) + eps_c) : s_given;
+   if (!(a_w.real() > W(0)) || !(hzg_abs(s_w) <= W(400)))
    {
       return domain;
    }
-   if (eps_c.re == W(0) && eps_c.im == W(0))
+   if (eps_c.real() == W(0) && eps_c.imag() == W(0))
    {
       return {nan_value, nan, nan, 2, 0};
    }
@@ -351,17 +298,17 @@ hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<
       using std::floor;
       if (s.real() == T(0))
       {
-         const std::complex<T> v(T(1) / 2 - a.real(), -a.imag());
+         const CT v(T(T(1) / 2 - a.real()), T(-a.imag()));
          return {v, 1.0, 0.55 * static_cast<double>(std::numeric_limits<T>::epsilon()), 0, 0};
       }
       if (s.real() < T(0) && floor(s.real() / 2) == s.real() / 2 && (a.real() == T(1) || a.real() == T(1) / 2) && a.imag() == T(0))
       {
-         return {std::complex<T>(T(0), T(0)), 1.0, 0.0, 0, 0};
+         return {CT(T(0), T(0)), 1.0, 0.0, 0, 0};
       }
    }
-   const hzg_core<W> core = hzg_euler_maclaurin(s_w, a_w, eps_c);
+   const hzg_core<C> core = hzg_euler_maclaurin(s_w, a_w, eps_c);
    const double inf = std::numeric_limits<double>::infinity();
-   C z;
+   C z(W(0));
    W zabs(0);
    double kappa = inf;
    int terms = core.terms;
@@ -369,7 +316,7 @@ hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<
    if (!core.ok && core.abs_sum > W(0) && s.real() > T(0))
    {
       // the terms decrease from the first, so the value is beyond the range as well
-      return {std::complex<T>(static_cast<T>(core.value.re), static_cast<T>(core.value.im)), inf, inf, 4, 0};
+      return {CT(static_cast<T>(core.value.real()), static_cast<T>(core.value.imag())), inf, inf, 4, 0};
    }
    if (core.ok && core.abs_sum < (std::numeric_limits<W>::min)())
    {
@@ -405,7 +352,7 @@ hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<
                const W x = s_r.real() * constants::ln_two<W>(), y = s_r.imag() * constants::ln_two<W>(), h = std::sin(y / 2);
                v *= std::complex<W>(std::expm1(x) * std::cos(y) - 2 * h * h, two_s.imag());
             }
-            z = C(v);
+            z = v;
             zabs = hzg_abs(z);
             kappa = r.kappa;
             terms = r.terms;
@@ -421,7 +368,7 @@ hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<
          const double kappa_h = static_cast<double>(abs_sum / std::abs(h)), quadrature_h = static_cast<double>(error / std::abs(h));
          if (kappa_h < kappa && quadrature_h < tol)
          {
-            z = C(conjugate ? std::conj(h) : h);
+            z = conjugate ? std::conj(h) : h;
             zabs = hzg_abs(z);
             kappa = kappa_h;
             quadrature = quadrature_h;
@@ -429,7 +376,7 @@ hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<
          }
       }
    }
-   if (!(kappa < inf) || zabs == W(0) || !z.finite())
+   if (!(kappa < inf) || zabs == W(0) || !hzg_finite(z))
    {
       return {nan_value, inf, inf, 3, 0};
    }
@@ -440,7 +387,7 @@ hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<
       return {nan_value, kappa, est, 3, terms};
    }
    // a result outside the range of T is not rounded: overflow (an infinite part), or underflow (a modulus below the smallest normal number)
-   const std::complex<T> value(static_cast<T>(z.re), static_cast<T>(z.im));
+   const CT value(static_cast<T>(z.real()), static_cast<T>(z.imag()));
    if (!(BOOST_MATH_NAMESPACE::isfinite)(value.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(value.imag()))
    {
       return {value, kappa, est, 4, terms};
@@ -453,7 +400,7 @@ hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<
 }
 
 template <class RealType, class Policy>
-std::complex<RealType> hzg_finish(const hzg_result<RealType>& r, const char* function, const std::complex<RealType>& s, const Policy& pol)
+tools::detail::complex_from_real_t<RealType> hzg_finish(const hzg_result<RealType>& r, const char* function, const RealType& s, const Policy& pol)
 {
    using policies::raise_domain_error;
    using policies::raise_evaluation_error;
@@ -467,11 +414,11 @@ std::complex<RealType> hzg_finish(const hzg_result<RealType>& r, const char* fun
    RealType bad = std::numeric_limits<RealType>::quiet_NaN();
    if (r.status == 1)
    {
-      bad = raise_domain_error<RealType>(function, "Requires Re(a) > 0 and abs(s) <= 400, but got s = %1%.", s.real(), pol);
+      bad = raise_domain_error<RealType>(function, "Requires Re(a) > 0 and abs(s) <= 400, but got Re(s) = %1%.", s, pol);
    }
    else if (r.status == 2)
    {
-      bad = raise_pole_error<RealType>(function, "The function has a pole at s = 1, s = %1%.", s.real(), pol);
+      bad = raise_pole_error<RealType>(function, "The function has a pole at s = 1, Re(s) = %1%.", s, pol);
    }
    else if (r.status == 4)
    {
@@ -488,52 +435,51 @@ std::complex<RealType> hzg_finish(const hzg_result<RealType>& r, const char* fun
       bad = raise_evaluation_error<RealType>(function, "The series did not converge, the cancellation is too large or the value is out of range, got %1%.", std::numeric_limits<RealType>::quiet_NaN(), pol);
    }
    // an overflow keeps the sign of each part, and a part that is in range
-   const auto part = [&](const RealType& v) { return r.status != 4 || (BOOST_MATH_NAMESPACE::isnan)(v) ? bad : (BOOST_MATH_NAMESPACE::isfinite)(v) ? v : (BOOST_MATH_NAMESPACE::copysign)(bad, v); };
-   return std::complex<RealType>(part(r.value.real()), part(r.value.imag()));
+   const auto part = [&](const RealType& v) -> RealType { return r.status != 4 || (BOOST_MATH_NAMESPACE::isnan)(v) ? bad : (BOOST_MATH_NAMESPACE::isfinite)(v) ? v : (BOOST_MATH_NAMESPACE::copysign)(bad, v); };
+   return tools::detail::complex_from_real_t<RealType>(part(r.value.real()), part(r.value.imag()));
 }
 
 } // namespace detail
 
-// zeta(s, a) for complex s and a with Re a > 0 and abs(s) <= 400, s != 1, for any real type RealType.
-BOOST_MATH_EXPORT template <class RealType, class Policy>
-std::complex<RealType> hurwitz_zeta(std::complex<RealType> s, std::complex<RealType> a, const Policy& pol)
+// zeta(s, a) with Re a > 0 and abs(s) <= 400, s != 1. T is a real type, or a complex one: std::complex<float>, std::complex<double>,
+// std::complex<long double> or a complex type of Boost.Multiprecision. A real multiprecision type needs its complex type as well,
+// e.g. <boost/multiprecision/cpp_complex.hpp> for cpp_bin_float.
+BOOST_MATH_EXPORT template <class T, class Policy>
+T hurwitz_zeta(const T& s, const T& a, const Policy& pol)
 {
-   constexpr const char* function = "boost::math::hurwitz_zeta<%1%>(complex<%1%>, complex<%1%>)";
-   return detail::hzg_finish<RealType>(detail::hzg_zeta<RealType>(s, a, nullptr, detail::hzg_default_tolerance<RealType>()), function, s, pol);
+   constexpr const char* function = "boost::math::hurwitz_zeta<%1%>(%1%, %1%)";
+   if constexpr (tools::is_complex_type<T>::value)
+   {
+      using Real = tools::detail::real_from_complex_t<T>;
+      return detail::hzg_finish<Real>(detail::hzg_zeta<Real>(s, a, nullptr, detail::hzg_default_tolerance<Real>()), function, Real(s.real()), pol);
+   }
+   else
+   {
+      using C = tools::detail::complex_from_real_t<T>;
+      return detail::hzg_finish<T>(detail::hzg_zeta<T>(C(s, T(0)), C(a, T(0)), nullptr, detail::hzg_default_tolerance<T>()), function, s, pol).real();
+   }
 }
 
-BOOST_MATH_EXPORT template <class RealType>
-std::complex<RealType> hurwitz_zeta(std::complex<RealType> s, std::complex<RealType> a)
+BOOST_MATH_EXPORT template <class T>
+T hurwitz_zeta(const T& s, const T& a)
 {
    return hurwitz_zeta(s, a, policies::policy<>());
 }
 
-// zeta(1 + eps, a), with the offset eps from the pole given exactly: 1 + eps is not representable when abs(eps) is below the unit roundoff.
-BOOST_MATH_EXPORT template <class RealType, class Policy>
-std::complex<RealType> hurwitz_zeta_near_one(std::complex<RealType> eps, std::complex<RealType> a, const Policy& pol)
+// zeta(1 + eps, a) for a complex type, with the offset eps from the pole given exactly: 1 + eps is not representable when abs(eps) is
+// below the unit roundoff.
+BOOST_MATH_EXPORT template <class Complex, class Policy>
+Complex hurwitz_zeta_near_one(const Complex& eps, const Complex& a, const Policy& pol)
 {
-   constexpr const char* function = "boost::math::hurwitz_zeta_near_one<%1%>(complex<%1%>, complex<%1%>)";
-   const std::complex<RealType> s = std::complex<RealType>(RealType(1), RealType(0)) + eps;
-   return detail::hzg_finish<RealType>(detail::hzg_zeta<RealType>(s, a, &eps, detail::hzg_default_tolerance<RealType>()), function, s, pol);
+   constexpr const char* function = "boost::math::hurwitz_zeta_near_one<%1%>(%1%, %1%)";
+   using Real = tools::detail::real_from_complex_t<Complex>;
+   return detail::hzg_finish<Real>(detail::hzg_zeta<Real>(Complex(Real(1) + eps), a, &eps, detail::hzg_default_tolerance<Real>()), function, Real(1 + eps.real()), pol);
 }
 
-BOOST_MATH_EXPORT template <class RealType>
-std::complex<RealType> hurwitz_zeta_near_one(std::complex<RealType> eps, std::complex<RealType> a)
+BOOST_MATH_EXPORT template <class Complex>
+Complex hurwitz_zeta_near_one(const Complex& eps, const Complex& a)
 {
    return hurwitz_zeta_near_one(eps, a, policies::policy<>());
-}
-
-// the real function, for real s != 1 and real a > 0
-BOOST_MATH_EXPORT template <class RealType, class Policy>
-RealType hurwitz_zeta(RealType s, RealType a, const Policy& pol)
-{
-   return hurwitz_zeta(std::complex<RealType>(s, RealType(0)), std::complex<RealType>(a, RealType(0)), pol).real();
-}
-
-BOOST_MATH_EXPORT template <class RealType>
-RealType hurwitz_zeta(RealType s, RealType a)
-{
-   return hurwitz_zeta(s, a, policies::policy<>());
 }
 
 BOOST_MATH_NAMESPACE_END

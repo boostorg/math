@@ -13,6 +13,7 @@
 #include <boost/math/special_functions/hurwitz_zeta.hpp>
 #include <boost/math/tools/ulps_volume.hpp>
 #include <boost/multiprecision/cpp_bin_float.hpp>
+#include <boost/multiprecision/cpp_complex.hpp>
 
 using boost::math::tools::ulps_volume;
 using PreciseReal = boost::multiprecision::cpp_bin_float_50;
@@ -21,7 +22,7 @@ using CoarseReal = double;
 int main()
 {
    auto precise = [](PreciseReal const & re_s, PreciseReal const & im_s, PreciseReal const & a) {
-      return boost::math::hurwitz_zeta(std::complex<PreciseReal>(re_s, im_s), std::complex<PreciseReal>(a, 0)).real();
+      return boost::math::hurwitz_zeta(boost::multiprecision::cpp_complex_50(re_s, im_s), boost::multiprecision::cpp_complex_50(a, 0)).real();
    };
    auto hurwitz_zeta = [](CoarseReal re_s, CoarseReal im_s, CoarseReal a) {
       return boost::math::hurwitz_zeta(std::complex<CoarseReal>(re_s, im_s), std::complex<CoarseReal>(a, 0)).real();

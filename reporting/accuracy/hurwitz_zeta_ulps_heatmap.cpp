@@ -168,7 +168,7 @@ int main(int argc, char** argv)
    if (want(argc, argv, "hurwitz_near_one"))
    {
       auto precise = [](const Real100& e, const Real100& a) {
-         return hurwitz_reference100(Complex100(Real100(1) + e, 0), Complex100(a, 0)).real();
+         return hurwitz_reference100(Complex100(Real100(Real100(1) + e), Real100(0)), Complex100(a, 0)).real();
       };
       auto coarse = [](CoarseReal e, CoarseReal a) {
          return boost::math::hurwitz_zeta_near_one(std::complex<double>(e, 0.0), std::complex<double>(a, 0.0), boost::math::policies::make_policy(boost::math::policies::evaluation_error<boost::math::policies::ignore_error>(), boost::math::policies::domain_error<boost::math::policies::ignore_error>(), boost::math::policies::pole_error<boost::math::policies::ignore_error>(), boost::math::policies::overflow_error<boost::math::policies::ignore_error>(), boost::math::policies::underflow_error<boost::math::policies::ignore_error>())).real();
