@@ -887,10 +887,6 @@ T digamma_imp(T x, const BOOST_MATH_NAMESPACE::integral_constant<int, 0>* t, con
 
 #endif
 
-} // namespace detail
-
-namespace detail {
-
 // Complex arguments: defined in <boost/math/special_functions/complex_gamma.hpp>.
 template <class Complex, class Policy>
 Complex complex_digamma_imp(const Complex& z, const Policy& pol);

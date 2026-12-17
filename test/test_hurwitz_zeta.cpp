@@ -139,11 +139,22 @@ void test_mp_table(const char* name, const hz_mp_row (&data)[N], int min_answere
       worst_ratio = (std::max)(worst_ratio, ratio);
       worst_over_est = (std::max)(worst_over_est, rel / r.error);
       worst_model = (std::max)(worst_model, ratio / (1.0 + static_cast<double>(cabs_t(s)) * std::log(static_cast<double>(cabs_t(a)) + r.terms + 1.0)));
-      if (false) std::cout << "DATA " << name << " " << rel / static_cast<double>(eps) << " " << r.kappa << " " << r.terms << " " << static_cast<double>(cabs_t(s)) << " " << static_cast<double>(cabs_t(a)) << "\n";
       CHECK_LE(rel, r.error);
    }
    CHECK_GE(answered, min_answered);
    std::cout << name << " answered " << answered << ", refused " << refused << ", largest error over (eps kappa) " << worst_ratio << ", largest error over its estimate " << worst_over_est << ", largest error over eps kappa (1 + abs(s) ln(abs(a) + terms + 1)) " << worst_model << "\n";
+}
+
+// zeta(s) = -1/2 - s log(2 pi) / 2 + O(s^2), through the functional equation, where 1 - s is rounded
+void test_small_negative_s()
+{
+   const double eps = std::numeric_limits<double>::epsilon();
+   for (double s : {-3e-16, -1e-12, -1e-8})
+   {
+      const double z = -0.5 - s * std::log(2 * boost::math::constants::pi<double>()) / 2;
+      CHECK_LE(std::fabs(hurwitz_zeta(s, 1.0) / z - 1), 4 * eps);
+      CHECK_LE(std::fabs(hurwitz_zeta(s, 0.5) / (std::expm1(s * boost::math::constants::ln_two<double>()) * z) - 1), 8 * eps);
+   }
 }
 
 void test_errors()
@@ -172,6 +183,11 @@ void test_error_classes()
    // the underflow error: 1e5^(-30) = 1e-150 is below the smallest normal float; the default policy ignores it and returns 0
    CHECK_EQUAL(hurwitz_zeta(30.0f, 1e5f), 0.0f);
    CHECK_THROW(hurwitz_zeta(30.0f, 1e5f, policy<underflow_error<throw_on_error>>()), std::underflow_error);
+   // the same in double, where the working type is the type itself; an overflow keeps its sign
+   CHECK_THROW(hurwitz_zeta(2.0, 1e-300), std::overflow_error);
+   CHECK_EQUAL(hurwitz_zeta(300.0, 0.01, ignore_all()), std::numeric_limits<double>::infinity());
+   CHECK_EQUAL(hurwitz_zeta(50.0, 1e7), 0.0);
+   CHECK_EQUAL(hurwitz_zeta(-20.0f, 1000.0f, ignore_all()), -std::numeric_limits<float>::infinity());
    // the evaluation error: the cancellation is too large
    CHECK_THROW(hurwitz_zeta(std::complex<float>(-150.0f, 20.0f), std::complex<float>(40.0f, 0.0f)), boost::math::evaluation_error);
    CHECK_THROW(hurwitz_zeta(std::complex<double>(-150.0, 20.0), std::complex<double>(40.0, 0.0)), boost::math::evaluation_error);
@@ -301,6 +317,7 @@ void test_functional_equation()
 int main()
 {
    test_functional_equation();
+   test_small_negative_s();
    test_double_table();
    test_float_table();
    test_errors();

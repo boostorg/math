@@ -226,11 +226,7 @@ hzg_core<Ops> hzg_regular(const typename Ops::complex& s, const typename Ops::co
    using M = typename Ops::mag;
    const C zero = Ops::zero();
    const C one = Ops::one();
-   hzg_core<Ops> bad = {zero, M(0), 0, false};
-   if (!Ops::re_positive(a) || !(Ops::abs_d(s) <= 400.0))
-   {
-      return bad;
-   }
+   const hzg_core<Ops> bad = {zero, M(0), 0, false};
    const int jmax = Ops::max_terms();
    // the forward sum stops where the Bernoulli series converges, abs(a + n) of about abs(s) / 2 + 4: a longer sum only adds cancellation
    int n = static_cast<int>((std::max)(0.0, std::ceil((std::max)(10.0, Ops::abs_d(s) / 2.0 + 4.0) - Ops::abs_d(a))));
@@ -245,7 +241,8 @@ hzg_core<Ops> hzg_regular(const typename Ops::complex& s, const typename Ops::co
          const C t = Ops::exp(Ops::mul(Ops::neg(s), Ops::log(w_k)));
          if (!Ops::finite(t))
          {
-            return bad;
+            // an infinite sum of moduli marks a term beyond the range of the type
+            return {t, std::numeric_limits<M>::infinity(), 0, false};
          }
          partial = Ops::add(partial, t);
          abs_sum += Ops::abs(t);
@@ -327,9 +324,10 @@ hzg_core<Ops> hzg_regular(const typename Ops::complex& s, const typename Ops::co
 // for Im s >= 0, along the ray t = r exp(i phi): on the real axis the integrand cancels like exp(pi Im(s) / 2), on a ray turned towards its
 // saddle point t = -s / (2 pi) it does not. The ray has to stay clear of the branch points t = +-i a. The integral is taken at
 // Re a in (0, 1] and the terms a^(-s), (a + 1)^(-s), ... are subtracted, the stable direction of the recurrence for Re s < 0, which is
-// where the terms of the Euler-Maclaurin formula cancel. Returns the value and writes the sum of the moduli of its terms.
+// where the terms of the Euler-Maclaurin formula cancel. Returns the value and writes the sum of the moduli of its terms and the
+// error estimate of the quadrature.
 template <class T>
-std::complex<T> hzg_hermite(std::complex<T> s, std::complex<T> a, T* abs_sum, int* terms)
+std::complex<T> hzg_hermite(std::complex<T> s, std::complex<T> a, T* abs_sum, T* error, int* terms)
 {
    using std::abs;
    using C = std::complex<T>;
@@ -361,8 +359,8 @@ std::complex<T> hzg_hermite(std::complex<T> s, std::complex<T> a, T* abs_sum, in
       }
       return y;
    };
-   T error, l1;
-   const C integral = integrator.integrate(f, std::sqrt(std::numeric_limits<T>::epsilon()) / 1024, &error, &l1);
+   T l1;
+   const C integral = integrator.integrate(f, std::sqrt(std::numeric_limits<T>::epsilon()) / 1024, error, &l1);
    const C half = std::exp(-s * std::log(a)) / T(2), pole = T(2) * half * a / (s - T(1));
    C value = half + pole + integral;
    *abs_sum = in_range ? abs(half) + abs(pole) + l1 : std::numeric_limits<T>::infinity();
@@ -443,6 +441,16 @@ hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<
    typename Ops::mag zabs(0);
    double kappa = inf;
    int terms = core.terms;
+   double quadrature = 0;
+   if (!core.ok && core.abs_sum > typename Ops::mag(0) && s.real() > T(0))
+   {
+      // the terms decrease from the first, so the value is beyond the range as well
+      return {Ops::template to<T>(core.value), inf, inf, 4, 0};
+   }
+   if (core.ok && core.abs_sum < Ops::tiny())
+   {
+      return {nan_value, inf, inf, 5, core.terms};
+   }
    if (core.ok)
    {
       const C pole = split ? Ops::div(one, eps_c) : Ops::zero();
@@ -459,7 +467,9 @@ hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<
          // the functional equation zeta(s) = 2^s pi^(s - 1) sin(pi s / 2) Gamma(1 - s) zeta(1 - s), and zeta(s, 1/2) = (2^s - 1) zeta(s):
          // a product, and the Euler-Maclaurin formula does not cancel at 1 - s
          const std::complex<W> s_r(s.real(), s.imag());
-         const hzg_result<W> r = hzg_zeta<W>(W(1) - s_r, std::complex<W>(W(1), W(0)), nullptr, tol);
+         // 1 - s is rounded where the offset -s from the pole is not
+         const std::complex<W> offset = -s_r;
+         const hzg_result<W> r = hzg_zeta<W>(W(1) - s_r, std::complex<W>(W(1), W(0)), std::abs(s_r) < W(0.5) ? &offset : nullptr, tol);
          if (r.status == 0)
          {
             const W pi = constants::pi<W>();
@@ -468,7 +478,9 @@ hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<
             std::complex<W> v = std::exp(BOOST_MATH_NAMESPACE::lgamma(W(1) - s_r) + (s_r - W(1)) * std::log(pi)) * two_s * sine * r.value;
             if (a.real() != 1)
             {
-               v *= two_s - W(1);
+               // 2^s - 1, which cancels for a small s
+               const W x = s_r.real() * constants::ln_two<W>(), y = s_r.imag() * constants::ln_two<W>(), h = std::sin(y / 2);
+               v *= std::complex<W>(std::expm1(x) * std::cos(y) - 2 * h * h, two_s.imag());
             }
             z = Ops::from(v);
             zabs = Ops::abs(z);
@@ -480,15 +492,16 @@ hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<
       {
          const bool conjugate = s.imag() < 0;
          const std::complex<W> s_h(s.real(), conjugate ? -s.imag() : s.imag()), a_h(a.real(), conjugate ? -a.imag() : a.imag());
-         W abs_sum;
+         W abs_sum, error;
          int shift;
-         const std::complex<W> h = hzg_hermite(s_h, a_h, &abs_sum, &shift);
+         const std::complex<W> h = hzg_hermite(s_h, a_h, &abs_sum, &error, &shift);
          const double kappa_h = static_cast<double>(abs_sum / std::abs(h));
          if (kappa_h < kappa)
          {
             z = Ops::from(conjugate ? std::conj(h) : h);
             zabs = Ops::abs(z);
             kappa = kappa_h;
+            quadrature = static_cast<double>(error / std::abs(h));
             terms = shift;
          }
       }
@@ -497,7 +510,7 @@ hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<
    {
       return {nan_value, inf, inf, 3, 0};
    }
-   const double est = Ops::est(kappa, Ops::abs_d(s_w), Ops::log_scale(a_w, terms)) + 0.55 * static_cast<double>(std::numeric_limits<T>::epsilon());
+   const double est = Ops::est(kappa, Ops::abs_d(s_w), Ops::log_scale(a_w, terms)) + quadrature + 0.55 * static_cast<double>(std::numeric_limits<T>::epsilon());
    // written so that a NaN fails: a comparison with a NaN is false
    if (!(kappa <= 1.0 / Ops::eps_w()) || !(est <= tol))
    {
@@ -507,7 +520,7 @@ hzg_result<T> hzg_zeta(std::complex<T> s, std::complex<T> a, const std::complex<
    const std::complex<T> value = Ops::template to<T>(z);
    if (!(BOOST_MATH_NAMESPACE::isfinite)(value.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(value.imag()))
    {
-      return {nan_value, kappa, est, 4, terms};
+      return {value, kappa, est, 4, terms};
    }
    if (zabs < static_cast<typename Ops::mag>((std::numeric_limits<T>::min)()))
    {
@@ -551,7 +564,9 @@ std::complex<RealType> hzg_finish(const hzg_result<RealType>& r, const char* fun
       // with a policy that ignores the error, raise_evaluation_error returns the value it is given: give it a NaN
       bad = raise_evaluation_error<RealType>(function, "The series did not converge, the cancellation is too large or the value is out of range, got %1%.", std::numeric_limits<RealType>::quiet_NaN(), pol);
    }
-   return std::complex<RealType>(bad, bad);
+   // an overflow keeps the sign of each part, and a part that is in range
+   const auto part = [&](const RealType& v) { return r.status != 4 || (BOOST_MATH_NAMESPACE::isnan)(v) ? bad : (BOOST_MATH_NAMESPACE::isfinite)(v) ? v : (BOOST_MATH_NAMESPACE::copysign)(bad, v); };
+   return std::complex<RealType>(part(r.value.real()), part(r.value.imag()));
 }
 
 } // namespace detail

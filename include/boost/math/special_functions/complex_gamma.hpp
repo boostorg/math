@@ -41,12 +41,6 @@ inline Real complex_gamma_stirling_radius()
    return Real(0.12f) * tools::digits<Real>() + 1;
 }
 
-template <class Complex, class Real>
-inline Complex complex_norm_ratio(const Complex& z, const Real& x)
-{
-   return Complex(z.real() / x, z.imag() / x);
-}
-
 template <class Real>
 inline Real complex_gamma_abs(const Real& x, const Real& y)
 {
@@ -79,7 +73,7 @@ template <class Complex, class Real>
 Complex complex_lgamma_stirling(const Complex& z)
 {
    BOOST_MATH_STD_USING
-   return (z - Real(0.5f)) * log(z) - z + log(constants::two_pi<Real>()) / 2 + complex_lgamma_stirling_sum<Complex, Real>(z);
+   return (z - Real(0.5f)) * log(z) - z + constants::log_root_two_pi<Real>() + complex_lgamma_stirling_sum<Complex, Real>(z);
 }
 
 // zeta(k) / k
@@ -197,7 +191,13 @@ Complex complex_tgamma_imp(const Complex& z, const Policy& pol)
    {
       return Complex(BOOST_MATH_NAMESPACE::tgamma(Real(z.real()), pol));
    }
-   return exp(complex_lgamma_imp(z, pol));
+   const Complex r = exp(complex_lgamma_imp(z, pol));
+   if ((BOOST_MATH_NAMESPACE::isfinite)(r.real()) && (BOOST_MATH_NAMESPACE::isfinite)(r.imag()))
+   {
+      return r;
+   }
+   const Real inf = policies::raise_overflow_error<Real>("boost::math::tgamma<%1%>(%1%)", nullptr, pol);
+   return Complex((BOOST_MATH_NAMESPACE::copysign)(inf, r.real()), (BOOST_MATH_NAMESPACE::copysign)(inf, r.imag()));
 }
 
 // psi(z) = log(z) - 1 / (2 z) - sum B_2k / (2k z^(2k)) where Stirling's series holds, reached by
@@ -207,7 +207,6 @@ Complex complex_digamma_imp(const Complex& z, const Policy& pol)
 {
    BOOST_MATH_STD_USING
    using Real = tools::detail::real_from_complex_t<Complex>;
-   static const char* function = "boost::math::digamma<%1%>(%1%)";
    const Real x = z.real(), y = z.imag();
    if (y == 0)
    {
@@ -216,10 +215,12 @@ Complex complex_digamma_imp(const Complex& z, const Policy& pol)
    const Real radius = complex_gamma_stirling_radius<Real>();
    if ((x < 0) && (fabs(y) <= radius))
    {
-      // pi cot(pi z) = pi (sin(pi x) cos(pi x) - i sinh(pi y) cosh(pi y)) / (sin(pi x)^2 + sinh(pi y)^2)
+      // pi cot(pi z) = pi (sin(pi x) cos(pi x) - i sinh(pi y) cosh(pi y)) / (sin(pi x)^2 + sinh(pi y)^2),
+      // with sin and sinh scaled by the larger, m, so that the squares do not underflow next to a pole
       const Real pi = constants::pi<Real>();
-      const Real s = sin_pi(x, pol), c = cos_pi(x, pol), sh = sinh(pi * y), ch = cosh(pi * y), d = s * s + sh * sh;
-      return complex_digamma_imp(Complex(1 - x, -y), pol) - Complex(pi * s * c / d, -pi * sh * ch / d);
+      const Real s0 = sin_pi(x, pol), sh0 = sinh(pi * y), m = (std::max)(Real(fabs(s0)), Real(fabs(sh0)));
+      const Real s = s0 / m, sh = sh0 / m, d = m * (s * s + sh * sh);
+      return complex_digamma_imp(Complex(1 - x, -y), pol) - Complex(pi * s * cos_pi(x, pol) / d, -pi * sh * cosh(pi * y) / d);
    }
    Complex w = z, shift(Real(0));
    while ((w.real() <= radius) && (fabs(y) <= radius))
@@ -241,7 +242,6 @@ Complex complex_digamma_imp(const Complex& z, const Policy& pol)
       }
       power *= r2;
    }
-   static_cast<void>(function);
    return sum;
 }
 

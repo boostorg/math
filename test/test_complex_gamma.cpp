@@ -114,7 +114,9 @@ double worst_error(F f, const reference (&table)[N])
       const Complex expected(parse<Real>(r.re, std::is_floating_point<Real>()), parse<Real>(r.im, std::is_floating_point<Real>()));
       const Complex d = f(z) - expected;
       const Real e = sqrt((d.real() * d.real() + d.imag() * d.imag()) / (expected.real() * expected.real() + expected.imag() * expected.imag()));
-      worst = (std::max)(worst, static_cast<double>(e / std::numeric_limits<Real>::epsilon()));
+      const double ulps = static_cast<double>(e / std::numeric_limits<Real>::epsilon());
+      // a NaN is the worst
+      worst = ulps <= worst ? worst : ulps;
    }
    return worst;
 }
@@ -150,6 +152,10 @@ void test_identities()
    }
    // on the real axis the real functions are used
    CHECK_EQUAL(tgamma(Complex(4.0, 0.0)), Complex(6.0, 0.0));
+   CHECK_THROW(tgamma(Complex(200.0, 1.0)), std::overflow_error);
+   // beside a pole, where sin(pi x)^2 + sinh(pi y)^2 underflows
+   CHECK_ULP_CLOSE(digamma(Complex(-2.0, 1e-200)).real(), digamma(3.0), 4);
+   CHECK_ULP_CLOSE(digamma(Complex(-2.0, 1e-200)).imag(), 1e200, 4);
    CHECK_EQUAL(digamma(Complex(2.5, 0.0)).real(), digamma(2.5));
    CHECK_ULP_CLOSE(lgamma(Complex(7.5, 0.0)).real(), lgamma(7.5), 4);
    // real arguments still reach the real functions
