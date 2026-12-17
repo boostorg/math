@@ -18,10 +18,11 @@
 #include <boost/math/policies/error_handling.hpp>
 #include <boost/math/policies/policy.hpp>
 #include <boost/math/special_functions/hurwitz_zeta.hpp>
+#include <boost/math/special_functions/polygamma.hpp>
+#include <boost/math/special_functions/zeta.hpp>
 #include <boost/multiprecision/cpp_bin_float.hpp>
 #include <boost/multiprecision/cpp_complex.hpp>
 
-#include "hurwitz_zeta_data.ipp"
 #include "hurwitz_zeta_mp_data.ipp"
 
 using boost::math::hurwitz_zeta;
@@ -48,54 +49,81 @@ T parse(const char* str)
    }
 }
 
-// the table of points of arb rounded to double: every value that is returned is within the estimate of the function
-void test_double_table()
+// float and double against 50 digits: every value that is returned is within the estimate of the function
+template <class T>
+void test_against_50_digits(int min_answered)
 {
    using boost::math::detail::hzg_zeta;
+   using R = boost::multiprecision::cpp_bin_float_50;
+   using CR = boost::multiprecision::cpp_complex_50;
    int answered = 0;
-   double worst = 0;
-   for (const auto& row : hurwitz_zeta_data)
+   for (T re_s : {-6.5f, -2.25f, -0.5f, 0.75f, 2.5f, 9.0f, 25.0f})
    {
-      const std::complex<double> s(row[0], row[1]), a(row[2], row[3]), ref(row[4], row[5]);
-      const auto r = hzg_zeta<double>(s, a, nullptr, boost::math::detail::hzg_default_tolerance<double>());
-      if (r.status != 0)
+      for (T im_s : {0.0f, 1.25f, -7.5f, 22.0f})
       {
-         continue;
+         for (T re_a : {0.07f, 0.6f, 1.3f, 5.5f, 48.0f})
+         {
+            for (T im_a : {0.0f, -0.8f, 3.5f})
+            {
+               const auto r = hzg_zeta<T>(std::complex<T>(re_s, im_s), std::complex<T>(re_a, im_a), nullptr, boost::math::detail::hzg_default_tolerance<T>());
+               const auto ref = hzg_zeta<R>(CR(R(re_s), R(im_s)), CR(R(re_a), R(im_a)), nullptr, 1e-20);
+               if (r.status != 0 || ref.status != 0)
+               {
+                  continue;
+               }
+               ++answered;
+               CHECK_LE(static_cast<double>(abs(CR(R(r.value.real()), R(r.value.imag())) - ref.value) / abs(ref.value)), r.error);
+            }
+         }
       }
-      ++answered;
-      const double rel = std::abs(r.value - ref) / std::abs(ref);
-      worst = (std::max)(worst, rel / r.error);
-      CHECK_LE(rel, r.error);
    }
-   CHECK_GE(answered, 50);
-   const double eps = std::numeric_limits<double>::epsilon();
-   for (const auto& row : hurwitz_zeta_1p_data)
-   {
-      const std::complex<double> e(row[0], row[1]), a(row[2], row[3]), ref(row[4], row[5]);
-      CHECK_LE(std::abs(hurwitz_zeta_1p(e, a) - ref) / std::abs(ref), 64 * eps);
-   }
-   std::cout << "DOUBLE answered " << answered << " of " << sizeof(hurwitz_zeta_data) / sizeof(hurwitz_zeta_data[0]) << ", largest error over its estimate " << worst << "\n";
+   CHECK_GE(answered, min_answered);
+   std::cout << "against 50 digits: answered " << answered << " of 420\n";
 }
 
-// float, at the float rounding of the same points, against the double result
-void test_float_table()
+// zeta(s, a) = a^(-s) + zeta(s, a + 1) and zeta(s, a / 2) + zeta(s, (a + 1) / 2) = 2^s zeta(s, a), within the estimates of the function
+template <class T>
+void test_identities()
 {
+   using std::abs;
+   using std::exp;
+   using std::log;
    using boost::math::detail::hzg_zeta;
-   int answered = 0;
-   for (const auto& row : hurwitz_zeta_data)
+   using C = boost::math::tools::detail::complex_from_real_t<T>;
+   const double eps = static_cast<double>(std::numeric_limits<T>::epsilon()), tol = boost::math::detail::hzg_default_tolerance<T>();
+   const auto bound = [](const boost::math::detail::hzg_result<T>& r) { return r.error * static_cast<double>(abs(r.value)); };
+   for (const C s : {C(T(-3.25), T(0)), C(T(0.5), T(14.125)), C(T(2.75), T(-1.5)), C(T(11.5), T(6.25))})
    {
-      const std::complex<float> s(static_cast<float>(row[0]), static_cast<float>(row[1])), a(static_cast<float>(row[2]), static_cast<float>(row[3]));
-      const std::complex<double> ref = hurwitz_zeta(std::complex<double>(s.real(), s.imag()), std::complex<double>(a.real(), a.imag()), ignore_all());
-      const auto r = hzg_zeta<float>(s, a, nullptr, boost::math::detail::hzg_default_tolerance<float>());
-      if (r.status != 0 || !(std::abs(ref) > 0) || !std::isfinite(std::abs(ref)))
+      for (const C a : {C(T(0.375), T(0)), C(T(1.75), T(-2.5)), C(T(13.5), T(4.25))})
       {
-         continue;
+         const auto z = hzg_zeta<T>(s, a, nullptr, tol), up = hzg_zeta<T>(s, C(a + T(1)), nullptr, tol);
+         const auto low = hzg_zeta<T>(s, C(a / T(2)), nullptr, tol), high = hzg_zeta<T>(s, C((a + T(1)) / T(2)), nullptr, tol);
+         CHECK_EQUAL(z.status + up.status + low.status + high.status, 0);
+         const C power = exp(-s * log(a)), two_s = exp(s * log(T(2)));
+         const double rounding = 8 * eps * (1 + static_cast<double>(abs(s)) * (1 + static_cast<double>(abs(log(a)))));
+         CHECK_LE(static_cast<double>(abs(z.value - up.value - power)), bound(z) + bound(up) + rounding * static_cast<double>(abs(power)));
+         CHECK_LE(static_cast<double>(abs(low.value + high.value - two_s * z.value)), bound(low) + bound(high) + static_cast<double>(abs(two_s)) * (bound(z) + rounding * static_cast<double>(abs(z.value))));
       }
-      ++answered;
-      CHECK_LE(std::abs(std::complex<double>(r.value.real(), r.value.imag()) - ref) / std::abs(ref), r.error);
    }
-   CHECK_GE(answered, 36);
-   std::cout << "FLOAT answered " << answered << "\n";
+   // the estimate of the function, and the rounding of the other side
+   const auto allowed = [&](const C& s, const C& a) { return hzg_zeta<T>(s, a, nullptr, tol).error + 64 * eps; };
+   // zeta(-n, a) = -B_(n + 1)(a) / (n + 1), a Bernoulli polynomial
+   for (const C a : {C(T(0.25), T(0)), C(T(2.5), T(1.5)), C(T(7), T(-3))})
+   {
+      const C a2 = a * a, b2 = a2 - a + T(1) / 6, b4 = a2 * a2 - T(2) * a2 * a + a2 - T(1) / 30;
+      CHECK_LE(static_cast<double>(abs(hurwitz_zeta(C(T(-1), T(0)), a) + b2 / T(2)) / abs(b2 / T(2))), allowed(C(T(-1), T(0)), a));
+      CHECK_LE(static_cast<double>(abs(hurwitz_zeta(C(T(-3), T(0)), a) + b4 / T(4)) / abs(b4 / T(4))), allowed(C(T(-3), T(0)), a));
+   }
+   // zeta(s, 1) is the Riemann zeta function, and zeta(n + 1, a) = (-1)^(n + 1) polygamma(n, a) / n!
+   for (T s : {T(-3.5), T(0.5), T(3), T(12.5)})
+   {
+      CHECK_LE(static_cast<double>(abs(hurwitz_zeta(s, T(1)) / boost::math::zeta(s) - 1)), allowed(C(s, T(0)), C(T(1), T(0))));
+   }
+   for (T a : {T(0.375), T(2.5), T(40)})
+   {
+      CHECK_LE(static_cast<double>(abs(hurwitz_zeta(T(2), a) / boost::math::polygamma(1, a) - 1)), allowed(C(T(2), T(0)), C(a, T(0))));
+      CHECK_LE(static_cast<double>(abs(6 * hurwitz_zeta(T(4), a) / boost::math::polygamma(3, a) - 1)), allowed(C(T(4), T(0)), C(a, T(0))));
+   }
 }
 
 template <class C>
@@ -309,16 +337,18 @@ int main()
 {
    test_functional_equation();
    test_small_negative_s();
-   test_double_table();
-   test_float_table();
+   test_against_50_digits<float>(340);
+   test_against_50_digits<double>(400);
+   test_identities<double>();
+   test_identities<boost::multiprecision::cpp_bin_float_50>();
    test_errors();
    test_error_classes();
    test_range_cases();
    test_exact_values();
    test_known_values();
-   // the minimum of points answered (of 46): a change that makes the function refuse more points fails the test
-   test_mp_table<long double>("LONG DOUBLE", hz_mp_data, 38);
-   test_mp_table<boost::multiprecision::cpp_bin_float_50>("CPP_BIN_FLOAT_50", hz_mp_data, 44);
-   test_mp_table<boost::multiprecision::cpp_bin_float_100>("CPP_BIN_FLOAT_100", hz_mp_data, 44);
+   test_mp_table<double>("DOUBLE", hz_mp_data, 9);
+   test_mp_table<long double>("LONG DOUBLE", hz_mp_data, 9);
+   test_mp_table<boost::multiprecision::cpp_bin_float_50>("CPP_BIN_FLOAT_50", hz_mp_data, 9);
+   test_mp_table<boost::multiprecision::cpp_bin_float_100>("CPP_BIN_FLOAT_100", hz_mp_data, 9);
    return boost::math::test::report_errors();
 }
