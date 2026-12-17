@@ -638,6 +638,12 @@ void test_l2_norm()
     l2 = boost::math::tools::l2_norm(v.begin(), v.end());
     BOOST_TEST(abs(l2 - bignum) < tol*l2);
 
+    const Real tiny = (std::numeric_limits<Real>::min)();
+    std::forward_list<Real> small{3*tiny, -4*tiny};
+    BOOST_TEST(abs(l2_norm(small)/tiny - 5) < 5*tol);
+    BOOST_TEST(l2_norm(std::vector<Real>{0, 0}) == 0);
+    BOOST_TEST(l2_norm(std::vector<Real>{}) == 0);
+
     v = generate_random_vector<Real>(global_size, global_seed);
     Real scale = 8;
     Real l2_1 = scale*l2_norm(v);
@@ -683,6 +689,12 @@ void test_complex_l2_norm()
 
     l2 = boost::math::tools::l2_norm(v);
     BOOST_TEST(abs(l2 - 2) < tol);
+
+    const Real tiny = (std::numeric_limits<Real>::min)();
+    std::vector<Complex> small{{3*tiny, -4*tiny}};
+    BOOST_TEST(abs(l2_norm(small)/tiny - 5) < 5*tol);
+    BOOST_TEST(l2_norm(std::vector<Complex>{{0, 0}}) == 0);
+    BOOST_TEST(l2_norm(std::vector<Complex>{}) == 0);
 
     v = generate_random_vector<Complex>(global_size, global_seed);
     Real scale = 8;
