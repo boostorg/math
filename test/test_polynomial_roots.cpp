@@ -87,6 +87,50 @@ std::vector<double> polynomial_from_real_roots(std::vector<double> const& roots)
    return p;
 }
 
+// The setup of the root finders: exact zeros of the highest powers are dropped, those of the lowest powers counted as
+// roots at zero, and the zero polynomial and non-finite coefficients rejected.
+void test_prepare_coefficients()
+{
+   using boost::math::tools::polynomial_roots;
+   using boost::math::tools::polynomial_roots_detail::prepare_coefficients;
+   double const infinity = std::numeric_limits<double>::infinity();
+   double const nan = std::numeric_limits<double>::quiet_NaN();
+
+   // The number of coefficients dropped from the lowest powers, which is the number of roots at zero, and from the
+   // highest.
+   auto check_trimmed = [](std::vector<double> const& p, std::ptrdiff_t lowest, std::ptrdiff_t highest)
+   {
+      auto const trimmed = prepare_coefficients(p.begin(), p.end(), "test");
+      CHECK_EQUAL(trimmed.first - p.begin(), lowest);
+      CHECK_EQUAL(p.end() - trimmed.last, highest);
+      CHECK_EQUAL(trimmed.zero_roots, std::size_t(lowest));
+   };
+   check_trimmed({1, 2}, 0, 0);
+   check_trimmed({0, 0, -2, 1}, 2, 0);
+   // A nonzero constant keeps its coefficient, and x^k keeps its leading one.
+   check_trimmed({3}, 0, 0);
+   check_trimmed({3, 0, 0}, 0, 2);
+   check_trimmed({0, 0, 0, 5}, 3, 0);
+   check_trimmed({0, 0, 0, 5, 0}, 3, 1);
+
+   std::vector<double> const zero_polynomials[] = {{}, {0}, {0, 0}};
+   for(auto const& p : zero_polynomials)
+      CHECK_THROW(prepare_coefficients(p.begin(), p.end(), "test"), std::domain_error);
+   std::vector<double> const non_finite[] = {{nan}, {1, nan}, {nan, 1}, {0, infinity, 1}, {1, -infinity, 0}};
+   for(auto const& p : non_finite)
+      CHECK_THROW(prepare_coefficients(p.begin(), p.end(), "test"), std::domain_error);
+
+   // The same through polynomial_roots: no roots for a constant, k at zero for x^k.
+   CHECK_EQUAL(polynomial_roots(std::vector<double>{3}).size(), std::size_t(0));
+   CHECK_EQUAL(polynomial_roots(std::vector<double>{3, 0, 0}).size(), std::size_t(0));
+   auto const monomial = polynomial_roots(std::vector<double>{0, 0, 0, 5, 0});
+   CHECK_EQUAL(monomial.size(), std::size_t(3));
+   for(auto z : monomial)
+      CHECK_EQUAL(z, std::complex<double>(0, 0));
+   CHECK_THROW(polynomial_roots(std::vector<double>{}), std::domain_error);
+   CHECK_THROW(polynomial_roots(std::vector<double>{nan, 1}), std::domain_error);
+}
+
 // Both solvers with a multiprecision type, which returns the matching multiprecision complex type.
 void test_multiprecision()
 {
@@ -322,6 +366,7 @@ int main()
    CHECK_THROW(polynomial_roots_companion_matrix(std::vector<double>{0, 0}), std::domain_error);
    CHECK_THROW(polynomial_roots_companion_matrix(std::vector<double>{1, std::numeric_limits<double>::quiet_NaN()}), std::domain_error);
 
+   test_prepare_coefficients();
    test_multiprecision();
 
    return boost::math::test::report_errors();
