@@ -2,7 +2,7 @@
 // Distributed under the Boost Software License, Version 1.0.
 // https://www.boost.org/LICENSE_1_0.txt
 //
-// tools::polynomial_roots<double> by either polish, coefficients in increasing degree (a_0 first). Also the global
+// tools::polynomial_roots in double, by either polish, coefficients in increasing degree (a_0 first). Also the global
 // Aberth iteration it falls back to, for comparison (polynomial_roots then polishes the iteration's roots;
 // polynomial_roots_aberth returns them as they are).
 
@@ -38,10 +38,10 @@ using solver = std::vector<C> (*)(std::vector<double> const&);
 template <class Polish>
 std::vector<C> piecewise(std::vector<double> const& a)
 {
-   return boost::math::tools::polynomial_roots<Polish>(a);
+   return boost::math::tools::polynomial_roots(a, Polish());
 }
 
-// The Aberth iteration as polynomial_roots<Polish> falls back to it: on the coefficients without their exact leading
+// The Aberth iteration as polynomial_roots falls back to it with the polish Polish: on the coefficients without their exact leading
 // and trailing zeros, with the Newton corrections and the stopping test evaluated as Polish chooses, and the roots at
 // zero appended.
 template <class Polish>

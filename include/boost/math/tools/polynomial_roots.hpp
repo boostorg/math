@@ -1488,11 +1488,10 @@ std::vector<detail::complex_from_real_t<Real> > companion_qr(std::vector<Real> c
 
 } // namespace polynomial_roots_detail
 
-// Polishes: how the input polynomial p is evaluated while the candidates for its roots are polished, for the Newton
-// corrections and for the tests by which the polished roots are accepted and merged and the Aberth fallback converges
-// (see polynomial_roots_detail::horner_tests). The candidates are found by Horner's scheme either way. A polish
-// supplies
-//    static constexpr bool compensated;
+// Polishes, the second argument of polynomial_roots: how the input polynomial p is evaluated while the candidates for its
+// roots are polished, for the Newton corrections and for the tests by which the polished roots are accepted and merged
+// and the Aberth fallback converges (see polynomial_roots_detail::horner_tests). The candidates are found by Horner's
+// scheme either way.
 
 // The compensated Horner scheme, as accurate as Horner's scheme in twice the precision. Near an ill-conditioned root
 // Horner's scheme gives only rounding noise, in which the polish stops early; with the compensated scheme such roots are
@@ -1510,10 +1509,11 @@ BOOST_MATH_EXPORT struct plain_polish
 };
 
 // All roots of a_0 + a_1 x + ... + a_n x^n, coefficients in ascending order, by the piecewise method, with the
-// candidates polished as Polish chooses. RandomAccessContainer is std::vector, std::array, std::span, ...; the roots come
-// back as std::vector<std::complex<Real>> for built-in Real, or of the matching Boost.Multiprecision complex type.
-BOOST_MATH_EXPORT template <class Polish = compensated_polish, class RandomAccessContainer>
-auto polynomial_roots(RandomAccessContainer const& coefficients)
+// candidates polished as the polish, compensated_polish or plain_polish, chooses. RandomAccessContainer is std::vector,
+// std::array, std::span, ...; the roots come back as std::vector<std::complex<Real>> for built-in Real, or of the
+// matching Boost.Multiprecision complex type.
+BOOST_MATH_EXPORT template <class RandomAccessContainer, class Polish = compensated_polish>
+auto polynomial_roots(RandomAccessContainer const& coefficients, Polish = Polish())
 {
    using Real = typename std::remove_cv<typename RandomAccessContainer::value_type>::type;
    return polynomial_roots_detail::piecewise<Polish>(std::vector<Real>(coefficients.begin(), coefficients.end()));

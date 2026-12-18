@@ -146,9 +146,9 @@ void test_polish()
    }
 
    // Horner's scheme: less accurate, but every root still passes the acceptance test.
-   check_residuals(wilkinson_polynomial, polynomial_roots<plain_polish>(wilkinson_polynomial), 16 * 15 * eps);
+   check_residuals(wilkinson_polynomial, polynomial_roots(wilkinson_polynomial, plain_polish()), 16 * 15 * eps);
    auto const t64 = chebyshev(64);
-   check_residuals(t64, polynomial_roots<plain_polish>(t64), 16 * 64 * eps);
+   check_residuals(t64, polynomial_roots(t64, plain_polish()), 16 * 64 * eps);
 
    // The same in cpp_bin_float_50, which has no fused multiply-add.
    using C = boost::multiprecision::cpp_complex_50;
@@ -160,7 +160,10 @@ void test_polish()
    for(std::size_t i = 0; i < (std::min)(wide_roots.size(), integers.size()); ++i)
       CHECK_LE(cpp_bin_float_50(abs(wide_roots[i] - C(integers[i]))),
                4 * std::numeric_limits<cpp_bin_float_50>::epsilon() * integers[i]);
-   CHECK_EQUAL(polynomial_roots<plain_polish>(wide).size(), integers.size());
+   CHECK_EQUAL(polynomial_roots(wide, plain_polish()).size(), integers.size());
+
+   // The polish is an argument, so a call that names the container type still compiles.
+   CHECK_EQUAL(polynomial_roots<std::vector<double> >(wilkinson_polynomial).size(), integers.size());
 }
 
 // The setup of the root finders: exact zeros of the highest powers are dropped, those of the lowest powers counted as

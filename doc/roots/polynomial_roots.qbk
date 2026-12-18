@@ -8,8 +8,8 @@
    struct compensated_polish;
    struct plain_polish;
 
-   template <class Polish = compensated_polish, class RandomAccessContainer>
-   auto polynomial_roots(RandomAccessContainer const& coefficients);
+   template <class RandomAccessContainer, class Polish = compensated_polish>
+   auto polynomial_roots(RandomAccessContainer const& coefficients, Polish polish = Polish());
 
    template <class RandomAccessContainer>
    auto polynomial_roots_companion_matrix(RandomAccessContainer const& coefficients);
@@ -34,9 +34,10 @@ ill-conditioned clusters.
 
 [heading Polish]
 
-The candidates are polished by Newton's method against the input polynomial p, and `Polish` chooses how p is
-evaluated there: for the Newton steps, and for the tests by which the polished roots are accepted, the copies of a root
-merged, and the Aberth iteration stopped.
+The candidates are polished by Newton's method against the input polynomial p, and the second argument, `polish`,
+chooses how p is evaluated there: for the Newton steps, and for the tests by which the polished roots are accepted, the
+copies of a root merged, and the Aberth iteration stopped. For example, `polynomial_roots(coefficients, plain_polish())`
+polishes by Horner's scheme.
 
 [variablelist
 [[`compensated_polish`]
@@ -71,8 +72,6 @@ Wilkinson and graded polynomials and those from the literature above, up to degr
 Ill-conditioned polynomials take less time, as the Aberth iteration converges sooner. In cpp_bin_float_50, which has no
 fused multiply-add, so that each exact product needs Dekker's splitting, the well-conditioned polynomials took 1.3 to
 1.8 times as long, and Wilkinson's polynomial and T[sub 64] 0.50 and 0.78 times.
-
-A polish is a class with a member `static constexpr bool compensated`, so others can be supplied.
 
 Exact leading zero coefficients are ignored. Exact trailing zero coefficients
 produce the corresponding number of roots at zero. The zero polynomial and
