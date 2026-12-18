@@ -450,6 +450,9 @@ BOOST_MATH_GPU_ENABLED T gamma_p_inv_imp(T a, T p, const Policy& pol)
    }
    if((a < T(0.125)) && (fabs(gamma_p_derivative(a, guess, pol)) > 1 / sqrt(tools::epsilon<T>())))
       digits = policies::digits<T, Policy>() - 2;
+   // The cubic convergence constant is of order a, so large a needs more than half the digits:
+   if(a * sqrt(tools::epsilon<T>()) > 1 / T(128))
+      digits = policies::digits<T, Policy>() - 2;
    //
    // Go ahead and iterate:
    //
@@ -528,6 +531,9 @@ BOOST_MATH_GPU_ENABLED T gamma_q_inv_imp(T a, T q, const Policy& pol)
    }
    if((a < 0.125) && (fabs(gamma_p_derivative(a, guess, pol)) > 1 / sqrt(tools::epsilon<T>())))
       digits = policies::digits<T, Policy>();
+   // The cubic convergence constant is of order a, so large a needs more than half the digits:
+   if(a * sqrt(tools::epsilon<T>()) > 1 / T(128))
+      digits = policies::digits<T, Policy>() - 2;
    //
    // Go ahead and iterate:
    //

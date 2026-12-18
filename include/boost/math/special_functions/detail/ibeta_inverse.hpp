@@ -1031,6 +1031,13 @@ BOOST_MATH_GPU_ENABLED T ibeta_inv_imp(T a, T b, T p, T q, const Policy& pol, T*
       digits /= 2;
    }
    //
+   // Halley's cubic convergence has a constant of order min(a, b), so for
+   // a narrow distribution half the digits is not enough.  Beyond 1/eps
+   // the extra steps are slow and no more accurate:
+   //
+   if((BOOST_MATH_GPU_SAFE_MIN(a, b) * sqrt(tools::epsilon<T>()) > 1 / T(128)) && (BOOST_MATH_GPU_SAFE_MAX(a, b) * tools::epsilon<T>() < 1))
+      digits = BOOST_MATH_NAMESPACE::policies::digits<T, Policy>() - 2;
+   //
    // Now iterate, we can use either p or q as the target here
    // depending on which is smaller:
    //
