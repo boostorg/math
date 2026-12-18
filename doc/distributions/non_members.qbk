@@ -28,6 +28,7 @@ to go straight to the function you want if you already know its name.
 * __quantile_c.
 * __skewness.
 * __sd.
+* [link math_toolkit.dist_ref.nmp.stein_score stein_score].
 * __support.
 * __variance.
 * entropy.
@@ -364,6 +365,20 @@ Returns the natural log of the CDF of distribution /dist/.
    RealType logcdf(const ``['Distribution-Type]``<RealType, ``__Policy``>& dist);
 
 Returns the natural log of the CDF of distribution /dist/.
+
+[h4:stein_score Stein Score]
+
+   template <class RealType, ``__Policy``>
+   RealType stein_score(const ``['Distribution-Type]``<RealType, ``__Policy``>& dist, const RealType& x);
+
+Returns the derivative with respect to /x/ of the natural log of the __pdf of distribution /dist/.
+This is the weak derivative: where the density has a kink, as that of the Laplace distribution has at its location,
+it is the mean of the derivatives on the two sides.
+Only some continuous distributions provide it, and there is no generic fallback: see the
+[link math_toolkit.stat_tut.overview.generic tutorial] for the list.
+
+It returns a __domain_error if /x/ is outside the support of the distribution,
+and an __overflow_error at an end of the support where the score is infinite.
 
 [h4:cdfPQ P and Q]
 

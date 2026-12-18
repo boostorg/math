@@ -11,11 +11,15 @@
 #include <boost/math/policies/policy.hpp>
 #include <boost/math/distributions/complement.hpp>
 #include <boost/math/distributions/detail/derived_accessors.hpp>
+#include <boost/math/distributions/inverse_transform_sampler.hpp>
 
 #include <nanobind/stl/pair.h>
 
+#include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -87,6 +91,36 @@ auto variate(D const& d, double u) {
       return x;
 }
 
+// boost::math::inverse_transform_sampler for Python: the class is bound in distributions_continuous.cpp, and made
+// by the sampler method of a continuous distribution.
+struct raw_words;
+struct sampler {
+   std::function<void(double*, std::size_t, raw_words&)> fill;
+   std::function<double(double)> quantile;
+   std::size_t size;
+};
+
+// 64 bit words from a numpy.random.Generator, a few thousand at a time: integers, not the bit generator's random_raw,
+// whose words are of 32 bits for some bit generators.
+struct raw_words {
+   using result_type = std::uint64_t;
+   static constexpr result_type min() { return 0; }
+   static constexpr result_type max() { return ~result_type(0); }
+   nb::object integers;
+   std::size_t chunk;
+   std::vector<std::uint64_t> words{};
+   std::size_t next = 0;
+   result_type operator()() {
+      if (next == words.size()) {
+         auto a = nb::cast<nb::ndarray<const std::uint64_t, nb::ndim<1>, nb::c_contig, nb::device::cpu>>(integers(
+             0, ~result_type(0), chunk, nb::arg("dtype") = numpy().attr("uint64"), nb::arg("endpoint") = true));
+         words.assign(a.data(), a.data() + a.size());
+         next = 0;
+      }
+      return words[next++];
+   }
+};
+
 // A static method of the class whose arguments are positional only: sig is its Python signature, without the
 // "@staticmethod\ndef ", and f is called with the arguments under the errors.hpp handling. The docstring ends
 // with the last paragraph (the docs URL) of the class's.
@@ -125,6 +159,22 @@ nb::class_<D>& add_dist_methods(nb::class_<D>& cls) {
        "numpy.random.default_rng()), the upper half through quantile_complement(1 - u) for accuracy in the upper tail. "
        "size None gives a float (an int for a discrete distribution), else an array of that shape (of int64)."
        "\n\nhttps://www.boost.org/doc/libs/release/libs/math/doc/html/math_toolkit/stat_tut/variates.html");
+   if constexpr (!Discrete) {
+      if constexpr (requires(const D& d) { stein_score(d, 1.0); })
+         def_method_vec(cls, "stein_score", "x", [](const D& d, double x) { return stein_score(d, x); },
+                        "The derivative in x of logpdf(x)."
+                        "\n\nhttps://www.boost.org/doc/libs/release/libs/math/doc/html/math_toolkit/dist_ref/nmp.html");
+      cls.def(
+          "sampler",
+          [](const D& d, double tolerance) {
+             auto s = std::make_shared<const boost::math::inverse_transform_sampler<D>>(d, tolerance);
+             return sampler{[s](double* x, std::size_t n, raw_words& g) { std::generate_n(x, n, [&] { return (*s)(g); }); }, [s](double p) { return s->quantile(p); }, s->size()};
+          },
+          nb::arg("tolerance") = 1e-6, nb::sig("def sampler(self, tolerance=1e-06)"),
+          "An inverse_transform_sampler of this distribution: a table of its quantile, from which a sample takes a few "
+          "nanoseconds. cdf(sample) is within the relative tolerance of the probability of the nearer tail."
+          "\n\nhttps://www.boost.org/doc/libs/release/libs/math/doc/html/math_toolkit/dist_ref/inverse_transform_sampler.html");
+   }
    cls.def(
        "interval",
        [](const D& d, double confidence) {

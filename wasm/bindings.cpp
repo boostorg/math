@@ -16,8 +16,10 @@
 #include <boost/math/special_functions/struve.hpp>
 #include <boost/math/tools/fft.hpp>
 
+#include <functional>
 #include <limits>
 #include <mdspan>
+#include <memory>
 #include <span>
 #include <type_traits>
 
@@ -98,6 +100,60 @@ auto entropy_of(const D& d, int) -> decltype(entropy(d)) { return entropy(d); }
 template <class D>
 double entropy_of(const D&, long) { return NAN; }
 
+// Nor a Stein score.
+template <class D>
+auto stein_score_of(const D& d, double x, int) -> decltype(stein_score(d, x)) { return stein_score(d, x); }
+template <class D>
+double stein_score_of(const D&, double, long) { return NAN; }
+
+// boost::math::inverse_transform_sampler, with a xoshiro256++ generator of its own, seeded by splitmix64.
+struct sampler
+{
+   struct xoshiro256pp
+   {
+      using result_type = std::uint64_t;
+      static constexpr result_type min() { return 0; }
+      static constexpr result_type max() { return ~result_type(0); }
+      std::uint64_t s[4];
+      explicit xoshiro256pp(std::uint64_t seed)
+      {
+         for (std::uint64_t& word : s)
+         {
+            std::uint64_t z = (seed += 0x9E3779B97F4A7C15u);
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9u;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBu;
+            word = z ^ (z >> 31);
+         }
+      }
+      static std::uint64_t rotl(std::uint64_t x, int k) { return (x << k) | (x >> (64 - k)); }
+      result_type operator()()
+      {
+         const std::uint64_t result = rotl(s[0] + s[3], 23) + s[0], t = s[1] << 17;
+         s[2] ^= s[0];
+         s[3] ^= s[1];
+         s[1] ^= s[2];
+         s[0] ^= s[3];
+         s[2] ^= t;
+         s[3] = rotl(s[3], 45);
+         return result;
+      }
+   };
+   std::function<void(std::vector<double>&, xoshiro256pp&)> fill;
+   std::function<double(double)> quantile;
+   double size;
+   xoshiro256pp generator;
+
+   template <class D>
+   static sampler make(const D& d, double seed)
+   {
+      auto s = std::make_shared<const bm::inverse_transform_sampler<D>>(d);
+      return {[s](std::vector<double>& x, xoshiro256pp& g) { for (double& v : x) v = (*s)(g); },
+              [s](double p) { return s->quantile(p); }, double(s->size()),
+              xoshiro256pp(seed >= 0 && seed < 0x1p64 ? static_cast<std::uint64_t>(seed) : 0)};
+   }
+   val sample(double n);
+};
+
 // Nor a Kullback-Leibler divergence from another of its family.
 template <class D>
 auto divergence_of(const D& p, const D& q, int) -> decltype(bm::kullback_leibler_divergence(p, q)) { return bm::kullback_leibler_divergence(p, q); }
@@ -155,19 +211,21 @@ class_<checked<D>> vector_distribution(const char* name)
       .function("kullback_leibler_divergence", &divergence<D>);
 }
 
-template <class D, class... Params>
-void distribution(const char* name)
+// Continuous distributions also have sampler(seed).
+template <bool Continuous, class D, class... Params>
+void bind_distribution(const char* name)
 {
    using C = checked<D>;
    // pdf(x) and pdf_array(xs), and so on.
 #define AT(f, e) function(f, +[](const C& c, double x) { return c.valid ? double(e) : NAN; }) \
       .function(f "_array", +[](const C& c, const val& xs) { return map_last([&c](double x) { return c.valid ? double(e) : NAN; }, xs); })
-   class_<C>(name)
+   auto c = class_<C>(name)
       .constructor(&make<D, Params...>)
       .AT("pdf", pdf(c.d, x))
       .AT("cdf", cdf(c.d, x))
       .AT("ccdf", cdf(complement(c.d, x)))
       .AT("quantile", quantile(c.d, x))
+      .AT("stein_score", stein_score_of(c.d, x, 0))
 #undef AT
       .function("mean", +[](const C& c) { return c.valid ? mean(c.d) : NAN; })
       .function("variance", +[](const C& c) { return c.valid ? variance(c.d) : NAN; })
@@ -178,13 +236,27 @@ void distribution(const char* name)
          const double values[] = {c.valid ? s.first : NAN, c.valid ? s.second : NAN};
          return val::array(values, values + 2);
       });
+   // The samples of an invalid distribution are NaN.
+   if constexpr (Continuous)
+      c.function("sampler", +[](const C& c, double seed) { return sampler::make(c.d, seed); });
 }
+template <class D, class... Params>
+void distribution(const char* name) { bind_distribution<true, D, Params...>(name); }
+template <class D, class... Params>
+void discrete_distribution(const char* name) { bind_distribution<false, D, Params...>(name); }
 
 std::size_t length(double n)
 {
    if (!(n >= 1 && n <= (1 << 24) && n == std::trunc(n)))
       range_error("The length must be an integer in [1, 2^24].");
    return static_cast<std::size_t>(n);
+}
+
+val sampler::sample(double n)
+{
+   std::vector<double> x(length(n));
+   fill(x, generator);
+   return to_js(x);
 }
 
 // Complex data are interleaved (re, im) Float64Arrays.
@@ -366,16 +438,16 @@ EMSCRIPTEN_BINDINGS(boost_math)
    distribution<bm::logistic_distribution<double>, double, double>("logistic_distribution");
    distribution<bm::non_central_chi_squared_distribution<double>, double, double>("non_central_chi_squared_distribution");
    distribution<bm::non_central_t_distribution<double>, double, double>("non_central_t_distribution");
-   distribution<bm::binomial_distribution<double>, double, double>("binomial_distribution");
-   distribution<bm::poisson_distribution<double>, double>("poisson_distribution");
-   distribution<bm::negative_binomial_distribution<double>, double, double>("negative_binomial_distribution");
-   distribution<bm::geometric_distribution<double>, double>("geometric_distribution");
+   discrete_distribution<bm::binomial_distribution<double>, double, double>("binomial_distribution");
+   discrete_distribution<bm::poisson_distribution<double>, double>("poisson_distribution");
+   discrete_distribution<bm::negative_binomial_distribution<double>, double, double>("negative_binomial_distribution");
+   discrete_distribution<bm::geometric_distribution<double>, double>("geometric_distribution");
    distribution<bm::arcsine_distribution<double>, double, double>("arcsine_distribution");
-   distribution<bm::bernoulli_distribution<double>, double>("bernoulli_distribution");
+   discrete_distribution<bm::bernoulli_distribution<double>, double>("bernoulli_distribution");
    distribution<bm::extreme_value_distribution<double>, double, double>("extreme_value_distribution");
    distribution<bm::generalized_extreme_value_distribution<double>, double, double, double>("generalized_extreme_value_distribution");
    distribution<bm::holtsmark_distribution<double>, double, double>("holtsmark_distribution");
-   distribution<bm::hypergeometric_distribution<double>, unsigned, unsigned, unsigned>("hypergeometric_distribution");
+   discrete_distribution<bm::hypergeometric_distribution<double>, unsigned, unsigned, unsigned>("hypergeometric_distribution");
    distribution<bm::inverse_chi_squared_distribution<double>, double, double>("inverse_chi_squared_distribution");
    distribution<bm::inverse_gamma_distribution<double>, double, double>("inverse_gamma_distribution");
    distribution<bm::inverse_gaussian_distribution<double>, double, double>("inverse_gaussian_distribution");
@@ -418,6 +490,10 @@ EMSCRIPTEN_BINDINGS(boost_math)
       .function("kullback_leibler_divergence", +[](const categorical& p, const categorical& q) { return p.valid && q.valid ? bm::kullback_leibler_divergence(p.d, q.d) : NAN; });
 #undef AT
 
+   class_<sampler>("inverse_transform_sampler")
+      .function("sample", &sampler::sample)
+      .function("quantile", +[](const sampler& s, double p) { return s.quantile(p); })
+      .function("size", +[](const sampler& s) { return s.size; });
    class_<fft>("fft")
       .constructor<double>()
       .function("transform", +[](fft& f, const val& x) { return f.run(x, false); })

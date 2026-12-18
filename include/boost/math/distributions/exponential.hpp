@@ -156,6 +156,22 @@ BOOST_MATH_GPU_ENABLED inline RealType logpdf(const exponential_distribution<Rea
 } // logpdf
 
 BOOST_MATH_EXPORT template <class RealType, class Policy>
+BOOST_MATH_GPU_ENABLED inline RealType stein_score(const exponential_distribution<RealType, Policy>& dist, const RealType& x)
+{
+   constexpr auto function = "boost::math::stein_score(const exponential_distribution<%1%>&, %1%)";
+
+   RealType lambda = dist.lambda();
+   RealType result = 0;
+   if(0 == detail::verify_lambda(function, lambda, &result, Policy()))
+      return result;
+   if(0 == detail::verify_exp_x(function, x, &result, Policy()))
+      return result;
+   if((BOOST_MATH_NAMESPACE::isinf)(x))
+      return policies::raise_domain_error<RealType>(function, "The random variable must be finite, but was: %1%.", x, Policy());
+   return -lambda;
+} // stein_score
+
+BOOST_MATH_EXPORT template <class RealType, class Policy>
 BOOST_MATH_GPU_ENABLED inline RealType cdf(const exponential_distribution<RealType, Policy>& dist, const RealType& x)
 {
    BOOST_MATH_STD_USING // for ADL of std functions

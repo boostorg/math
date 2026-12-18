@@ -59,6 +59,7 @@
 #include <boost/math/distributions/weibull.hpp>
 #include <boost/math/distributions/find_scale.hpp>
 #include <boost/math/distributions/find_location.hpp>
+#include <boost/math/distributions/inverse_transform_sampler.hpp>
 
 #endif // BOOST_MATH_DISTRIBUTIONS_HPP
 

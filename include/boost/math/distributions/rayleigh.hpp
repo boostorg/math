@@ -151,6 +151,32 @@ BOOST_MATH_GPU_ENABLED inline RealType logpdf(const rayleigh_distribution<RealTy
 } // logpdf
 
 BOOST_MATH_EXPORT template <class RealType, class Policy>
+BOOST_MATH_GPU_ENABLED inline RealType stein_score(const rayleigh_distribution<RealType, Policy>& dist, const RealType& x)
+{
+   const RealType sigma = dist.sigma();
+   RealType result = 0;
+   constexpr auto function = "boost::math::stein_score(const rayleigh_distribution<%1%>&, %1%)";
+
+   if(false == detail::verify_sigma(function, sigma, &result, Policy()))
+   {
+      return result;
+   }
+   if(false == detail::verify_rayleigh_x(function, x, &result, Policy()))
+   {
+      return result;
+   }
+   if((BOOST_MATH_NAMESPACE::isinf)(x))
+   {
+      return policies::raise_domain_error<RealType>(function, "The random variable must be finite, but was: %1%.", x, Policy());
+   }
+   if(x == 0)
+   {
+      return policies::raise_overflow_error<RealType>(function, nullptr, Policy());
+   }
+   return 1 / x - x / (sigma * sigma);
+} // stein_score
+
+BOOST_MATH_EXPORT template <class RealType, class Policy>
 BOOST_MATH_GPU_ENABLED inline RealType cdf(const rayleigh_distribution<RealType, Policy>& dist, const RealType& x)
 {
    BOOST_MATH_STD_USING // for ADL of std functions

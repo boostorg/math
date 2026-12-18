@@ -254,6 +254,30 @@ BOOST_MATH_GPU_ENABLED inline RealType pdf(const cauchy_distribution<RealType, P
 } // pdf
 
 BOOST_MATH_EXPORT template <class RealType, class Policy>
+BOOST_MATH_GPU_ENABLED inline RealType stein_score(const cauchy_distribution<RealType, Policy>& dist, const RealType& x)
+{
+   constexpr auto function = "boost::math::stein_score(cauchy<%1%>&, %1%)";
+   RealType result = 0;
+   RealType location = dist.location();
+   RealType scale = dist.scale();
+   if(!detail::check_scale(function, scale, &result, Policy()))
+   {
+      return result;
+   }
+   if(!detail::check_location(function, location, &result, Policy()))
+   {
+      return result;
+   }
+   if(!detail::check_x(function, x, &result, Policy()))
+   { // Catches x = NaN, and infinite x where the density is zero.
+      return result;
+   }
+
+   RealType xs = (x - location) / scale;
+   return -2 * xs / (scale * (1 + xs * xs));
+} // stein_score
+
+BOOST_MATH_EXPORT template <class RealType, class Policy>
 BOOST_MATH_GPU_ENABLED inline RealType cdf(const cauchy_distribution<RealType, Policy>& dist, const RealType& x)
 {
    return detail::cdf_imp(dist, x, false);

@@ -160,6 +160,23 @@ BOOST_MATH_GPU_ENABLED inline RealType logpdf(const extreme_value_distribution<R
 } // logpdf
 
 BOOST_MATH_EXPORT template <class RealType, class Policy>
+BOOST_MATH_GPU_ENABLED inline RealType stein_score(const extreme_value_distribution<RealType, Policy>& dist, const RealType& x)
+{
+   constexpr auto function = "boost::math::stein_score(const extreme_value_distribution<%1%>&, %1%)";
+
+   RealType a = dist.location();
+   RealType b = dist.scale();
+   RealType result = 0;
+   if(0 == detail::verify_scale_b(function, b, &result, Policy()))
+      return result;
+   if(0 == detail::check_finite(function, a, &result, Policy()))
+      return result;
+   if(0 == detail::check_x(function, x, &result, Policy()))
+      return result; // The density is zero at infinity.
+   return BOOST_MATH_NAMESPACE::expm1((a - x) / b, Policy()) / b;
+} // stein_score
+
+BOOST_MATH_EXPORT template <class RealType, class Policy>
 BOOST_MATH_GPU_ENABLED inline RealType cdf(const extreme_value_distribution<RealType, Policy>& dist, const RealType& x)
 {
    BOOST_MATH_STD_USING // for ADL of std functions

@@ -139,6 +139,32 @@ BOOST_MATH_GPU_ENABLED RealType pdf(const chi_squared_distribution<RealType, Pol
 } // pdf
 
 BOOST_MATH_EXPORT template <class RealType, class Policy>
+BOOST_MATH_GPU_ENABLED inline RealType stein_score(const chi_squared_distribution<RealType, Policy>& dist, const RealType& chi_square)
+{
+   RealType degrees_of_freedom = dist.degrees_of_freedom();
+   RealType error_result;
+
+   constexpr auto function = "boost::math::stein_score(const chi_squared_distribution<%1%>&, %1%)";
+
+   if(!detail::check_df(
+         function, degrees_of_freedom, &error_result, Policy()))
+      return error_result;
+
+   if((chi_square < 0) || !(BOOST_MATH_NAMESPACE::isfinite)(chi_square))
+   {
+      return policies::raise_domain_error<RealType>(
+         function, "Chi Square parameter was %1%, but must be > 0 !", chi_square, Policy());
+   }
+
+   if((chi_square == 0) && (degrees_of_freedom != 2))
+   {
+      error_result = policies::raise_overflow_error<RealType>(function, nullptr, Policy());
+      return degrees_of_freedom < 2 ? RealType(-error_result) : error_result;
+   }
+   return degrees_of_freedom == 2 ? RealType(-0.5f) : RealType((degrees_of_freedom / 2 - 1) / chi_square - 0.5f);
+} // stein_score
+
+BOOST_MATH_EXPORT template <class RealType, class Policy>
 BOOST_MATH_GPU_ENABLED inline RealType cdf(const chi_squared_distribution<RealType, Policy>& dist, const RealType& chi_square)
 {
    RealType degrees_of_freedom = dist.degrees_of_freedom();

@@ -199,6 +199,21 @@ BOOST_MATH_GPU_ENABLED inline RealType logpdf(const laplace_distribution<RealTyp
 } // logpdf
 
 BOOST_MATH_EXPORT template <class RealType, class Policy>
+BOOST_MATH_GPU_ENABLED inline RealType stein_score(const laplace_distribution<RealType, Policy>& dist, const RealType& x)
+{
+   RealType result = 0;
+   constexpr auto function = "boost::math::stein_score(const laplace_distribution<%1%>&, %1%)";
+
+   // Check scale and location.
+   if (false == dist.check_parameters(function, &result)) return result;
+   // The density is zero at infinity.
+   if (false == detail::check_x(function, x, &result, Policy())) return result;
+
+   const RealType d = x - dist.location();
+   return d == 0 ? RealType(0) : RealType((d < 0 ? 1 : -1) / dist.scale());
+} // stein_score
+
+BOOST_MATH_EXPORT template <class RealType, class Policy>
 BOOST_MATH_GPU_ENABLED inline RealType cdf(const laplace_distribution<RealType, Policy>& dist, const RealType& x)
 {
    BOOST_MATH_STD_USING  // For ADL of std functions.

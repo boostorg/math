@@ -188,6 +188,15 @@ And the following distributions have specialized implementations of logpdf:
 These above listed specialized implementations allow a higher degree of precision
 than can be obtained through the naive generic method.
 
+Some continuous distributions also provide the Stein score, the derivative with respect to x
+of the log of the probability density:
+
+   stein_score(my_dist, x); // Returns d/dx logpdf(my_dist, x).
+
+There is no generic fallback, so whether a distribution has one can be detected at compile time.
+It is provided by the beta, Cauchy, chi squared, exponential, extreme value, gamma, Laplace, logistic,
+lognormal, normal, Rayleigh, Students t, uniform and Weibull distributions.
+
 [tip
 
 [*Random numbers that approximate Quantiles of Distributions]
