@@ -49,6 +49,116 @@
 
 BOOST_MATH_NAMESPACE_BEGIN namespace detail {
 
+// The complex type of the working arithmetic for a real type T. For float, double and long double it is std::complex<T>, and for a
+// Boost.Multiprecision real type whose complex type is known (<boost/multiprecision/cpp_complex.hpp> and the like are included: the
+// trait complex_result_from_scalar<T> is then complete) it is that complex type. Otherwise it is the plain struct below, so that the
+// function of a real multiprecision type compiles without Multiprecision's complex headers being included (boostorg/math#1732).
+// The detection is by substitution: an incomplete trait is a substitution failure, not an error.
+template <class T, class = void>
+struct hzg_has_complex_trait : std::false_type {};
+template <class T>
+struct hzg_has_complex_trait<T, typename std::conditional<false, typename ::boost::multiprecision::complex_result_from_scalar<T>::type, void>::type> : std::true_type {};
+
+template <class T>
+struct hzg_plain_complex
+{
+   using value_type = T;
+   T re, im;
+   hzg_plain_complex(const T& r = T(0), const T& i = T(0)) : re(r), im(i) {}
+   const T& real() const { return re; }
+   const T& imag() const { return im; }
+   hzg_plain_complex& operator+=(const hzg_plain_complex& b) { re += b.re; im += b.im; return *this; }
+   hzg_plain_complex& operator-=(const hzg_plain_complex& b) { re -= b.re; im -= b.im; return *this; }
+   hzg_plain_complex& operator*=(const hzg_plain_complex& b) { return *this = *this * b; }
+   hzg_plain_complex& operator/=(const hzg_plain_complex& b) { return *this = *this / b; }
+   friend hzg_plain_complex operator+(const hzg_plain_complex& a, const hzg_plain_complex& b) { return {a.re + b.re, a.im + b.im}; }
+   friend hzg_plain_complex operator-(const hzg_plain_complex& a, const hzg_plain_complex& b) { return {a.re - b.re, a.im - b.im}; }
+   friend hzg_plain_complex operator-(const hzg_plain_complex& a) { return {-a.re, -a.im}; }
+   friend hzg_plain_complex operator*(const hzg_plain_complex& a, const hzg_plain_complex& b) { return {a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re}; }
+   friend hzg_plain_complex operator+(const hzg_plain_complex& a, const T& b) { return {a.re + b, a.im}; }
+   friend hzg_plain_complex operator+(const T& a, const hzg_plain_complex& b) { return {a + b.re, b.im}; }
+   friend hzg_plain_complex operator-(const hzg_plain_complex& a, const T& b) { return {a.re - b, a.im}; }
+   friend hzg_plain_complex operator-(const T& a, const hzg_plain_complex& b) { return {a - b.re, -b.im}; }
+   friend hzg_plain_complex operator*(const hzg_plain_complex& a, const T& b) { return {a.re * b, a.im * b}; }
+   friend hzg_plain_complex operator*(const T& a, const hzg_plain_complex& b) { return {a * b.re, a * b.im}; }
+   friend hzg_plain_complex operator/(const hzg_plain_complex& a, const T& b) { return {a.re / b, a.im / b}; }
+   // the divisor is scaled by a power of two so that its larger part is in [0.5, 1): the square of a small or large divisor
+   // underflows or overflows, and the quotient does not
+   friend hzg_plain_complex operator/(const hzg_plain_complex& a, const hzg_plain_complex& b)
+   {
+      using std::fabs;
+      using std::frexp;
+      using std::ldexp;
+      const T m = (std::max)(fabs(b.re), fabs(b.im));
+      int e = 0;
+      if (m > T(0) && (BOOST_MATH_NAMESPACE::isfinite)(m))
+      {
+         frexp(m, &e);
+      }
+      const T br = ldexp(b.re, -e), bi = ldexp(b.im, -e);
+      const T den = br * br + bi * bi;
+      return {ldexp((a.re * br + a.im * bi) / den, -e), ldexp((a.im * br - a.re * bi) / den, -e)};
+   }
+   friend hzg_plain_complex operator/(const T& a, const hzg_plain_complex& b) { return hzg_plain_complex(a) / b; }
+   friend bool operator==(const hzg_plain_complex& a, const hzg_plain_complex& b) { return a.re == b.re && a.im == b.im; }
+   friend bool operator!=(const hzg_plain_complex& a, const hzg_plain_complex& b) { return !(a == b); }
+   friend hzg_plain_complex exp(const hzg_plain_complex& a)
+   {
+      using std::cos;
+      using std::exp;
+      using std::sin;
+      const T e = exp(a.re);
+      return {e * cos(a.im), e * sin(a.im)};
+   }
+   // the modulus, scaled so that it is not lost outside the range of the squares; an infinite part gives an infinity, as for std::complex
+   friend T abs(const hzg_plain_complex& a)
+   {
+      using std::fabs;
+      using std::sqrt;
+      if ((BOOST_MATH_NAMESPACE::isinf)(a.re) || (BOOST_MATH_NAMESPACE::isinf)(a.im))
+      {
+         return std::numeric_limits<T>::infinity();
+      }
+      const T m = (std::max)(fabs(a.re), fabs(a.im));
+      if (m == T(0))
+      {
+         return T(0);
+      }
+      const T x = a.re / m, y = a.im / m;
+      return m * sqrt(x * x + y * y);
+   }
+   friend hzg_plain_complex log(const hzg_plain_complex& w)
+   {
+      using std::atan2;
+      using std::fabs;
+      using std::log;
+      if ((BOOST_MATH_NAMESPACE::isinf)(w.re) || (BOOST_MATH_NAMESPACE::isinf)(w.im))
+      {
+         return {std::numeric_limits<T>::infinity(), atan2(w.im, w.re)};
+      }
+      const T m = (std::max)(fabs(w.re), fabs(w.im));
+      if (m == T(0))
+      {
+         return {-std::numeric_limits<T>::infinity(), atan2(w.im, w.re)};
+      }
+      const T x = w.re / m, y = w.im / m;
+      return {log(m) + log(x * x + y * y) / 2, atan2(w.im, w.re)};
+   }
+};
+
+template <class T, bool = std::is_floating_point<T>::value || hzg_has_complex_trait<T>::value>
+struct hzg_complex_select
+{
+   using type = tools::detail::complex_from_real_t<T>;
+};
+template <class T>
+struct hzg_complex_select<T, false>
+{
+   using type = hzg_plain_complex<T>;
+};
+template <class T>
+using hzg_complex_t = typename hzg_complex_select<T>::type;
+
 // the modulus, as the real type
 template <class C>
 tools::detail::real_from_complex_t<C> hzg_abs(const C& z)
@@ -234,7 +344,7 @@ std::complex<T> hzg_hermite(std::complex<T> s, std::complex<T> a, T* abs_sum, T*
 template <class T>
 struct hzg_result
 {
-   tools::detail::complex_from_real_t<T> value;
+   detail::hzg_complex_t<T> value;
    double kappa;
    double error;
    int status; // 0 ok, 1 domain (Re a <= 0 or abs(s) > 400), 2 pole, 3 evaluation (series, cancellation), 4 overflow, 5 underflow
@@ -250,9 +360,9 @@ double hzg_default_tolerance()
 
 // eps, when given, is s - 1 exactly
 template <class T>
-hzg_result<T> hzg_zeta(const tools::detail::complex_from_real_t<T>& s, const tools::detail::complex_from_real_t<T>& a, const tools::detail::complex_from_real_t<T>* eps, double tol)
+hzg_result<T> hzg_zeta(const detail::hzg_complex_t<T>& s, const detail::hzg_complex_t<T>& a, const detail::hzg_complex_t<T>* eps, double tol)
 {
-   using C = tools::detail::complex_from_real_t<T>;
+   using C = detail::hzg_complex_t<T>;
    const double nan = std::numeric_limits<double>::quiet_NaN();
    const C nan_value(std::numeric_limits<T>::quiet_NaN(), std::numeric_limits<T>::quiet_NaN());
    const hzg_result<T> domain = {nan_value, nan, nan, 1, 0};
@@ -373,7 +483,7 @@ hzg_result<T> hzg_zeta(const tools::detail::complex_from_real_t<T>& s, const too
 }
 
 template <class RealType, class Policy>
-tools::detail::complex_from_real_t<RealType> hzg_finish(const hzg_result<RealType>& r, const char* function, const RealType& s, const Policy& pol)
+detail::hzg_complex_t<RealType> hzg_finish(const hzg_result<RealType>& r, const char* function, const RealType& s, const Policy& pol)
 {
    if (r.status == 0)
    {
@@ -404,7 +514,7 @@ tools::detail::complex_from_real_t<RealType> hzg_finish(const hzg_result<RealTyp
    }
    // an overflow keeps the sign of each part, and a part that is in range
    const auto part = [&](const RealType& v) -> RealType { return r.status != 4 || (BOOST_MATH_NAMESPACE::isnan)(v) ? bad : (BOOST_MATH_NAMESPACE::isfinite)(v) ? v : (BOOST_MATH_NAMESPACE::copysign)(bad, v); };
-   return tools::detail::complex_from_real_t<RealType>(part(r.value.real()), part(r.value.imag()));
+   return detail::hzg_complex_t<RealType>(part(r.value.real()), part(r.value.imag()));
 }
 
 } // namespace detail
@@ -423,7 +533,7 @@ T hurwitz_zeta(const T& s, const T& a, const Policy& pol)
    }
    else
    {
-      using C = tools::detail::complex_from_real_t<T>;
+      using C = detail::hzg_complex_t<T>;
       return detail::hzg_finish<T>(detail::hzg_zeta<T>(C(s, T(0)), C(a, T(0)), nullptr, detail::hzg_default_tolerance<T>()), function, s, pol).real();
    }
 }

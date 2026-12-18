@@ -333,12 +333,26 @@ void test_functional_equation()
 
 } // namespace
 
+// the plain complex struct used where a real multiprecision type has no complex type of Multiprecision (#1732): an infinite part gives an
+// infinite modulus and the logarithm of an infinite number is infinite, as for std::complex (inf / inf would give a NaN)
+void test_plain_complex_infinities()
+{
+   using P = boost::math::detail::hzg_plain_complex<double>;
+   const double inf = std::numeric_limits<double>::infinity();
+   CHECK_EQUAL(abs(P(inf, 1.0)), inf);
+   CHECK_EQUAL(abs(P(1.0, -inf)), inf);
+   CHECK_EQUAL(abs(P(3.0, 4.0)), 5.0);
+   CHECK_EQUAL(log(P(inf, 0.0)).re, inf);
+   CHECK_EQUAL(log(P(0.0, 0.0)).re, -inf);
+}
+
 int main()
 {
    test_functional_equation();
    test_small_negative_s();
    test_against_50_digits<float>(340);
    test_against_50_digits<double>(400);
+   test_plain_complex_infinities();
    test_identities<double>();
    test_identities<boost::multiprecision::cpp_bin_float_50>();
    test_errors();
