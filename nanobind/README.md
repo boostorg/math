@@ -28,6 +28,7 @@ from boost.math import filters
 bm.tgamma(4.5), bm.cyl_bessel_j(0, np.linspace(0, 10, 10**6), threads=0)
 d = normal_distribution(1.0, 2.0)
 d.cdf(0.5), d.quantile(0.975)
+d.sampler()(10**6)                   # samples from a table of the quantile; d.stein_score(x) = d/dx logpdf
 integral, error, l1 = tanh_sinh(lambda x: 1 / math.sqrt(x), 0, 1)
 with bm.errstate(domain="ignore"):
     bm.lgamma([-1.0, 0.5])  # nan, 0.572...

@@ -515,6 +515,28 @@ BOOST_MATH_NAMESPACE_BEGIN
     } // pdf
 
     BOOST_MATH_EXPORT template <class RealType, class Policy>
+    BOOST_MATH_GPU_ENABLED inline RealType stein_score(const beta_distribution<RealType, Policy>& dist, const RealType& x)
+    {
+      constexpr auto function = "boost::math::stein_score(beta_distribution<%1%> const&, %1%)";
+
+      RealType a = dist.alpha();
+      RealType b = dist.beta();
+
+      RealType result = 0;
+      if(false == beta_detail::check_dist_and_x(function, a, b, x, &result, Policy()))
+      {
+        return result;
+      }
+      if(((x == 0) && (a != 1)) || ((x == 1) && (b != 1)))
+      {
+        result = policies::raise_overflow_error<RealType>(function, nullptr, Policy());
+        return (x == 0 ? a < 1 : b > 1) ? RealType(-result) : result;
+      }
+      // Either term is exactly zero when its shape parameter is one:
+      return (a == 1 ? RealType(0) : RealType((a - 1) / x)) - (b == 1 ? RealType(0) : RealType((b - 1) / (1 - x)));
+    } // stein_score
+
+    BOOST_MATH_EXPORT template <class RealType, class Policy>
     BOOST_MATH_GPU_ENABLED inline RealType cdf(const beta_distribution<RealType, Policy>& dist, const RealType& x)
     { // Cumulative Distribution Function beta.
       BOOST_MATH_STD_USING // for ADL of std functions

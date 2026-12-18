@@ -17,6 +17,7 @@ bm.tgamma(4.5);                      // 11.631728396567452
 bm.tgamma_array([0.5, 1.5]);         // Float64Array [1.7724538509055159, 0.8862269254527579]
 const t = new bm.students_t_distribution(5);
 t.quantile(0.975);                   // 2.5705818356363146
+t.sampler(42).sample(1000);          // samples from a table of the quantile (seed 42); stein_score(x) = d/dx log pdf
 t.delete();                          // embind objects live in the wasm heap
 const p = new bm.normal_distribution(0.25, 1.5), q = new bm.normal_distribution(0, 1);
 p.kullback_leibler_divergence(q);    // KL(p || q) in nats, of two of one family: NaN for a family without one

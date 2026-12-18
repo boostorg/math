@@ -882,6 +882,8 @@ test-suite distribution_tests :
    [ run test_complex.cpp /boost/test//boost_unit_test_framework  ]
 
    [ compile test_dist_deduction_guides.cpp : [ requires cpp_deduction_guides cpp_variadic_templates ] ]
+   [ run test_stein_score.cpp ]
+   [ run test_inverse_transform_sampler.cpp : : : [ check-target-builds ../config//has_float128 "GCC libquadmath and __float128 support" : <linkflags>"-Bstatic -lquadmath -Bdynamic" ] ]
    [ run git_issue_800.cpp /boost/test//boost_unit_test_framework  ]
    [ run git_issue_845.cpp /boost/test//boost_unit_test_framework  ]
    [ run scipy_issue_14901.cpp /boost/test//boost_unit_test_framework ]
@@ -1792,6 +1794,7 @@ test-suite concepts :
    [ run  compile_test/test_sf_trunc_incl.cpp compile_test_main  : : : [ check-target-builds ../config//is_ci_sanitizer_run "Sanitizer CI run" : <build>no ] ]
    [ run  compile_test/test_sf_ulp_incl.cpp compile_test_main  : : : [ check-target-builds ../config//is_ci_sanitizer_run "Sanitizer CI run" : <build>no ] ]
    [ run  compile_test/test_sf_zeta_incl.cpp compile_test_main  : : : [ check-target-builds ../config//is_ci_sanitizer_run "Sanitizer CI run" : <build>no ] ]
+   [ compile compile_test/test_dist_inverse_transform_sampler_incl.cpp : [ check-target-builds ../config//is_ci_sanitizer_run "Sanitizer CI run" : <build>no ] ]
    [ compile compile_test/test_sf_hurwitz_zeta_incl.cpp : [ requires cxx17_if_constexpr ] [ check-target-builds ../config//is_ci_sanitizer_run "Sanitizer CI run" : <build>no ] ]
    [ compile  compile_test/test_sf_chebyshev_incl.cpp : [ check-target-builds ../config//is_ci_sanitizer_run "Sanitizer CI run" : <build>no ] ]
    [ compile  compile_test/test_sf_chebyshev_transform_incl.cpp : [ check-target-builds ../config//is_ci_sanitizer_run "Sanitizer CI run" : <build>no ] ]

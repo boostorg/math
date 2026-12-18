@@ -149,6 +149,27 @@ BOOST_MATH_GPU_ENABLED inline RealType pdf(const students_t_distribution<RealTyp
 } // pdf
 
 BOOST_MATH_EXPORT template <class RealType, class Policy>
+BOOST_MATH_GPU_ENABLED inline RealType stein_score(const students_t_distribution<RealType, Policy>& dist, const RealType& x)
+{
+   BOOST_MATH_STD_USING  // for ADL of std functions.
+
+   constexpr auto function = "boost::math::stein_score(const students_t_distribution<%1%>&, %1%)";
+
+   RealType error_result;
+   if(false == detail::check_x_not_NaN(function, x, &error_result, Policy()))
+      return error_result;
+   RealType df = dist.degrees_of_freedom();
+   if(false == detail::check_df_gt0_to_inf(function, df, &error_result, Policy()))
+      return error_result;
+   if((BOOST_MATH_NAMESPACE::isinf)(x))
+      return policies::raise_domain_error<RealType>(function, "Random variate x is %1%, but must be finite!", x, Policy());
+   if((BOOST_MATH_NAMESPACE::isinf)(df))
+      return -x; // Normal limit.
+   // Two forms, so that neither x * x nor df * x can overflow:
+   return fabs(x) > 1 ? RealType(-(df + 1) / (df / x + x)) : RealType(-(df + 1) * x / (df + x * x));
+} // stein_score
+
+BOOST_MATH_EXPORT template <class RealType, class Policy>
 BOOST_MATH_GPU_ENABLED inline RealType cdf(const students_t_distribution<RealType, Policy>& dist, const RealType& x)
 {
    BOOST_MATH_STD_USING // for ADL of std functions

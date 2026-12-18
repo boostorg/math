@@ -183,6 +183,28 @@ BOOST_MATH_GPU_ENABLED inline RealType logpdf(const gamma_distribution<RealType,
 } // logpdf
 
 BOOST_MATH_EXPORT template <class RealType, class Policy>
+BOOST_MATH_GPU_ENABLED inline RealType stein_score(const gamma_distribution<RealType, Policy>& dist, const RealType& x)
+{
+   constexpr auto function = "boost::math::stein_score(const gamma_distribution<%1%>&, %1%)";
+
+   RealType shape = dist.shape();
+   RealType scale = dist.scale();
+
+   RealType result = 0;
+   if(false == detail::check_gamma(function, scale, shape, &result, Policy()))
+      return result;
+   if(false == detail::check_gamma_x(function, x, &result, Policy()))
+      return result;
+
+   if((x == 0) && (shape != 1))
+   {
+      result = policies::raise_overflow_error<RealType>(function, nullptr, Policy());
+      return shape < 1 ? RealType(-result) : result;
+   }
+   return shape == 1 ? RealType(-1 / scale) : RealType((shape - 1) / x - 1 / scale);
+} // stein_score
+
+BOOST_MATH_EXPORT template <class RealType, class Policy>
 BOOST_MATH_GPU_ENABLED inline RealType cdf(const gamma_distribution<RealType, Policy>& dist, const RealType& x)
 {
    BOOST_MATH_STD_USING  // for ADL of std functions

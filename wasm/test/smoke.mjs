@@ -70,6 +70,17 @@ test('distributions', () => {
    close(new bm.normal_distribution(0, 1).entropy(), 1.4189385332046727);  // log(2 pi e) / 2
    assert.ok(Number.isNaN(new bm.non_central_t_distribution(5, 1).entropy()));
    assert.deepEqual(new bm.beta_distribution(2, 3).support(), [0, 1]);
+   // The Stein score, d/dx log pdf, and samples by a table of the quantile.
+   close(new bm.normal_distribution(1, 2).stein_score(3), -0.5);
+   close(g.stein_score(4), 1.5 / 4 - 1 / 1.5);
+   assert.ok(Number.isNaN(new bm.fisher_f_distribution(4, 7).stein_score(1)));
+   const sampler = g.sampler(42), x = sampler.sample(100000);
+   assert.equal(sampler.size(), 128);
+   close(x.reduce((a, b) => a + b) / x.length, g.mean(), 2e-2);
+   assert.deepEqual([...g.sampler(42).sample(8)], [...x.slice(0, 8)]);
+   close(g.cdf(sampler.quantile(0.3)), 0.3, 1e-6);
+   assert.ok(new bm.normal_distribution(0, -1).sampler(1).sample(4).every(Number.isNaN));
+   assert.equal(new bm.poisson_distribution(3).sampler, undefined);
    assert.ok(Number.isNaN(new bm.landau_distribution(0, 1).mean()));  // undefined
 });
 

@@ -121,6 +121,31 @@ BOOST_MATH_NAMESPACE_BEGIN
     } 
     
     BOOST_MATH_EXPORT template <class RealType, class Policy>
+    BOOST_MATH_GPU_ENABLED inline RealType stein_score(const logistic_distribution<RealType, Policy>& dist, const RealType& x)
+    {
+       constexpr auto function = "boost::math::stein_score(const logistic_distribution<%1%>&, %1%)";
+       RealType scale = dist.scale();
+       RealType location = dist.location();
+       RealType result = 0;
+
+       if(false == detail::check_scale(function, scale , &result, Policy()))
+       {
+          return result;
+       }
+       if(false == detail::check_location(function, location, &result, Policy()))
+       {
+          return result;
+       }
+       if(false == detail::check_x(function, x, &result, Policy()))
+       {
+          return result; // The density is zero at infinity.
+       }
+
+       BOOST_MATH_STD_USING
+       return -tanh((x - location) / (2 * scale)) / scale;
+    }
+
+    BOOST_MATH_EXPORT template <class RealType, class Policy>
     BOOST_MATH_GPU_ENABLED inline RealType cdf(const logistic_distribution<RealType, Policy>& dist, const RealType& x)
     {
        RealType scale = dist.scale();

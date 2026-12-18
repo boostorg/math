@@ -132,6 +132,30 @@ BOOST_MATH_GPU_ENABLED RealType pdf(const lognormal_distribution<RealType, Polic
 }
 
 BOOST_MATH_EXPORT template <class RealType, class Policy>
+BOOST_MATH_GPU_ENABLED inline RealType stein_score(const lognormal_distribution<RealType, Policy>& dist, const RealType& x)
+{
+   BOOST_MATH_STD_USING  // for ADL of std functions
+
+   RealType mu = dist.location();
+   RealType sigma = dist.scale();
+
+   constexpr auto function = "boost::math::stein_score(const lognormal_distribution<%1%>&, %1%)";
+
+   RealType result = 0;
+   if(0 == detail::check_scale(function, sigma, &result, Policy()))
+      return result;
+   if(0 == detail::check_location(function, mu, &result, Policy()))
+      return result;
+   if(0 == detail::check_lognormal_x(function, x, &result, Policy()))
+      return result;
+
+   if(x == 0)
+      return policies::raise_overflow_error<RealType>(function, nullptr, Policy());
+
+   return -(1 + (log(x) - mu) / (sigma * sigma)) / x;
+} // stein_score
+
+BOOST_MATH_EXPORT template <class RealType, class Policy>
 BOOST_MATH_GPU_ENABLED inline RealType cdf(const lognormal_distribution<RealType, Policy>& dist, const RealType& x)
 {
    BOOST_MATH_STD_USING  // for ADL of std functions

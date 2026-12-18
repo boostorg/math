@@ -201,6 +201,30 @@ BOOST_MATH_GPU_ENABLED inline RealType logpdf(const normal_distribution<RealType
 }
 
 BOOST_MATH_EXPORT template <class RealType, class Policy>
+BOOST_MATH_GPU_ENABLED inline RealType stein_score(const normal_distribution<RealType, Policy>& dist, const RealType& x)
+{
+   const RealType sd = dist.standard_deviation();
+   const RealType mean = dist.mean();
+
+   constexpr auto function = "boost::math::stein_score(const normal_distribution<%1%>&, %1%)";
+
+   RealType result = 0;
+   if(false == detail::check_scale(function, sd, &result, Policy()))
+   {
+      return result;
+   }
+   if(false == detail::check_location(function, mean, &result, Policy()))
+   {
+      return result;
+   }
+   if(false == detail::check_x(function, x, &result, Policy()))
+   {
+      return result; // The density is zero at infinity.
+   }
+   return (mean - x) / (sd * sd);
+} // stein_score
+
+BOOST_MATH_EXPORT template <class RealType, class Policy>
 BOOST_MATH_GPU_ENABLED inline RealType cdf(const normal_distribution<RealType, Policy>& dist, const RealType& x)
 {
    BOOST_MATH_STD_USING  // for ADL of std functions

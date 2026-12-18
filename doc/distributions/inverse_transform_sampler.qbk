@@ -1,0 +1,109 @@
+[section:inverse_transform_sampler Inverse Transform Sampling]
+
+``#include <boost/math/distributions/inverse_transform_sampler.hpp>``
+
+  namespace boost{ namespace math{
+
+  template <class Distribution>
+  class inverse_transform_sampler
+  {
+  public:
+     using result_type = typename Distribution::value_type;
+
+     explicit inverse_transform_sampler(const Distribution& dist, const result_type& tolerance = 1e-6);
+
+     template <class URBG>
+     result_type operator()(URBG& g) const;              // A sample.
+     result_type quantile(const result_type& p) const;   // The tabulated quantile at p, in (0, 1).
+
+     std::size_t size() const;             // The number of polynomial pieces in the table.
+  };
+
+  }} // namespaces
+
+Draws random numbers from a continuous distribution by inversion: the sample is the quantile of a uniform number.
+This works for every continuous distribution of this library, many of which have no other sampler,
+and for any type of your own that has a `value_type` and the non-member functions `pdf`, `cdf` and `quantile`, with their complements.
+
+   boost::math::non_central_chi_squared_distribution<double> dist(3, 2);
+   boost::math::inverse_transform_sampler sampler(dist);   // before C++17, name the distribution's type in <>
+   std::mt19937_64 gen(1234);
+   double x = sampler(gen);
+
+A quantile is expensive, so it is tabulated when the sampler is constructed, and a sample then costs a table lookup and
+a polynomial of degree five: a few nanoseconds, whatever the distribution.
+Construction takes from tens of microseconds to a millisecond or so and the table is typically 6 to 20 kilobytes,
+so the sampler pays for itself when many samples are drawn from a distribution whose parameters are fixed.
+The samples have the distribution's `value_type`, and the sampler keeps a copy of the distribution.
+
+The sample is the quantile at /w/ \/ 2[super 64], where /w/ is the 64 bit word the generator returns:
+a monotone function of the word, in which the complement of the word gives the antithetic sample.
+`quantile(p)` is the same function of a probability, for quasi-Monte Carlo and the like.
+
+[h4 The table]
+
+Write /v/ for the probability of the nearer tail, which is uniform on (0, 1/2), and choose the tail by one more random bit.
+Each of the first 16 binades \[2[super -k-2], 2[super -k-1]) of /v/ is cut into 2[super n] equal pieces,
+so that the piece which holds /v/ is read from the bits of /v/, without a search, and on each piece the quantile is a polynomial in /v/.
+If the distribution has a [link math_toolkit.dist_ref.nmp.stein_score stein_score], the polynomial is the quintic which
+matches the quantile and its first two derivatives at both ends of the piece: these are
+1/pdf and -stein_score/pdf[super 2], so each knot costs one quantile.
+Otherwise it is the cubic which matches the quantile and its first derivative, and the same accuracy takes several times as many pieces.
+
+The number of pieces in a binade is the least for which, at the points tested,
+
+* `cdf` of the sample is within the relative `tolerance` of /v/ (and likewise for the complement, in the upper tail),
+  or the sample is within an ulp of the quantile, and
+* each polynomial is monotone, by the signs of the Bernstein coefficients of its derivative.
+
+The tolerance is relative to the probability of the tail, so the tails are as accurate as the middle of the distribution.
+It defaults to 10[super -6]: a discrepancy of that size cannot be detected with fewer than about 10[super 12] samples,
+and it is about that of rounding the exact quantile to `float`.
+
+Where 256 pieces to the binade do not suffice, which happens where the samples get within rounding of an end of the support,
+and beyond the 16 binades of the table (one sample in 65536), the sample is the distribution's own `quantile`.
+There /v/ keeps 52 random bits however small it is, for which one sample in 2048 draws a second word,
+so the tails are sampled down to the smallest normalized number of the distribution's `value_type`.
+
+[h4 Types]
+
+The samples have the `value_type` of the distribution, in which the table is computed:
+a `normal_distribution<float>` gives `float` samples from a table half the size.
+
+`URBG` is any uniform random bit generator. One sample takes one 64 bit word, or two of 32 bits;
+generators whose range is not one of those go through `std::uniform_int_distribution`.
+
+The distribution must be continuous: the samples of a discrete distribution would be those of its `quantile`,
+which rounds by the distribution's __Policy, slowly.
+The density may have a kink at the median, as that of the Laplace distribution has. A kink elsewhere, as at the mode of
+an asymmetric triangular distribution, falls inside a piece, and the table is about three times as large.
+
+[h4 Performance]
+
+Nanoseconds per sample in `double` with the default tolerance, the xoshiro256++ generator (1.2 ns alone),
+and for comparison the distributions of the standard library (libc++, clang -O2, Apple M-series):
+
+[table
+[[Distribution][`inverse_transform_sampler`][`std::`][Construction, microseconds]]
+[[uniform(0, 1)][3.5][1.2][3]]
+[[exponential(1)][3.6][6.2][14]]
+[[normal(0, 1)][3.6][6.3][56]]
+[[Cauchy(0, 1)][3.6][7.4][47]]
+[[extreme value(0, 1)][3.6][15.5][39]]
+[[Weibull(3, 1)][3.6][15.9][57]]
+[[lognormal(0, 1)][3.6][23.1][77]]
+[[gamma(0.5, 1)][3.6][31.5][90]]
+[[gamma(2.5, 1)][3.6][44.0][183]]
+[[chi-squared(7)][3.6][43.0][187]]
+[[Student's t(3)][3.6][56.9][265]]
+[[F(4, 7)][3.6][88.8][833]]
+]
+
+[endsect] [/section:inverse_transform_sampler]
+
+[/
+  Copyright 2026 Nick Thompson.
+  Distributed under the Boost Software License, Version 1.0.
+  (See accompanying file LICENSE_1_0.txt or copy at
+  http://www.boost.org/LICENSE_1_0.txt).
+]

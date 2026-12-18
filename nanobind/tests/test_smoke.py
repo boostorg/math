@@ -622,7 +622,7 @@ def test_every_distribution_has_a_case():
     names = {n for n in dir(bm.distributions) + dir(bm.fft) if not n.startswith("_")}
     # The multivariate distributions and the divergences are in test_kullback_leibler_divergence.py.
     other = {"empirical_cumulative_distribution_function", "find_location", "find_scale", "dirichlet_distribution",
-             "kullback_leibler_divergence", "categorical_distribution"}
+             "kullback_leibler_divergence", "categorical_distribution", "inverse_transform_sampler"}
     assert names - TRANSFORMS - other == {c[0] for c in CONTINUOUS + DISCRETE}
     assert TRANSFORMS <= names
 

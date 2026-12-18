@@ -21,6 +21,30 @@ class Fixed:
         return self.u
 
 
+def test_sampler_and_stein_score():
+    g = d.gamma_distribution(2.5, 3.0)
+    s = g.sampler()
+    assert type(s) is d.inverse_transform_sampler and len(s) == 128 and len(g.sampler(1e-9)) > 128
+    assert type(s()) is float and s((2, 3)).shape == (2, 3)
+    assert np.array_equal(s(5, rng=np.random.default_rng(7)), s(5, rng=np.random.default_rng(7)))
+    x = np.sort(s(200_000, rng=np.random.default_rng(1)))
+    ks = np.max(np.abs(g.cdf(x) - (np.arange(x.size) + 0.5) / x.size)) * np.sqrt(x.size)
+    assert ks < 2
+    # A bit generator of 32 bit words.
+    x = np.sort(s(200_000, rng=np.random.Generator(np.random.MT19937(1))))
+    assert np.max(np.abs(g.cdf(x) - (np.arange(x.size) + 0.5) / x.size)) * np.sqrt(x.size) < 2
+    p = np.array([1e-6, 0.3, 0.5, 0.999])
+    assert s.quantile(p) == pytest.approx(g.quantile(p), rel=1e-5)
+    with pytest.raises(ValueError):
+        s.quantile(1.5)
+    # d/dx logpdf, where the distribution has it.
+    assert g.stein_score(2.0) == pytest.approx((g.logpdf(2.0 + 1e-6) - g.logpdf(2.0 - 1e-6)) / 2e-6, rel=1e-8)
+    assert np.array_equal(d.normal_distribution(1.0, 2.0).stein_score(np.array([1.0, 3.0])), [0.0, -0.5])
+    assert not hasattr(d.fisher_f_distribution(4.0, 7.0), "stein_score")
+    assert len(d.fisher_f_distribution(4.0, 7.0).sampler()) > 128
+    assert not hasattr(d.poisson_distribution(4.5), "sampler")
+
+
 def test_rvs_and_interval():
     n = d.normal_distribution(1.0, 2.0)
     assert type(n.rvs()) is float and n.rvs((2, 3)).shape == (2, 3)

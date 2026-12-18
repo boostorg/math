@@ -190,6 +190,28 @@ BOOST_MATH_NAMESPACE_BEGIN
   } // RealType pdf(const uniform_distribution<RealType, Policy>& dist, const RealType& x)
 
   BOOST_MATH_EXPORT template <class RealType, class Policy>
+  BOOST_MATH_GPU_ENABLED inline RealType stein_score(const uniform_distribution<RealType, Policy>& dist, const RealType& x)
+  {
+    constexpr auto function = "boost::math::stein_score(const uniform_distribution<%1%>&, %1%)";
+    RealType lower = dist.lower();
+    RealType upper = dist.upper();
+    RealType result = 0; // of checks.
+    if(false == detail::check_uniform(function, lower, upper, &result, Policy()))
+    {
+      return result;
+    }
+    if(false == detail::check_uniform_x(function, x, &result, Policy()))
+    {
+      return result;
+    }
+    if((x < lower) || (x > upper))
+    {
+      return policies::raise_domain_error<RealType>(function, "x argument is %1%, but must be between lower and upper!", x, Policy());
+    }
+    return 0;
+  } // stein_score
+
+  BOOST_MATH_EXPORT template <class RealType, class Policy>
   BOOST_MATH_GPU_ENABLED inline RealType cdf(const uniform_distribution<RealType, Policy>& dist, const RealType& x)
   {
     RealType lower = dist.lower();

@@ -38,6 +38,30 @@ using pol = bmpy::dist_policy;
 
 void bmpy::bind_distributions_continuous(nb::module_& m) {
    {
+      using S = bmpy::sampler;
+      nb::class_<S> c(m, "inverse_transform_sampler",
+                      "Samples a continuous distribution from a table of its quantile; made by the distribution's sampler()."
+                      "\n\nhttps://www.boost.org/doc/libs/release/libs/math/doc/html/math_toolkit/dist_ref/inverse_transform_sampler.html");
+      c.def(
+          "__call__",
+          [](const S& s, nb::object size, nb::object rng) -> nb::object {
+             if (rng.is_none())
+                rng = bmpy::numpy().attr("random").attr("default_rng")();
+             nb::object out = bmpy::numpy().attr("empty")(size.is_none() ? nb::object(nb::make_tuple()) : size);
+             auto a = nb::cast<nb::ndarray<double, nb::c_contig, nb::device::cpu>>(out);
+             const std::size_t n = a.size();
+             bmpy::raw_words words{rng.attr("integers"), std::min<std::size_t>(n + n / 1024 + 4, 1 << 16)};
+             s.fill(a.data(), n, words);
+             return size.is_none() ? nb::object(out.attr("item")()) : out;
+          },
+          arg("size") = nb::none(), nb::kw_only(), arg("rng") = nb::none(), nb::sig("def __call__(self, size=None, *, rng=None)"),
+          "Samples: a float if size is None, else an array of that shape. Each is the quantile at w / 2**64 for a word w "
+          "that rng.integers gives (rng a numpy.random.Generator, default numpy.random.default_rng()).");
+      bmpy::def_method_vec(c, "quantile", "p", [](const S& s, double p) { return s.quantile(p); },
+                           "The tabulated quantile at the probability p, in (0, 1).");
+      c.def("__len__", [](const S& s) { return s.size; });
+   }
+   {
       using D = bm::arcsine_distribution<double, pol>;
       nb::class_<D> c(m, "arcsine_distribution",
                      "Arcsine distribution on [x_min, x_max]: pdf 1 / (pi sqrt((x - x_min)(x_max - x)))." BMPY_DIST_URL("arcine_dist"));
