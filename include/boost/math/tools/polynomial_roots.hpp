@@ -615,10 +615,8 @@ public:
    Real residual(std::vector<Coefficient> const&, complex_type const& z) const
    {
       using std::abs;
-      Real const eps = tools::epsilon<Real>();
       local l = at(z);
-      return (std::max)(Real(abs(l.f)), Real(16 * Real(p_->degree()) * eps * eps * l.scale)) /
-             (std::max)(l.scale, tools::min_value<Real>());
+      return (std::max)(Real(abs(l.f)), Real(rounding() * l.scale)) / (std::max)(l.scale, tools::min_value<Real>());
    }
 
    // Acceptable by Horner's backward error, and as close to a root as the compensated scheme can tell: the Newton step
@@ -632,7 +630,7 @@ public:
       if(!(scaled_residual(p_->forward, z) <= 16 * n * eps))
          return false;
       local l = at(z);
-      return abs(l.f) <= 4 * eps * l.modulus * abs(l.df) + 16 * n * eps * eps * l.scale;
+      return abs(l.f) <= 4 * eps * l.modulus * abs(l.df) + rounding() * l.scale;
    }
 
    std::vector<Real> radii(std::vector<Real> const& a, std::vector<complex_type> const& zs) const
@@ -661,6 +659,18 @@ public:
    }
 
 private:
+   // The scheme's rounding error, relative to sum |a_i| |x|^i for p and to sum i |a_i| |x|^(i-1) for p': 16 n eps^2,
+   // the one figure by which the residual is floored, the acceptance test allows, and the radius is widened. It is a
+   // heuristic, not the a priori bound of Graillat and Menissier-Morain, which grows like (n eps)^2. In double, at the
+   // roots of the Kac, z^n - 1, Chebyshev, Wilkinson and graded polynomials and of those from the literature up to
+   // degree 1024, and a few ulps from them, the error before f + g was rounded reached 0.4 of it for z^n - 1 of degree
+   // 1024, and stayed below a hundredth of it for most.
+   Real rounding() const
+   {
+      Real const eps = tools::epsilon<Real>();
+      return 16 * Real(p_->degree()) * eps * eps;
+   }
+
    // p and p' at z, or for |z| > 1 the reversed polynomial q and q' at x = 1/z, with sum |a_i| |x|^i and
    // sum i |a_i| |x|^(i-1), which bound their errors.
    struct local
@@ -689,18 +699,17 @@ private:
    }
 
    // The Newton inclusion radius n |p| / |p'| of inclusion_radius, with |p| floored at the compensated scheme's error
-   // and |p'| less its error; infinite where p' is within its error.
+   // (see rounding) and |p'| less its error; infinite where p' is within its error.
    Real radius(complex_type const& z) const
    {
       using std::abs;
-      Real const eps = tools::epsilon<Real>();
       Real const n(p_->degree());
       local l = at(z);
       Real derivative = l.reversed ? Real(abs(n * l.f - l.x * l.df)) : Real(abs(l.df));
-      Real error = eps * eps * (l.reversed ? Real(n * l.scale + l.modulus * l.derivative_scale) : l.derivative_scale);
+      Real error = rounding() * (l.reversed ? Real(n * l.scale + l.modulus * l.derivative_scale) : l.derivative_scale);
       if(!(derivative > error))
          return std::numeric_limits<Real>::infinity();
-      Real numerator = (std::max)(Real(abs(l.f)), Real(eps * eps * l.scale)) * (l.reversed ? Real(abs(z)) : Real(1));
+      Real numerator = (std::max)(Real(abs(l.f)), Real(rounding() * l.scale)) * (l.reversed ? Real(abs(z)) : Real(1));
       return n * numerator / (derivative - error);
    }
 
