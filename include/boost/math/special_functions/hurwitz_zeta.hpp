@@ -110,11 +110,15 @@ struct hzg_plain_complex
       const T e = exp(a.re);
       return {e * cos(a.im), e * sin(a.im)};
    }
-   // the modulus, scaled so that it is not lost outside the range of the squares
+   // the modulus, scaled so that it is not lost outside the range of the squares; an infinite part gives an infinity, as for std::complex
    friend T abs(const hzg_plain_complex& a)
    {
       using std::fabs;
       using std::sqrt;
+      if ((BOOST_MATH_NAMESPACE::isinf)(a.re) || (BOOST_MATH_NAMESPACE::isinf)(a.im))
+      {
+         return std::numeric_limits<T>::infinity();
+      }
       const T m = (std::max)(fabs(a.re), fabs(a.im));
       if (m == T(0))
       {
@@ -128,6 +132,10 @@ struct hzg_plain_complex
       using std::atan2;
       using std::fabs;
       using std::log;
+      if ((BOOST_MATH_NAMESPACE::isinf)(w.re) || (BOOST_MATH_NAMESPACE::isinf)(w.im))
+      {
+         return {std::numeric_limits<T>::infinity(), atan2(w.im, w.re)};
+      }
       const T m = (std::max)(fabs(w.re), fabs(w.im));
       if (m == T(0))
       {
