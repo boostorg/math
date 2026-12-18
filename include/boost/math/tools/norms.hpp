@@ -500,14 +500,57 @@ auto l1_distance(Container const & v, Container const & w)
     return l1_distance(v.cbegin(), v.cend(), w.begin());
 }
 
+namespace detail {
+
+// As in l2_norm, only rescale when the sum of squares overflows or underflows.
+// Scale the differences, not the inputs, so a large common offset cancels first.
+template<class Real, class ForwardIterator>
+Real finish_l2_distance(Real sum, ForwardIterator first1, ForwardIterator last1, ForwardIterator first2)
+{
+    using std::abs;
+    using std::isfinite;
+    using std::sqrt;
+    if (isfinite(sum) && sum >= (std::numeric_limits<Real>::min)())
+    {
+        return sqrt(sum);
+    }
+
+    Real scale = 0;
+    auto it2 = first2;
+    for (auto it1 = first1; it1 != last1; ++it1, ++it2)
+    {
+        Real d = abs(*it1 - *it2);
+        if (!isfinite(d))
+        {
+            return sqrt(sum);
+        }
+        if (d > scale)
+        {
+            scale = d;
+        }
+    }
+    if (scale == 0)
+    {
+        return sqrt(sum);
+    }
+
+    sum = 0;
+    for (; first1 != last1; ++first1, ++first2)
+    {
+        Real d = abs((*first1 - *first2)/scale);
+        sum += d*d;
+    }
+    return scale*sqrt(sum);
+}
+
+} // namespace detail
+
 BOOST_MATH_EXPORT template<class ForwardIterator>
 auto l2_distance(ForwardIterator first1, ForwardIterator last1, ForwardIterator first2)
 {
-    using std::abs;
     using std::norm;
     using std::sqrt;
     using std::is_floating_point;
-    using std::isfinite;
     using T = typename std::iterator_traits<ForwardIterator>::value_type;
     auto it1 = first1;
     auto it2 = first2;
@@ -518,7 +561,14 @@ auto l2_distance(ForwardIterator first1, ForwardIterator last1, ForwardIterator 
         while (it1 != last1) {
             sum += norm(*it1++ - *it2++);
         }
-        return sqrt(sum);
+        if constexpr (std::is_integral<Real>::value)
+        {
+            return sqrt(sum);
+        }
+        else
+        {
+            return detail::finish_l2_distance(sum, first1, last1, first2);
+        }
     }
     else if constexpr (is_floating_point<T>::value || std::numeric_limits<T>::max_exponent)
     {
@@ -528,7 +578,7 @@ auto l2_distance(ForwardIterator first1, ForwardIterator last1, ForwardIterator 
             T tmp = *it1++ - *it2++;
             sum += tmp*tmp;
         }
-        return sqrt(sum);
+        return detail::finish_l2_distance(sum, first1, last1, first2);
     }
     else if constexpr (std::is_unsigned<T>::value)
     {

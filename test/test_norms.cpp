@@ -715,6 +715,13 @@ void test_l2_distance()
     Real l2 = boost::math::tools::l2_distance(v, v);
     BOOST_TEST(abs(l2) < tol);
 
+    for (Real scale : {(std::numeric_limits<Real>::min)(), (std::numeric_limits<Real>::max)()/8})
+    {
+        std::forward_list<Real> a{4*scale, -3*scale};
+        std::forward_list<Real> b{scale, scale};
+        BOOST_TEST(abs(l2_distance(a.begin(), a.end(), b.begin())/scale - 5) < 5*tol);
+    }
+
     v = generate_random_vector<Real>(global_size, global_seed);
     auto w = generate_random_vector<Real>(global_size, global_seed + 1);
     Real dist1 = l2_distance(v, w);
@@ -746,6 +753,13 @@ void test_complex_l2_distance()
     std::vector<Complex> v{{1,0}, {0,1},{0,-1}, {1,0}};
     Real l2 = boost::math::tools::l2_distance(v, v);
     BOOST_TEST(abs(l2) < tol);
+
+    for (Real scale : {(std::numeric_limits<Real>::min)(), (std::numeric_limits<Real>::max)()/8})
+    {
+        std::vector<Complex> a{{4*scale, -3*scale}};
+        std::vector<Complex> b{{scale, scale}};
+        BOOST_TEST(abs(l2_distance(a, b)/scale - 5) < 5*tol);
+    }
 
     v = generate_random_vector<Complex>(global_size, global_seed);
     auto w = generate_random_vector<Complex>(global_size, global_seed + 1);
