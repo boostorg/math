@@ -47,12 +47,11 @@ std::vector<C> piecewise(std::vector<double> const& a)
 template <class Polish>
 std::vector<C> aberth(std::vector<double> const& a)
 {
-   std::size_t zero_roots = 0;
-   auto trimmed = prd::prepare_coefficients(a.begin(), a.end(), zero_roots, "polynomial_roots_aberth");
-   prd::reversible_polynomial<double> const p(trimmed.first, trimmed.second);
-   auto roots = prd::aberth_iteration(std::vector<C>(trimmed.first, trimmed.second),
+   auto const trimmed = prd::prepare_coefficients(a.begin(), a.end(), "polynomial_roots_aberth");
+   prd::reversible_polynomial<double> const p(trimmed.first, trimmed.last);
+   auto roots = prd::aberth_iteration(std::vector<C>(trimmed.first, trimmed.last),
                                       std::numeric_limits<double>::infinity(), prd::polish_tests<Polish>(p));
-   roots.insert(roots.end(), zero_roots, C(0, 0));
+   roots.insert(roots.end(), trimmed.zero_roots, C(0, 0));
    return roots;
 }
 

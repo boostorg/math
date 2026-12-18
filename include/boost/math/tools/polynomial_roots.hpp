@@ -725,31 +725,38 @@ std::enable_if_t<!Polish::compensated, horner_tests> polish_tests(reversible_pol
 
 namespace polynomial_roots_detail {
 
-// The setup of a root finder, on the coefficients in [first, last), in ascending order. Throws
-// std::domain_error for the zero polynomial or a non-finite coefficient. Returns the coefficients that remain without
-// the exact leading zeros (of the highest powers) and without the exact trailing zeros, whose number (the multiplicity
-// of the root at zero) is put in zero_roots. A nonzero constant leaves one coefficient and no roots at zero.
+// The coefficients in [first, last) of a polynomial, in ascending order, without their exact leading zeros (of the
+// highest powers) and without their exact trailing zeros, whose number is the multiplicity of the root at zero. A
+// nonzero constant keeps its coefficient and has no root at zero.
 template <class RandomIt>
-std::pair<RandomIt, RandomIt> prepare_coefficients(RandomIt first, RandomIt last, std::size_t& zero_roots, const char* name)
+struct trimmed_coefficients
 {
-   while(first != last && *(last - 1) == 0)
-      --last;
+   RandomIt first;
+   RandomIt last;
+   std::size_t zero_roots;
+};
+
+// The setup of a root finder, on the coefficients in [first, last), in ascending order. Throws std::domain_error for
+// the zero polynomial or a non-finite coefficient, with name, the root finder's, in the message. Returns the
+// coefficients that remain, as trimmed_coefficients describes.
+template <class RandomIt>
+trimmed_coefficients<RandomIt> prepare_coefficients(RandomIt first, RandomIt last, const char* name)
+{
+   auto nonzero = [](auto const& c) { return c != 0; };
+   last = std::find_if(std::make_reverse_iterator(last), std::make_reverse_iterator(first), nonzero).base();
    if(first == last)
       throw std::domain_error(std::string(name) + ": the zero polynomial has no finite root set");
-   for(RandomIt it = first; it != last; ++it)
-      if(!(BOOST_MATH_NAMESPACE::isfinite)(*it))
-         throw std::domain_error(std::string(name) + ": coefficients must be finite");
-   zero_roots = 0;
-   std::size_t size = static_cast<std::size_t>(last - first);
-   if(size == 1)
-      return {first, last};
-   while(zero_roots + 1 < size && first[zero_roots] == 0)
-      ++zero_roots;
-   return {first + zero_roots, last};
+   auto finite = [](auto const& c) { return (BOOST_MATH_NAMESPACE::isfinite)(c); };
+   if(!std::all_of(first, last, finite))
+      throw std::domain_error(std::string(name) + ": coefficients must be finite");
+   // The last coefficient is nonzero, so the search stops at it at the latest.
+   auto const lowest = std::find_if(first, last, nonzero);
+   std::size_t const zero_roots = lowest - first;
+   return {lowest, last, zero_roots};
 }
 
 // The ending of a root finder, given the coefficients left by prepare_coefficients, one candidate per root
-// found, and polish(z), which refines a candidate against the coefficients in place. Polishes each candidate, keeps
+// found, and polish(z), which returns the candidate z refined against the coefficients. Polishes each candidate, keeps
 // those with a backward error of a few eps, merges copies of one root, falls back to the Aberth iteration if the number
 // left is not the degree, snaps isolated roots to the real axis, and appends the roots at zero.
 //
@@ -765,22 +772,21 @@ std::pair<RandomIt, RandomIt> prepare_coefficients(RandomIt first, RandomIt last
 //
 // The coefficients are those in [first, last) and the candidates those in [candidates_first, candidates_last); the roots
 // are written to out, which is returned.
-template <class InputIt, class CandidateIt, class Polish, class OutputIt, class Tests = horner_tests>
+template <class InputIt, class CandidateIt, class PolishFunction, class OutputIt, class Tests = horner_tests>
 OutputIt finish_roots(InputIt first, InputIt last, CandidateIt candidates_first, CandidateIt candidates_last,
-                      std::size_t zero_roots, Polish polish, OutputIt out, Tests const& tests = Tests())
+                      std::size_t zero_roots, PolishFunction polish, OutputIt out, Tests const& tests = Tests())
 {
    using std::abs;
-   using Real = typename std::remove_cv<typename std::iterator_traits<InputIt>::value_type>::type;
+   using Real = typename std::iterator_traits<InputIt>::value_type;
    using complex_type = detail::complex_from_real_t<Real>;
    // Working copies: scaled_residual and inclusion_radius take the coefficients as a vector.
    std::vector<Real> const coefficients(first, last);
    std::vector<complex_type> const candidates(candidates_first, candidates_last);
-   std::vector<complex_type> polished = candidates;
+   std::vector<complex_type> polished(candidates.size());
+   std::transform(candidates.begin(), candidates.end(), polished.begin(), polish);
    std::size_t degree = coefficients.size() - 1;
    Real eps = tools::epsilon<Real>();
    auto by_real = [](complex_type a, complex_type b) { return a.real() < b.real() || (a.real() == b.real() && a.imag() < b.imag()); };
-   for(auto& z : polished)
-      polish(z);
 
    // A candidate need not be a root of the input polynomial (the piecewise method's are roots of truncated local
    // Taylor polynomials): Algorithm 3 validates local factors against f and f', and scaled backward error is the
@@ -871,8 +877,7 @@ OutputIt finish_roots(InputIt first, InputIt last, CandidateIt candidates_first,
          complex_type const w = unique[m.kept].z;
          if(!(w.imag() == 0 || abs(w.imag()) <= unique[m.kept].radius))
             continue;
-         complex_type z(2 * candidates[m.dropped].real() - w.real());
-         polish(z);
+         complex_type const z = polish(complex_type(2 * candidates[m.dropped].real() - w.real()));
          Real residual = scaled_residual(coefficients, z);
          if(!((BOOST_MATH_NAMESPACE::isfinite)(z.real()) && (BOOST_MATH_NAMESPACE::isfinite)(z.imag()) &&
               (BOOST_MATH_NAMESPACE::isfinite)(residual) && residual <= Real(16) * Real(degree) * eps))
@@ -899,7 +904,7 @@ OutputIt finish_roots(InputIt first, InputIt last, CandidateIt candidates_first,
       }
    }
    std::vector<complex_type> roots;
-   roots.reserve(degree + zero_roots);
+   roots.reserve(degree);
    for(auto const& c : unique)
       roots.push_back(c.z);
 
@@ -915,8 +920,7 @@ OutputIt finish_roots(InputIt first, InputIt last, CandidateIt candidates_first,
       for(std::size_t k = 0; k < roots.size(); ++k)
       {
          complex_type& z = roots[k];
-         complex_type candidate = z;
-         polish(candidate);
+         complex_type const candidate = polish(z);
          if(tests.acceptable(coefficients, candidate) || tests.residual(coefficients, candidate) <= tests.residual(coefficients, z))
             z = candidate;
       }
@@ -964,11 +968,12 @@ std::vector<detail::complex_from_real_t<Real> > piecewise(std::vector<Real> coef
    using std::ceil;
    using std::sqrt;
    using std::conj;
-   std::size_t zero_roots = 0;
-   auto trimmed = prepare_coefficients(coefficients.begin(), coefficients.end(), zero_roots, "polynomial_roots");
-   if(trimmed.second - trimmed.first == 1 && zero_roots == 0)
+   auto const trimmed = prepare_coefficients(coefficients.begin(), coefficients.end(), "polynomial_roots");
+   std::size_t const zero_roots = trimmed.zero_roots;
+   // A nonzero constant has no roots.
+   if(trimmed.last - trimmed.first == 1 && zero_roots == 0)
       return {};
-   coefficients = std::vector<Real>(trimmed.first, trimmed.second);
+   coefficients = std::vector<Real>(trimmed.first, trimmed.last);
 
    using complex_type = detail::complex_from_real_t<Real>;
    using namespace polynomial_roots_detail;
@@ -1124,10 +1129,10 @@ std::vector<detail::complex_from_real_t<Real> > piecewise(std::vector<Real> coef
    // Polish against the input polynomial, while Newton's steps keep shrinking: near a close neighbour
    // a rough local estimate can need more than a handful of iterations. A candidate on which Newton is
    // only converging linearly after a few steps is not near a simple root (it is a spurious root of a
-   // truncated Taylor polynomial); it is left for the residual test below to reject.
+   // truncated Taylor polynomial); it is left for finish_roots' residual test to reject.
    reversible_polynomial<Real> const p(coefficients.begin(), coefficients.end());
    auto const tests = polish_tests<Polish>(p);
-   auto polish = [&](complex_type& z)
+   auto polish = [&](complex_type z)
    {
       Real previous = std::numeric_limits<Real>::infinity();
       for(unsigned i = 0; i < 64; ++i)
@@ -1141,6 +1146,7 @@ std::vector<detail::complex_from_real_t<Real> > piecewise(std::vector<Real> coef
             break;
          previous = size;
       }
+      return z;
    };
    std::vector<complex_type> roots;
    roots.reserve(degree + zero_roots);
