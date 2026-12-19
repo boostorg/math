@@ -7,6 +7,7 @@
 #define BOOST_MATH_TOOLS_POLYNOMIAL_ROOTS_HPP
 
 #include <boost/math/tools/config.hpp>
+#include <boost/math/tools/assert.hpp>
 #include <boost/math/tools/compensated_arithmetic.hpp>
 #include <boost/math/constants/constants.hpp>
 #include <boost/math/tools/fft.hpp>
@@ -598,8 +599,9 @@ public:
    explicit compensated_tests(reversible_polynomial<Real> const& p) : p_(&p) {}
 
    template <class Coefficient>
-   complex_type correction(std::vector<Coefficient> const&, complex_type const& z) const
+   complex_type correction(std::vector<Coefficient> const& a, complex_type const& z) const
    {
+      check_coefficients(a);
       local l = at(z);
       if(l.f == complex_type(0))
          return l.f;
@@ -612,9 +614,10 @@ public:
 
    // The backward error, floored at the scheme's rounding error, below which two points are not told apart.
    template <class Coefficient>
-   Real residual(std::vector<Coefficient> const&, complex_type const& z) const
+   Real residual(std::vector<Coefficient> const& a, complex_type const& z) const
    {
       using std::abs;
+      check_coefficients(a);
       local l = at(z);
       return (std::max)(Real(abs(l.f)), Real(rounding() * l.scale)) / (std::max)(l.scale, tools::min_value<Real>());
    }
@@ -622,9 +625,10 @@ public:
    // Acceptable by Horner's backward error, and as close to a root as the compensated scheme can tell: the Newton step
    // is within a few ulps of z, or |p(z)| is within the scheme's rounding error.
    template <class Coefficient>
-   bool acceptable(std::vector<Coefficient> const&, complex_type const& z) const
+   bool acceptable(std::vector<Coefficient> const& a, complex_type const& z) const
    {
       using std::abs;
+      check_coefficients(a);
       Real const eps = tools::epsilon<Real>();
       Real const n(p_->degree());
       if(!(scaled_residual(p_->forward, z) <= 16 * n * eps))
@@ -636,6 +640,7 @@ public:
    std::vector<Real> radii(std::vector<Real> const& a, std::vector<complex_type> const& zs) const
    {
       using std::abs;
+      check_coefficients(a);
       auto r = horner_tests().radii(a, zs);
       // The roots whose discs overlap another's, by a sweep in order of real part.
       std::vector<std::size_t> order(zs.size());
@@ -659,6 +664,15 @@ public:
    }
 
 private:
+   // The tests take the coefficients for horner_tests' sake, which evaluates them; these evaluate p, which the
+   // coefficients passed must be.
+   template <class Coefficient>
+   void check_coefficients(std::vector<Coefficient> const& a) const
+   {
+      BOOST_MATH_ASSERT(a.size() == p_->forward.size());
+      static_cast<void>(a);
+   }
+
    // The scheme's rounding error, relative to sum |a_i| |x|^i for p and to sum i |a_i| |x|^(i-1) for p': 16 n eps^2,
    // the one figure by which the residual is floored, the acceptance test allows, and the radius is widened. It is a
    // heuristic, not the a priori bound of Graillat and Menissier-Morain, which grows like (n eps)^2. In double, at the

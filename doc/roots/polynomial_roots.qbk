@@ -54,24 +54,42 @@ Near an ill-conditioned root Horner's scheme gives only rounding noise, and Newt
 makes the step look negligible, so the root is only as accurate as its condition number times the precision. The
 compensated scheme resolves p there, so such roots come out about as accurately as the precision allows. Where the roots
 of a cluster are closer than Horner's scheme can tell apart, the Aberth iteration converges on them by the compensated
-scheme too; by Horner's scheme it would stop in the noise, too far out for the polish to recover. In double, against the
-roots of the same coefficients computed in 100 digits, the largest error of a root, relative to its modulus, goes from
-6.1e-8 to 1.3e-16 (within an ulp) for Wilkinson's polynomial of degree 15, from 1.5e-13 to correctly rounded for T[sub
-16], and from 0.13 to 7.4e-12 for T[sub 64], whose roots near [plusminus]1 need the Aberth iteration. On test
-polynomials from the root-finding literature, it goes from 0.098 to 0.37 to at most 5.7e-16 for the Mandelbrot
-polynomial of degree 255, the truncated exponential, L[sub 40] and Zeng's clusters of multiple roots, from 7.4e-9 and
-4.7e-9 to 1.7e-16 and 1.3e-16 for Mignotte's and Kameny's, and from 0.17 to 2.2e-11 for the Mandelbrot polynomial of
-degree 63, whose real roots near -2 have condition numbers of about 1e16. The candidates are found by Horner's scheme
-either way.
+scheme too; by Horner's scheme it would stop in the noise, too far out for the polish to recover. The candidates are
+found by Horner's scheme either way.
 
-In double, measured on one performance core of an Intel Core i7-1265U with GCC 14.2 at -O3 -march=native (which allows
-fused multiply-adds, and GCC contracts expressions into them by default), the compensated polish took from 0.51 times as
-long as `plain_polish`, on Wilkinson's polynomial, where the plain polish wanders in the noise, to 1.4 times, on z[super
-n] - 1 of degree 1024 (1.3 times on the Kac polynomial of degree 1024); over the Kac, z[super n] - 1, Chebyshev,
-Wilkinson and graded polynomials and those from the literature above, up to degree 1024, the geometric mean was 0.90.
-Ill-conditioned polynomials take less time, as the Aberth iteration converges sooner. In cpp_bin_float_50, which has no
-fused multiply-add, so that each exact product needs Dekker's splitting, the well-conditioned polynomials took 1.3 to
-1.8 times as long, and Wilkinson's polynomial and T[sub 64] 0.50 and 0.78 times.
+The largest error of a root in double, relative to its modulus, against the roots of the same coefficients computed in
+100 digits, is as follows; the last four rows are test polynomials from the root-finding literature.
+
+[table:polish_accuracy Largest relative error of a root in double
+[[Polynomial] [`plain_polish`] [`compensated_polish`]]
+[[Wilkinson's, of degree 15] [6.1e-8] [1.3e-16 (within an ulp)]]
+[[T[sub 16]] [1.5e-13] [correctly rounded]]
+[[T[sub 64], whose roots near [plusminus]1 need the Aberth iteration] [0.13] [7.4e-12]]
+[[The Mandelbrot polynomial of degree 255, the truncated exponential, L[sub 40] and Zeng's clusters of multiple roots]
+ [0.098 to 0.37] [at most 5.7e-16]]
+[[Mignotte's] [7.4e-9] [1.7e-16]]
+[[Kameny's] [4.7e-9] [1.3e-16]]
+[[The Mandelbrot polynomial of degree 63, whose real roots near -2 have condition numbers of about 1e16] [0.17]
+ [2.2e-11]]
+]
+
+The cost depends on how the compensated scheme's exact products are computed. In double, on one performance core of an
+Intel Core i7-1265U with GCC 14.2, over the Kac, z[super n] - 1, Chebyshev, Wilkinson and graded polynomials and those
+from the literature above, up to degree 1024, the compensated polish took these times as long as `plain_polish`:
+
+[table:polish_cost Time of the compensated polish relative to `plain_polish`, in double
+[[Compiled with] [Geometric mean] [Least] [Most]]
+[[-O3 -march=native] [0.86] [0.32, Wilkinson's of degree 10] [1.4, z[super n] - 1 of degree 1024]]
+[[-O2 -mfma] [0.86] [0.34, Wilkinson's of degree 10] [1.4, z[super n] - 1 of degree 1024]]
+[[-O2] [1.2] [0.38, Wilkinson's of degree 10] [2.8, the Kac polynomial of degree 1024]]
+]
+
+Ill-conditioned polynomials take less time, as the plain polish wanders in the noise and the Aberth iteration converges
+sooner by the compensated scheme. On x86-64, plain -O2 targets processors without a fused multiply-add instruction, so
+that with GCC each exact product is two calls to the C library's `fma`: compile with -mfma, or an -march whose
+processors have the instruction, to get the compensated polish's speed. In cpp_bin_float_50, which has no fused
+multiply-add, so that each exact product needs Dekker's splitting, the well-conditioned polynomials took 1.3 to 1.8
+times as long, and Wilkinson's polynomial of degree 15 and T[sub 64] 0.50 and 0.78 times.
 
 Exact leading zero coefficients are ignored. Exact trailing zero coefficients
 produce the corresponding number of roots at zero. The zero polynomial and
