@@ -270,26 +270,26 @@ Real inclusion_radius(std::vector<Real> const& a, Complex z);
 struct horner_tests
 {
    template <class Coefficient, class Complex>
-   Complex correction(std::vector<Coefficient> const& a, Complex z) const
+   auto correction(std::vector<Coefficient> const& a, Complex z) const
    {
       return newton_correction(a, z);
    }
 
    template <class Coefficient, class Complex>
-   detail::real_from_complex_t<Complex> residual(std::vector<Coefficient> const& a, Complex z) const
+   auto residual(std::vector<Coefficient> const& a, Complex z) const
    {
       return scaled_residual(a, z);
    }
 
    template <class Coefficient, class Complex>
-   bool acceptable(std::vector<Coefficient> const& a, Complex z) const
+   auto acceptable(std::vector<Coefficient> const& a, Complex z) const
    {
       using Real = detail::real_from_complex_t<Complex>;
       return scaled_residual(a, z) <= Real(16) * Real(a.size() - 1) * tools::epsilon<Real>();
    }
 
    template <class Real, class Complex>
-   std::vector<Real> radii(std::vector<Real> const& a, std::vector<Complex> const& zs) const
+   auto radii(std::vector<Real> const& a, std::vector<Complex> const& zs) const
    {
       std::vector<Real> r(zs.size());
       auto radius = [&a](Complex const& z) { return inclusion_radius(a, z); };
@@ -584,7 +584,7 @@ public:
    explicit compensated_tests(std::vector<Real> const& p) : p_(&p) {}
 
    template <class Coefficient>
-   complex_type correction(std::vector<Coefficient> const& a, complex_type const& z) const
+   auto correction(std::vector<Coefficient> const& a, complex_type const& z) const
    {
       check_coefficients(a);
       local l = at(z);
@@ -599,18 +599,19 @@ public:
 
    // The backward error, floored at the scheme's rounding error, below which two points are not told apart.
    template <class Coefficient>
-   Real residual(std::vector<Coefficient> const& a, complex_type const& z) const
+   auto residual(std::vector<Coefficient> const& a, complex_type const& z) const
    {
       using std::abs;
       check_coefficients(a);
       local l = at(z);
-      return (std::max)(Real(abs(l.f)), Real(rounding() * l.scale)) / (std::max)(l.scale, tools::min_value<Real>());
+      return Real((std::max)(Real(abs(l.f)), Real(rounding() * l.scale)) /
+                  (std::max)(l.scale, tools::min_value<Real>()));
    }
 
    // Acceptable by Horner's backward error, and as close to a root as the compensated scheme can tell: the Newton step
    // is within a few ulps of z, or |p(z)| is within the scheme's rounding error.
    template <class Coefficient>
-   bool acceptable(std::vector<Coefficient> const& a, complex_type const& z) const
+   auto acceptable(std::vector<Coefficient> const& a, complex_type const& z) const
    {
       using std::abs;
       check_coefficients(a);
@@ -622,7 +623,7 @@ public:
       return abs(l.f) <= 4 * eps * l.modulus * abs(l.df) + rounding() * l.scale;
    }
 
-   std::vector<Real> radii(std::vector<Real> const& a, std::vector<complex_type> const& zs) const
+   auto radii(std::vector<Real> const& a, std::vector<complex_type> const& zs) const
    {
       using std::abs;
       check_coefficients(a);
@@ -658,7 +659,7 @@ private:
       static_cast<void>(a);
    }
 
-   std::size_t degree() const { return p_->size() - 1; }
+   auto degree() const { return p_->size() - 1; }
 
    // The scheme's rounding error, relative to sum |a_i| |x|^i for p and to sum i |a_i| |x|^(i-1) for p': 16 n eps^2,
    // the one figure by which the residual is floored, the acceptance test allows, and the radius is widened. It is a
@@ -666,10 +667,10 @@ private:
    // roots of the Kac, z^n - 1, Chebyshev, Wilkinson and graded polynomials and of those from the literature up to
    // degree 1024, and a few ulps from them, the error before f + g was rounded reached 0.4 of it for z^n - 1 of degree
    // 1024, and stayed below a hundredth of it for most.
-   Real rounding() const
+   auto rounding() const
    {
       Real const eps = tools::epsilon<Real>();
-      return 16 * Real(degree()) * eps * eps;
+      return Real(16 * Real(degree()) * eps * eps);
    }
 
    // p and p' at x = z, or for |z| > 1, where p could overflow, q and q' at x = 1/z, where q(w) = w^n p(1/w) has p's
@@ -682,7 +683,7 @@ private:
       bool reversed;
    };
 
-   local at(complex_type const& z) const
+   auto at(complex_type const& z) const
    {
       using std::abs;
       if(abs(z) > 1)
@@ -710,7 +711,7 @@ private:
 
    // The Newton inclusion radius n |p| / |p'| of inclusion_radius, with |p| floored at the compensated scheme's error
    // (see rounding) and |p'| less its error; infinite where p' is within its error.
-   Real radius(complex_type const& z) const
+   auto radius(complex_type const& z) const
    {
       using std::abs;
       Real const n(degree());
@@ -720,7 +721,7 @@ private:
       if(!(derivative > error))
          return std::numeric_limits<Real>::infinity();
       Real numerator = (std::max)(Real(abs(l.f)), Real(rounding() * l.scale)) * (l.reversed ? Real(abs(z)) : Real(1));
-      return n * numerator / (derivative - error);
+      return Real(n * numerator / (derivative - error));
    }
 
    std::vector<Real> const* p_;
