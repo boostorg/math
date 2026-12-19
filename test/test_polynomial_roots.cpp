@@ -6,12 +6,14 @@
 #include <boost/multiprecision/cpp_complex.hpp>
 #include <boost/multiprecision/cpp_dec_float.hpp>
 #include <boost/multiprecision/complex_adaptor.hpp>
+#include <boost/math/constants/constants.hpp>
 #include <boost/math/tools/polynomial_roots.hpp>
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <complex>
 #include <limits>
+#include <numeric>
 #include <random>
 #include <stdexcept>
 #include <vector>
@@ -85,6 +87,127 @@ std::vector<double> polynomial_from_real_roots(std::vector<double> const& roots)
       p.swap(next);
    }
    return p;
+}
+
+// The Chebyshev polynomial T_n in the monomial basis; its coefficients are exact in double up to T_65 at least.
+std::vector<double> chebyshev(int n)
+{
+   std::vector<double> a{1}, b{0, 1};
+   for(int k = 1; k < n; ++k)
+   {
+      std::vector<double> c(b.size() + 1, 0.0);
+      for(std::size_t i = 0; i < b.size(); ++i)
+         c[i + 1] += 2 * b[i];
+      for(std::size_t i = 0; i < a.size(); ++i)
+         c[i] -= a[i];
+      a.swap(b);
+      b.swap(c);
+   }
+   return b;
+}
+
+// The compensated polish, the default, finds the roots of ill-conditioned polynomials about as accurately as the
+// precision allows, where Horner's scheme (plain_polish) leaves them only as accurate as its rounding noise:
+// Wilkinson's of degree 15 to 1.2e-7, T_16's to 1.4e-13, and T_64's near +-1, which are closer than Horner's scheme can
+// tell apart, to 0.12. The coefficients are exact in double, so the roots are known exactly.
+void test_polish()
+{
+   using boost::math::tools::polynomial_roots;
+   using boost::math::tools::plain_polish;
+   using boost::multiprecision::cpp_bin_float_50;
+   double const eps = std::numeric_limits<double>::epsilon();
+   auto by_real_part = [](std::complex<double> a, std::complex<double> b) { return a.real() < b.real(); };
+
+   // Wilkinson's polynomial of degree 15, whose coefficients are below 2^53: the integers 1 ... 15.
+   std::vector<double> integers(15);
+   std::iota(integers.begin(), integers.end(), 1.0);
+   auto const wilkinson_polynomial = polynomial_from_real_roots(integers);
+   auto wilkinson = polynomial_roots(wilkinson_polynomial);
+   CHECK_EQUAL(wilkinson.size(), integers.size());
+   std::sort(wilkinson.begin(), wilkinson.end(), by_real_part);
+   for(std::size_t i = 0; i < (std::min)(wilkinson.size(), integers.size()); ++i)
+      CHECK_LE(std::abs(wilkinson[i] - integers[i]), 4 * eps * integers[i]);
+
+   // T_n: cos((2k - 1) pi / (2n)), k = 1 ... n, each found once. T_64's cluster near +-1 needs the Aberth fallback, which
+   // converges on its roots by the compensated scheme too: with Horner's scheme there, the polish could take them no
+   // closer than 6e-2.
+   for(int n : {16, 64})
+   {
+      auto roots = polynomial_roots(chebyshev(n));
+      CHECK_EQUAL(roots.size(), std::size_t(n));
+      std::sort(roots.begin(), roots.end(), by_real_part);
+      double const tolerance = n <= 16 ? 4 * eps : 1e-10;
+      for(int k = 1; k <= (std::min)(int(roots.size()), n); ++k)
+      {
+         // Descending in k, so the k-th largest root.
+         double const exact(cos(boost::math::constants::pi<cpp_bin_float_50>() * (2 * k - 1) / (2 * n)));
+         CHECK_LE(std::abs(roots[n - k] - exact), tolerance);
+      }
+   }
+
+   // Horner's scheme: less accurate, but every root still passes the acceptance test.
+   check_residuals(wilkinson_polynomial, polynomial_roots(wilkinson_polynomial, plain_polish()), 16 * 15 * eps);
+   auto const t64 = chebyshev(64);
+   check_residuals(t64, polynomial_roots(t64, plain_polish()), 16 * 64 * eps);
+
+   // The same in cpp_bin_float_50, which has no fused multiply-add.
+   using C = boost::multiprecision::cpp_complex_50;
+   std::vector<cpp_bin_float_50> const wide(wilkinson_polynomial.begin(), wilkinson_polynomial.end());
+   auto wide_roots = polynomial_roots(wide);
+   CHECK_EQUAL(wide_roots.size(), integers.size());
+   auto by_wide_real_part = [](C const& a, C const& b) { return a.real() < b.real(); };
+   std::sort(wide_roots.begin(), wide_roots.end(), by_wide_real_part);
+   for(std::size_t i = 0; i < (std::min)(wide_roots.size(), integers.size()); ++i)
+      CHECK_LE(cpp_bin_float_50(abs(wide_roots[i] - C(integers[i]))),
+               4 * std::numeric_limits<cpp_bin_float_50>::epsilon() * integers[i]);
+   CHECK_EQUAL(polynomial_roots(wide, plain_polish()).size(), integers.size());
+
+   // The polish is an argument, so a call that names the container type still compiles.
+   CHECK_EQUAL(polynomial_roots<std::vector<double> >(wilkinson_polynomial).size(), integers.size());
+}
+
+// The setup of the root finders: exact zeros of the highest powers are dropped, those of the lowest powers counted as
+// roots at zero, and the zero polynomial and non-finite coefficients rejected.
+void test_prepare_coefficients()
+{
+   using boost::math::tools::polynomial_roots;
+   using boost::math::tools::polynomial_roots_detail::prepare_coefficients;
+   double const infinity = std::numeric_limits<double>::infinity();
+   double const nan = std::numeric_limits<double>::quiet_NaN();
+
+   // The number of coefficients dropped from the lowest powers, which is the number of roots at zero, and from the
+   // highest.
+   auto check_trimmed = [](std::vector<double> const& p, std::ptrdiff_t lowest, std::ptrdiff_t highest)
+   {
+      auto const trimmed = prepare_coefficients(p.begin(), p.end(), "test");
+      CHECK_EQUAL(trimmed.first - p.begin(), lowest);
+      CHECK_EQUAL(p.end() - trimmed.last, highest);
+      CHECK_EQUAL(trimmed.zero_roots, std::size_t(lowest));
+   };
+   check_trimmed({1, 2}, 0, 0);
+   check_trimmed({0, 0, -2, 1}, 2, 0);
+   // A nonzero constant keeps its coefficient, and x^k keeps its leading one.
+   check_trimmed({3}, 0, 0);
+   check_trimmed({3, 0, 0}, 0, 2);
+   check_trimmed({0, 0, 0, 5}, 3, 0);
+   check_trimmed({0, 0, 0, 5, 0}, 3, 1);
+
+   std::vector<double> const zero_polynomials[] = {{}, {0}, {0, 0}};
+   for(auto const& p : zero_polynomials)
+      CHECK_THROW(prepare_coefficients(p.begin(), p.end(), "test"), std::domain_error);
+   std::vector<double> const non_finite[] = {{nan}, {1, nan}, {nan, 1}, {0, infinity, 1}, {1, -infinity, 0}};
+   for(auto const& p : non_finite)
+      CHECK_THROW(prepare_coefficients(p.begin(), p.end(), "test"), std::domain_error);
+
+   // The same through polynomial_roots: no roots for a constant, k at zero for x^k.
+   CHECK_EQUAL(polynomial_roots(std::vector<double>{3}).size(), std::size_t(0));
+   CHECK_EQUAL(polynomial_roots(std::vector<double>{3, 0, 0}).size(), std::size_t(0));
+   auto const monomial = polynomial_roots(std::vector<double>{0, 0, 0, 5, 0});
+   CHECK_EQUAL(monomial.size(), std::size_t(3));
+   for(auto z : monomial)
+      CHECK_EQUAL(z, std::complex<double>(0, 0));
+   CHECK_THROW(polynomial_roots(std::vector<double>{}), std::domain_error);
+   CHECK_THROW(polynomial_roots(std::vector<double>{nan, 1}), std::domain_error);
 }
 
 // Both solvers with a multiprecision type, which returns the matching multiprecision complex type.
@@ -322,7 +445,9 @@ int main()
    CHECK_THROW(polynomial_roots_companion_matrix(std::vector<double>{0, 0}), std::domain_error);
    CHECK_THROW(polynomial_roots_companion_matrix(std::vector<double>{1, std::numeric_limits<double>::quiet_NaN()}), std::domain_error);
 
+   test_prepare_coefficients();
    test_multiprecision();
+   test_polish();
 
    return boost::math::test::report_errors();
 }

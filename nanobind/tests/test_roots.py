@@ -58,6 +58,34 @@ def test_polynomials():
         assert np.allclose(sorted(solve([-2.0, 0.0, 1.0]).real), [-SQRT2, SQRT2])
 
 
+def test_polish():
+    # Wilkinson's polynomial of degree 15, whose coefficients are exact in double. By the compensated Horner scheme, the
+    # default, the roots are found about as accurately as double allows; by Horner's scheme only to its rounding noise,
+    # about 1e-7.
+    coefficients = [1]
+    for r in range(1, 16):
+        coefficients = [(coefficients[i - 1] if i else 0) - r * (coefficients[i] if i < len(coefficients) else 0)
+                        for i in range(len(coefficients) + 1)]
+    wilkinson = [float(c) for c in coefficients]
+    exact = np.arange(1, 16)
+
+    def largest_error(z):
+        return np.max(np.abs(np.sort_complex(z) - exact) / exact)
+
+    for solve in (roots.polynomial_roots, roots.polynomial_roots_aberth):
+        compensated = solve(wilkinson)
+        assert np.array_equal(compensated, solve(wilkinson, polish="compensated"))
+        assert largest_error(compensated) < 1e-14
+        assert largest_error(solve(wilkinson, polish="plain")) < 1e-4
+        with pytest.raises(ValueError, match="polish"):
+            solve([-2.0, 0.0, 1.0], polish="fast")
+    # The Aberth iteration's roots at zero are exact, as polynomial_roots' are.
+    z = roots.polynomial_roots_aberth([0.0, 0.0, -2.0, 0.0, 1.0])
+    assert np.count_nonzero(z == 0) == 2 and np.allclose(np.sort(z[z != 0].real), [-SQRT2, SQRT2])
+    with pytest.raises(ValueError, match="finite"):
+        roots.polynomial_roots_aberth([1.0, math.nan])
+
+
 def test_multivariate():
     # x^2 + y^2 = 4 and x = 2y; the root from (1, 1) is (4, 2)/sqrt(5).
     def f(x):
