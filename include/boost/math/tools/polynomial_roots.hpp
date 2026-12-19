@@ -774,11 +774,6 @@ trimmed_coefficients<RandomIt> prepare_coefficients(RandomIt first, RandomIt las
 // roots of an ill-conditioned cluster as the polish does; by Horner's scheme it stops in the rounding noise, from where
 // the compensated polish took polynomial_roots' roots of T_64 near +-1 in double no closer than 6e-2.
 //
-// Before falling back, a conjugate pair of candidates whose copies were polished to the same real root is taken for two
-// real roots, closer than the candidates' evaluation could separate: the other root is polished from
-// 2 Re(candidate) - root, as the pair's quadratic factor keeps the sum of the two. The repair is kept only if it
-// completes the roots, so the fallback otherwise starts as it would have.
-//
 // The coefficients are those in [first, last) and the candidates those in [candidates_first, candidates_last); the roots
 // are written to out, which is returned.
 template <class InputIt, class CandidateIt, class PolishFunction, class OutputIt, class Tests = horner_tests>
@@ -790,9 +785,8 @@ OutputIt finish_roots(InputIt first, InputIt last, CandidateIt candidates_first,
    using complex_type = detail::complex_from_real_t<Real>;
    // Working copies: scaled_residual and inclusion_radius take the coefficients as a vector.
    std::vector<Real> const coefficients(first, last);
-   std::vector<complex_type> const candidates(candidates_first, candidates_last);
-   std::vector<complex_type> polished(candidates.size());
-   std::transform(candidates.begin(), candidates.end(), polished.begin(), polish);
+   std::vector<complex_type> polished;
+   std::transform(candidates_first, candidates_last, std::back_inserter(polished), polish);
    std::size_t degree = coefficients.size() - 1;
    Real eps = tools::epsilon<Real>();
    auto by_real = [](complex_type a, complex_type b) { return a.real() < b.real() || (a.real() == b.real() && a.imag() < b.imag()); };
@@ -804,112 +798,41 @@ OutputIt finish_roots(InputIt first, InputIt last, CandidateIt candidates_first,
    // not converged, and such a candidate can sit a long way from the root it was headed for.
    // Copies of one root are then merged when their Newton inclusion discs overlap, which separates
    // distinct roots as finely as their conditioning allows.
-   struct accepted_root { complex_type z; Real radius; Real residual; std::size_t candidate; };
+   struct accepted_root { complex_type z; Real radius; Real residual; };
    std::vector<accepted_root> found;
-   for(std::size_t k = 0; k < polished.size(); ++k)
+   for(auto z : polished)
    {
-      complex_type const& z = polished[k];
       Real residual = scaled_residual(coefficients, z);
       if((BOOST_MATH_NAMESPACE::isfinite)(z.real()) && (BOOST_MATH_NAMESPACE::isfinite)(z.imag()) && (BOOST_MATH_NAMESPACE::isfinite)(residual) &&
          residual <= Real(16) * Real(degree) * eps)
-         found.push_back({z, Real(0), residual, k});
+         found.push_back({z, Real(0), residual});
    }
    // The inclusion radii of the roots found, by the tests.
-   auto measure = [&]()
-   {
-      std::vector<complex_type> accepted(found.size());
-      auto root = [](accepted_root const& c) { return c.z; };
-      std::transform(found.begin(), found.end(), accepted.begin(), root);
-      auto radii = tests.radii(coefficients, accepted);
-      for(std::size_t k = 0; k < found.size(); ++k)
-         found[k].radius = radii[k];
-   };
-   measure();
-   // Copies of one root that come from a conjugate pair of candidates, as merge finds them: the index in unique of the
-   // root kept, and the candidate dropped.
-   struct conjugate_copy { std::size_t kept; std::size_t dropped; };
+   std::vector<complex_type> accepted(found.size());
+   auto root = [](accepted_root const& c) { return c.z; };
+   std::transform(found.begin(), found.end(), accepted.begin(), root);
+   std::vector<Real> const accepted_radii = tests.radii(coefficients, accepted);
+   for(std::size_t k = 0; k < found.size(); ++k)
+      found[k].radius = accepted_radii[k];
+   std::sort(found.begin(), found.end(), [&](accepted_root const& a, accepted_root const& b) { return by_real(a.z, b.z); });
    std::vector<accepted_root> unique;
-   std::vector<conjugate_copy> conjugate_copies;
-   auto moved = [&](std::size_t k) { return abs(polished[k] - candidates[k]); };
-   auto conjugates = [&](std::size_t a, std::size_t b)
+   Real largest_radius = 0;
+   for(auto const& c : found)
    {
-      return candidates[a].imag() != 0 && candidates[a].real() == candidates[b].real() &&
-             candidates[a].imag() == -candidates[b].imag();
-   };
-   auto by_root = [&](accepted_root const& a, accepted_root const& b) { return by_real(a.z, b.z); };
-   auto merge = [&]()
-   {
-      std::sort(found.begin(), found.end(), by_root);
-      unique.clear();
-      conjugate_copies.clear();
-      Real largest_radius = 0;
-      for(auto const& c : found)
-      {
-         bool copy = false;
-         for(std::size_t k = unique.size(); k-- > 0 &&
-             c.z.real() - unique[k].z.real() <= c.radius + largest_radius;)
-            if(abs(c.z - unique[k].z) <= c.radius + unique[k].radius)
-            {
-               // The most accurate copy, but standing for the candidate that polishing moved least: a copy polished
-               // in from further away was headed for another root.
-               std::size_t stayed = moved(c.candidate) < moved(unique[k].candidate) ? c.candidate : unique[k].candidate;
-               std::size_t dropped = stayed == c.candidate ? unique[k].candidate : c.candidate;
-               if(conjugates(c.candidate, unique[k].candidate))
-                  conjugate_copies.push_back({k, dropped});
-               if(c.residual < unique[k].residual)
-                  unique[k] = c;
-               unique[k].candidate = stayed;
-               copy = true;
-               break;
-            }
-         if(!copy)
+      bool copy = false;
+      for(std::size_t k = unique.size(); k-- > 0 &&
+          c.z.real() - unique[k].z.real() <= c.radius + largest_radius;)
+         if(abs(c.z - unique[k].z) <= c.radius + unique[k].radius)
          {
-            unique.push_back(c);
-            largest_radius = (std::max)(largest_radius, c.radius);
+            if(c.residual < unique[k].residual)
+               unique[k] = c;
+            copy = true;
+            break;
          }
-      }
-   };
-   merge();
-   // A conjugate pair of candidates is polished symmetrically, so where it stands for two close real roots, both copies
-   // reach the same real root.
-   // The pair's quadratic factor keeps the sum of the two roots, so the other is near 2 Re(candidate) - root: polish
-   // from there, on the real axis, before falling back.
-   if(unique.size() < degree && !conjugate_copies.empty())
-   {
-      // Only a repair that completes the roots is kept: otherwise the fallback starts as it would have.
-      std::vector<accepted_root> const found_before = found;
-      std::vector<accepted_root> const unique_before = unique;
-      std::vector<complex_type> const polished_before = polished;
-      bool added = false;
-      for(auto const& m : conjugate_copies)
+      if(!copy)
       {
-         complex_type const w = unique[m.kept].z;
-         if(!(w.imag() == 0 || abs(w.imag()) <= unique[m.kept].radius))
-            continue;
-         complex_type const z = polish(complex_type(2 * candidates[m.dropped].real() - w.real()));
-         Real residual = scaled_residual(coefficients, z);
-         if(!((BOOST_MATH_NAMESPACE::isfinite)(z.real()) && (BOOST_MATH_NAMESPACE::isfinite)(z.imag()) &&
-              (BOOST_MATH_NAMESPACE::isfinite)(residual) && residual <= Real(16) * Real(degree) * eps))
-            continue;
-         auto from_dropped = [&m](accepted_root const& c) { return c.candidate == m.dropped; };
-         auto copy = std::find_if(found.begin(), found.end(), from_dropped);
-         if(copy == found.end())
-            continue;
-         polished[m.dropped] = z;
-         *copy = accepted_root{z, Real(0), residual, m.dropped};
-         added = true;
-      }
-      if(added)
-      {
-         measure();
-         merge();
-         if(unique.size() != degree)
-         {
-            // Restored, not merged again: the sort is not stable, and copies at the same point could swap.
-            found = found_before;
-            unique = unique_before;
-            polished = polished_before;
-         }
+         unique.push_back(c);
+         largest_radius = (std::max)(largest_radius, c.radius);
       }
    }
    std::vector<complex_type> roots;
