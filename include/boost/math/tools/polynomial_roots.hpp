@@ -496,22 +496,6 @@ Real inclusion_radius(std::vector<Real> const& a, Complex z)
    return Real(n) * numerator / derivative;
 }
 
-// A polynomial with real coefficients in ascending order, and the same coefficients reversed: the polynomial
-// q(w) = w^n p(1/w), used for |x| > 1 so that nothing overflows.
-template <class Real>
-struct reversible_polynomial
-{
-   std::vector<Real> forward;
-   std::vector<Real> reversed;
-
-   reversible_polynomial() = default;
-   template <class InputIt>
-   reversible_polynomial(InputIt first, InputIt last)
-      : forward(first, last), reversed(forward.rbegin(), forward.rend()) {}
-
-   std::size_t degree() const { return forward.size() - 1; }
-};
-
 // A value of the compensated Horner scheme for real coefficients at a complex point (S. Graillat and V. Menissier-Morain,
 // "Accurate summation, dot product and polynomial evaluation in complex floating point arithmetic", Information and
 // Computation 216 (2012), 57-71): f as Horner's scheme computes it and the error g carried with it, by real and imaginary
@@ -596,7 +580,8 @@ class compensated_tests
 public:
    using complex_type = detail::complex_from_real_t<Real>;
 
-   explicit compensated_tests(reversible_polynomial<Real> const& p) : p_(&p) {}
+   // The coefficients of p, in ascending order, which must outlive the tests.
+   explicit compensated_tests(std::vector<Real> const& p) : p_(&p) {}
 
    template <class Coefficient>
    complex_type correction(std::vector<Coefficient> const& a, complex_type const& z) const
@@ -608,7 +593,7 @@ public:
       if(!l.reversed)
          return l.df == complex_type(0) ? complex_type(0) : complex_type(l.f / l.df);
       // p/p' = z / (n - w q'/q), as in newton_correction.
-      complex_type denominator = Real(p_->degree()) - l.x * l.df / l.f;
+      complex_type denominator = Real(degree()) - l.x * l.df / l.f;
       return denominator == complex_type(0) ? complex_type(0) : complex_type(z / denominator);
    }
 
@@ -630,8 +615,8 @@ public:
       using std::abs;
       check_coefficients(a);
       Real const eps = tools::epsilon<Real>();
-      Real const n(p_->degree());
-      if(!(scaled_residual(p_->forward, z) <= 16 * n * eps))
+      Real const n(degree());
+      if(!(scaled_residual(*p_, z) <= 16 * n * eps))
          return false;
       local l = at(z);
       return abs(l.f) <= 4 * eps * l.modulus * abs(l.df) + rounding() * l.scale;
@@ -669,9 +654,11 @@ private:
    template <class Coefficient>
    void check_coefficients(std::vector<Coefficient> const& a) const
    {
-      BOOST_MATH_ASSERT(a.size() == p_->forward.size());
+      BOOST_MATH_ASSERT(a.size() == p_->size());
       static_cast<void>(a);
    }
+
+   std::size_t degree() const { return p_->size() - 1; }
 
    // The scheme's rounding error, relative to sum |a_i| |x|^i for p and to sum i |a_i| |x|^(i-1) for p': 16 n eps^2,
    // the one figure by which the residual is floored, the acceptance test allows, and the radius is widened. It is a
@@ -682,11 +669,12 @@ private:
    Real rounding() const
    {
       Real const eps = tools::epsilon<Real>();
-      return 16 * Real(p_->degree()) * eps * eps;
+      return 16 * Real(degree()) * eps * eps;
    }
 
-   // p and p' at z, or for |z| > 1 the reversed polynomial q and q' at x = 1/z, with sum |a_i| |x|^i and
-   // sum i |a_i| |x|^(i-1), which bound their errors.
+   // p and p' at x = z, or for |z| > 1, where p could overflow, q and q' at x = 1/z, where q(w) = w^n p(1/w) has p's
+   // coefficients reversed. With them, sum |a_i| |x|^i and sum i |a_i| |x|^(i-1) of the polynomial evaluated, which
+   // bound their errors.
    struct local
    {
       complex_type f, df, x;
@@ -697,10 +685,17 @@ private:
    local at(complex_type const& z) const
    {
       using std::abs;
-      bool reversed = abs(z) > 1;
-      complex_type x = reversed ? complex_type(Real(1) / z) : z;
-      std::vector<Real> const& c = reversed ? p_->reversed : p_->forward;
-      auto v = compensated_horner_derivative(c.begin(), c.end(), x);
+      if(abs(z) > 1)
+         return evaluate(p_->rbegin(), p_->rend(), complex_type(Real(1) / z), true);
+      return evaluate(p_->begin(), p_->end(), z, false);
+   }
+
+   // The polynomial with the coefficients [first, last), in ascending order, at x; reversed says whether it is q.
+   template <class BidirIt>
+   static local evaluate(BidirIt first, BidirIt last, complex_type const& x, bool reversed)
+   {
+      using std::abs;
+      auto v = compensated_horner_derivative(first, last, x);
       Real modulus = abs(x);
       struct sums { Real scale, derivative_scale; };
       auto scale_step = [&modulus](sums const& t, Real const& a)
@@ -708,7 +703,8 @@ private:
          using std::abs;
          return sums{t.scale * modulus + abs(a), t.derivative_scale * modulus + t.scale};
       };
-      auto s = std::accumulate(c.rbegin(), c.rend(), sums{Real(0), Real(0)}, scale_step);
+      auto s = std::accumulate(std::make_reverse_iterator(last), std::make_reverse_iterator(first), sums{Real(0), Real(0)},
+                               scale_step);
       return {v.first, v.second, x, s.scale, s.derivative_scale, modulus, reversed};
    }
 
@@ -717,7 +713,7 @@ private:
    Real radius(complex_type const& z) const
    {
       using std::abs;
-      Real const n(p_->degree());
+      Real const n(degree());
       local l = at(z);
       Real derivative = l.reversed ? Real(abs(n * l.f - l.x * l.df)) : Real(abs(l.df));
       Real error = rounding() * (l.reversed ? Real(n * l.scale + l.modulus * l.derivative_scale) : l.derivative_scale);
@@ -727,19 +723,19 @@ private:
       return n * numerator / (derivative - error);
    }
 
-   reversible_polynomial<Real> const* p_;
+   std::vector<Real> const* p_;
 };
 
 // The tests finish_roots judges the polished roots by, as Polish (see compensated_polish) chooses: the compensated ones
 // when the polish uses that scheme.
 template <class Polish, class Real>
-std::enable_if_t<Polish::compensated, compensated_tests<Real> > polish_tests(reversible_polynomial<Real> const& p)
+std::enable_if_t<Polish::compensated, compensated_tests<Real> > polish_tests(std::vector<Real> const& p)
 {
    return compensated_tests<Real>(p);
 }
 
 template <class Polish, class Real>
-std::enable_if_t<!Polish::compensated, horner_tests> polish_tests(reversible_polynomial<Real> const&)
+std::enable_if_t<!Polish::compensated, horner_tests> polish_tests(std::vector<Real> const&)
 {
    return {};
 }
@@ -1076,8 +1072,7 @@ std::vector<detail::complex_from_real_t<Real> > piecewise(std::vector<Real> coef
    // a rough local estimate can need more than a handful of iterations. A candidate on which Newton is
    // only converging linearly after a few steps is not near a simple root (it is a spurious root of a
    // truncated Taylor polynomial); it is left for finish_roots' residual test to reject.
-   reversible_polynomial<Real> const p(coefficients.begin(), coefficients.end());
-   auto const tests = polish_tests<Polish>(p);
+   auto const tests = polish_tests<Polish>(coefficients);
    auto polish = [&](complex_type z)
    {
       Real previous = std::numeric_limits<Real>::infinity();

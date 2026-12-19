@@ -48,7 +48,7 @@ template <class Polish>
 std::vector<C> aberth(std::vector<double> const& a)
 {
    auto const trimmed = prd::prepare_coefficients(a.begin(), a.end(), "polynomial_roots_aberth");
-   prd::reversible_polynomial<double> const p(trimmed.first, trimmed.last);
+   std::vector<double> const p(trimmed.first, trimmed.last);
    auto roots = prd::aberth_iteration(std::vector<C>(trimmed.first, trimmed.last),
                                       std::numeric_limits<double>::infinity(), prd::polish_tests<Polish>(p));
    roots.insert(roots.end(), trimmed.zero_roots, C(0, 0));
