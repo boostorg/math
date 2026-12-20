@@ -136,6 +136,10 @@ The result contains approximations to `i` and `-i`.
 J. Imbach and G. Moroz, "Fast evaluation and root finding for polynomials with
 floating-point coefficients", 2023.
 
+S. Graillat and V. Menissier-Morain, "Accurate summation, dot product and
+polynomial evaluation in complex floating point arithmetic", Information and
+Computation 216 (2012), 57-71.
+
 J. L. Aurentz, T. Mach, R. Vandebril and D. S. Watkins, "Fast and backward
 stable computation of roots of polynomials", SIAM J. Matrix Anal. Appl. 36
 (2015), 942-973.
