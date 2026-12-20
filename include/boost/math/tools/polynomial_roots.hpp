@@ -558,8 +558,9 @@ BOOST_MATH_FORCEINLINE compensated_value<Real> compensated_step(
    return {real, imag, v.gr * wr - v.gi * wi + u.gr + real_error, v.gr * wi + v.gi * wr + u.gi + imag_error};
 }
 
-// The polynomial and its derivative at w, both by the compensated Horner scheme: Horner's rule in dual numbers, for
-// p(w + e) = p(w) + p'(w) e where e^2 = 0.
+// The polynomial with the coefficients [first, last), of which there is at least one, in ascending order, and its
+// derivative at w, both by the compensated Horner scheme: Horner's rule in dual numbers, for p(w + e) = p(w) + p'(w) e
+// where e^2 = 0.
 template <class BidirIt, class Complex>
 std::pair<Complex, Complex> compensated_horner_derivative(BidirIt first, BidirIt last, Complex const& w)
 {
@@ -579,11 +580,11 @@ std::pair<Complex, Complex> compensated_horner_derivative(BidirIt first, BidirIt
    return {v.f.template sum<Complex>(), v.df.template sum<Complex>()};
 }
 
-// The tests of horner_tests (which see) by the compensated Horner scheme, on the coefficients of
-// p, which are those finish_roots and the Aberth iteration pass in. Its error is about eps^2 sum |a_i| |z|^i where
-// Horner's scheme's is eps sum |a_i| |z|^i, so the inclusion discs of the roots of an ill-conditioned cluster, which
-// overlap by Horner's scheme, can be disjoint. The compensated radii take a few passes, so they replace
-// Horner's only for the roots whose discs overlap another's.
+// The tests of horner_tests (which see) by the compensated Horner scheme, on the coefficients of p, which are those
+// finish_roots and the Aberth iteration pass in. Its error is about eps^2 sum |a_i| |z|^i where Horner's scheme's is
+// eps sum |a_i| |z|^i, so the inclusion discs of the roots of an ill-conditioned cluster, which overlap by Horner's
+// scheme, can be disjoint. The compensated radii take a few passes, so they replace Horner's only for the roots whose
+// discs overlap another's.
 template <class Real>
 class compensated_tests
 {
@@ -714,7 +715,6 @@ private:
       struct sums { Real scale, derivative_scale; };
       auto scale_step = [&modulus](sums const& t, Real const& a)
       {
-         using std::abs;
          return sums{t.scale * modulus + abs(a), t.derivative_scale * modulus + t.scale};
       };
       auto s = std::accumulate(std::make_reverse_iterator(last), std::make_reverse_iterator(first), sums{Real(0), Real(0)},
@@ -800,9 +800,9 @@ trimmed_coefficients<RandomIt> prepare_coefficients(RandomIt first, RandomIt las
 //
 // The coefficients are those in [first, last) and the candidates those in [candidates_first, candidates_last); the roots
 // are written to out, which is returned.
-template <class InputIt, class CandidateIt, class PolishFunction, class OutputIt, class Tests = horner_tests>
+template <class InputIt, class CandidateIt, class PolishFunction, class OutputIt, class Tests>
 OutputIt finish_roots(InputIt first, InputIt last, CandidateIt candidates_first, CandidateIt candidates_last,
-                      std::size_t zero_roots, PolishFunction polish, OutputIt out, Tests const& tests = Tests())
+                      std::size_t zero_roots, PolishFunction polish, OutputIt out, Tests const& tests)
 {
    using std::abs;
    using Real = typename std::iterator_traits<InputIt>::value_type;

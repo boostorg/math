@@ -12,6 +12,7 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include <functional>
 #include <limits>
 #include <numeric>
 #include <random>
@@ -108,9 +109,9 @@ std::vector<double> chebyshev(int n)
 }
 
 // The compensated polish, the default, finds the roots of ill-conditioned polynomials about as accurately as the
-// precision allows, where Horner's scheme (plain_polish) leaves them only as accurate as its rounding noise:
-// Wilkinson's of degree 15 to 1.2e-7, T_16's to 1.4e-13, and T_64's near +-1, which are closer than Horner's scheme can
-// tell apart, to 0.12. The coefficients are exact in double, so the roots are known exactly.
+// precision allows, where Horner's scheme (plain_polish) leaves them only as accurate as its rounding noise: to a
+// relative error of about 1e-7 for Wilkinson's of degree 15, 1e-13 for T_16, and 0.1 for T_64, whose roots near +-1 are
+// closer than Horner's scheme can tell apart. The coefficients are exact in double, so the roots are known exactly.
 void test_polish()
 {
    using boost::math::tools::polynomial_roots;
@@ -165,6 +166,37 @@ void test_polish()
 
    // The polish is an argument, so a call that names the container type still compiles.
    CHECK_EQUAL(polynomial_roots<std::vector<double> >(wilkinson_polynomial).size(), integers.size());
+}
+
+// The compensated inclusion radii replace Horner's for the points whose discs overlap another's by Horner's scheme, and
+// for no others.
+void test_compensated_radii()
+{
+   using C = std::complex<double>;
+   using boost::math::tools::polynomial_roots_detail::compensated_tests;
+   using boost::math::tools::polynomial_roots_detail::horner_tests;
+   // (x^2 + 1) (x + 3) (x - 1) (x - 1 - gap) (x - 4), whose coefficients are exact in double.
+   double const gap = std::ldexp(1.0, -25);
+   auto const real_factors = polynomial_from_real_roots({-3, 1, 1 + gap, 4});
+   std::vector<double> p(real_factors.size() + 2, 0.0);
+   std::copy(real_factors.cbegin(), real_factors.cend(), p.begin() + 2);
+   std::transform(real_factors.cbegin(), real_factors.cend(), p.begin(), p.begin(), std::plus<double>());
+
+   // By Horner's scheme the close pair's discs overlap each other's, and the narrow one about 4 the wide one about 3.8,
+   // which is no root. The rest stand alone, though some are within the wide disc's radius of each other in real part.
+   // At the roots p is zero, so the compensated radii are far the smaller.
+   std::vector<C> const zs{4, C(0, 1), 1 + gap, -3, 3.8, C(0, -1), 1};
+   auto const radii = compensated_tests<double>(p).radii(p, zs);
+   auto const horner_radii = horner_tests().radii(p, zs);
+   CHECK_EQUAL(radii.size(), zs.size());
+   for(std::size_t overlapping : {0, 2, 6})
+      CHECK_LE(radii[overlapping], 1e-6 * horner_radii[overlapping]);
+   for(std::size_t isolated : {1, 3, 5})
+      CHECK_LE(0.5 * horner_radii[isolated], radii[isolated]);
+   // By the compensated scheme the close pair's discs are disjoint.
+   CHECK_LE(gap, horner_radii[2] + horner_radii[6]);
+   CHECK_LE(radii[2] + radii[6], 0.5 * gap);
+   CHECK_EQUAL(compensated_tests<double>(p).radii(p, std::vector<C>()).size(), std::size_t(0));
 }
 
 // The setup of the root finders: exact zeros of the highest powers are dropped, those of the lowest powers counted as
@@ -449,6 +481,7 @@ int main()
    test_prepare_coefficients();
    test_multiprecision();
    test_polish();
+   test_compensated_radii();
 
    return boost::math::test::report_errors();
 }

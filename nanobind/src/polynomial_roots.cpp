@@ -41,9 +41,9 @@ std::vector<C> piecewise(std::vector<double> const& a)
    return boost::math::tools::polynomial_roots(a, Polish());
 }
 
-// The Aberth iteration as polynomial_roots falls back to it with the polish Polish: on the coefficients without their exact leading
-// and trailing zeros, with the Newton corrections and the stopping test evaluated as Polish chooses, and the roots at
-// zero appended.
+// The Aberth iteration as polynomial_roots falls back to it with the polish Polish: on the coefficients without their
+// exact leading and trailing zeros, with the Newton corrections and the stopping test evaluated as Polish chooses, and
+// the roots at zero appended.
 template <class Polish>
 std::vector<C> aberth(std::vector<double> const& a)
 {
