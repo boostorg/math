@@ -627,31 +627,29 @@ public:
    {
       using std::abs;
       check_coefficients(a);
-      auto r = horner_tests().radii(a, zs);
-      // The roots whose discs overlap another's, by a sweep in order of real part.
+      auto const horner_radii = horner_tests().radii(a, zs);
+      auto larger = [](Real const& x, Real const& y) { return (std::max)(x, y); };
+      Real const largest = std::accumulate(horner_radii.begin(), horner_radii.end(), Real(0), larger);
       using root_iterator = typename std::vector<complex_type>::const_iterator;
-      std::vector<root_iterator> order(zs.size());
-      std::iota(order.begin(), order.end(), zs.begin());
+      std::vector<root_iterator> roots(zs.size());
+      std::iota(roots.begin(), roots.end(), zs.begin());
       auto by_real_part = [](root_iterator z, root_iterator w) { return z->real() < w->real(); };
+      auto order = roots;
       std::sort(order.begin(), order.end(), by_real_part);
-      std::vector<char> overlapping(zs.size(), 0);
-      Real largest = 0;
-      for(std::size_t i = 0; i < order.size(); ++i)
+      auto replace_overlapping = [&](root_iterator z, Real const& r)
       {
-         auto const z = order[i];
-         auto const k = z - zs.begin();
-         for(std::size_t j = i; j-- > 0 && z->real() - order[j]->real() <= r[k] + largest;)
-         {
-            auto const m = order[j] - zs.begin();
-            if(abs(*z - *order[j]) <= r[k] + r[m])
-               overlapping[k] = overlapping[m] = 1;
-         }
-         largest = (std::max)(largest, r[k]);
-      }
-      for(std::size_t k = 0; k < zs.size(); ++k)
-         if(overlapping[k])
-            r[k] = radius(zs[k]);
-      return r;
+         // Only the roots within reach of z in real part can overlap it, and they are consecutive in order.
+         Real const reach = r + largest;
+         auto too_far_left = [&](root_iterator w) { return z->real() - w->real() > reach; };
+         auto not_too_far_right = [&](root_iterator w) { return w->real() - z->real() <= reach; };
+         auto overlaps = [&](root_iterator w) { return w != z && abs(*z - *w) <= r + horner_radii[w - zs.begin()]; };
+         auto const first = std::partition_point(order.cbegin(), order.cend(), too_far_left);
+         auto const last = std::partition_point(first, order.cend(), not_too_far_right);
+         return std::any_of(first, last, overlaps) ? radius(*z) : r;
+      };
+      std::vector<Real> result(zs.size());
+      std::transform(roots.cbegin(), roots.cend(), horner_radii.begin(), result.begin(), replace_overlapping);
+      return result;
    }
 
 private:
@@ -826,10 +824,10 @@ OutputIt finish_roots(InputIt first, InputIt last, CandidateIt candidates_first,
    // The inclusion radii of the roots found, by the tests.
    std::vector<complex_type> accepted(found.size());
    auto root = [](accepted_root const& c) { return c.z; };
-   std::transform(found.begin(), found.end(), accepted.begin(), root);
+   std::transform(found.cbegin(), found.cend(), accepted.begin(), root);
    std::vector<Real> const accepted_radii = tests.radii(coefficients, accepted);
-   for(std::size_t k = 0; k < found.size(); ++k)
-      found[k].radius = accepted_radii[k];
+   auto with_radius = [](accepted_root const& c, Real const& radius) { return accepted_root{c.z, radius, c.residual}; };
+   std::transform(found.begin(), found.end(), accepted_radii.begin(), found.begin(), with_radius);
    std::sort(found.begin(), found.end(), [&](accepted_root const& a, accepted_root const& b) { return by_real(a.z, b.z); });
    std::vector<accepted_root> unique;
    Real largest_radius = 0;
@@ -865,13 +863,14 @@ OutputIt finish_roots(InputIt first, InputIt last, CandidateIt candidates_first,
       // Polish each root, but keep the result only if it is still acceptable or no worse: near a multiple
       // root Newton's steps are noise and can move an acceptable root to an unacceptable place. (Comparing
       // residuals alone would discard good polishing of simple roots, whose residuals are both rounding.)
-      for(std::size_t k = 0; k < roots.size(); ++k)
+      auto polish_unless_worse = [&](complex_type const& z)
       {
-         complex_type& z = roots[k];
          complex_type const candidate = polish(z);
-         if(tests.acceptable(coefficients, candidate) || tests.residual(coefficients, candidate) <= tests.residual(coefficients, z))
-            z = candidate;
-      }
+         bool const keep = tests.acceptable(coefficients, candidate) ||
+                           tests.residual(coefficients, candidate) <= tests.residual(coefficients, z);
+         return keep ? candidate : z;
+      };
+      std::transform(roots.begin(), roots.end(), roots.begin(), polish_unless_worse);
    }
 
    // The coefficients are real, so the roots are closed under conjugation: an inclusion disc that reaches
@@ -899,7 +898,7 @@ OutputIt finish_roots(InputIt first, InputIt last, CandidateIt candidates_first,
       if(isolated && tests.residual(coefficients, complex_type(z.real(), Real(0))) <= tests.residual(coefficients, z))
          snapped[k] = complex_type(z.real(), Real(0));
    }
-   out = std::copy(snapped.begin(), snapped.end(), out);
+   out = std::copy(snapped.cbegin(), snapped.cend(), out);
    return std::fill_n(out, zero_roots, complex_type(0, 0));
 }
 
@@ -916,7 +915,7 @@ std::vector<detail::complex_from_real_t<Real> > piecewise(std::vector<Real> coef
    using std::ceil;
    using std::sqrt;
    using std::conj;
-   auto const trimmed = prepare_coefficients(coefficients.begin(), coefficients.end(), "polynomial_roots");
+   auto const trimmed = prepare_coefficients(coefficients.cbegin(), coefficients.cend(), "polynomial_roots");
    std::size_t const zero_roots = trimmed.zero_roots;
    // A nonzero constant has no roots.
    if(trimmed.last - trimmed.first == 1 && zero_roots == 0)
@@ -1097,8 +1096,8 @@ std::vector<detail::complex_from_real_t<Real> > piecewise(std::vector<Real> coef
    };
    std::vector<complex_type> roots;
    roots.reserve(degree + zero_roots);
-   finish_roots(coefficients.begin(), coefficients.end(), representatives.begin(), representatives.end(), zero_roots, polish,
-                std::back_inserter(roots), tests);
+   finish_roots(coefficients.cbegin(), coefficients.cend(), representatives.cbegin(), representatives.cend(), zero_roots,
+                polish, std::back_inserter(roots), tests);
    return roots;
 }
 

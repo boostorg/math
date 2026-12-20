@@ -93,13 +93,14 @@ std::vector<double> polynomial_from_real_roots(std::vector<double> const& roots)
 std::vector<double> chebyshev(int n)
 {
    std::vector<double> a{1}, b{0, 1};
+   auto twice = [](double x) { return 2 * x; };
+   auto subtract_from = [](double x, double y) { return y - x; };
    for(int k = 1; k < n; ++k)
    {
+      // 2 x T_k - T_(k-1).
       std::vector<double> c(b.size() + 1, 0.0);
-      for(std::size_t i = 0; i < b.size(); ++i)
-         c[i + 1] += 2 * b[i];
-      for(std::size_t i = 0; i < a.size(); ++i)
-         c[i] -= a[i];
+      std::transform(b.cbegin(), b.cend(), c.begin() + 1, twice);
+      std::transform(a.cbegin(), a.cend(), c.begin(), c.begin(), subtract_from);
       a.swap(b);
       b.swap(c);
    }
