@@ -66,9 +66,9 @@ void test_outliers()
     // To reproduce, with n = 8 and the normal CDF F in high precision:
     // A^2 = -n - sum((2*i + 1)*(log(F(v[i])) + log(1 - F(v[n-1-i]))) for i in range(n))/n
     const std::pair<Real, Real> outliers[] = {
-        {Real(-5), Real(1.5861643382789104696L)},
-        {Real(-8), Real(4.0797186465478653489L)},
-        {Real(-10), Real(6.3569496453726042678L)}};
+        {Real(-5), Real(1.58616433827891046960937085831803381493915L)},
+        {Real(-8), Real(4.07971864654786534891029385823975822889493L)},
+        {Real(-10), Real(6.35694964537260426783556286970377997088925L)}};
     for (auto const & outlier : outliers) {
         std::vector<Real> v = {outlier.first, Real(-1.25), Real(-0.5), Real(-0.25), Real(0.25), Real(0.5), Real(0.75), Real(1.5)};
         CHECK_ULP_CLOSE(outlier.second, anderson_darling_normality_statistic(v, Real(0), Real(1)), 150);
