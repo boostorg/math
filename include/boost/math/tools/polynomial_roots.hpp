@@ -629,18 +629,23 @@ public:
       check_coefficients(a);
       auto r = horner_tests().radii(a, zs);
       // The roots whose discs overlap another's, by a sweep in order of real part.
-      std::vector<std::size_t> order(zs.size());
-      std::iota(order.begin(), order.end(), std::size_t(0));
-      auto by_real_part = [&zs](std::size_t i, std::size_t j) { return zs[i].real() < zs[j].real(); };
+      using root_iterator = typename std::vector<complex_type>::const_iterator;
+      std::vector<root_iterator> order(zs.size());
+      std::iota(order.begin(), order.end(), zs.begin());
+      auto by_real_part = [](root_iterator z, root_iterator w) { return z->real() < w->real(); };
       std::sort(order.begin(), order.end(), by_real_part);
       std::vector<char> overlapping(zs.size(), 0);
       Real largest = 0;
       for(std::size_t i = 0; i < order.size(); ++i)
       {
-         std::size_t k = order[i];
-         for(std::size_t j = i; j-- > 0 && zs[k].real() - zs[order[j]].real() <= r[k] + largest;)
-            if(abs(zs[k] - zs[order[j]]) <= r[k] + r[order[j]])
-               overlapping[k] = overlapping[order[j]] = 1;
+         auto const z = order[i];
+         auto const k = z - zs.begin();
+         for(std::size_t j = i; j-- > 0 && z->real() - order[j]->real() <= r[k] + largest;)
+         {
+            auto const m = order[j] - zs.begin();
+            if(abs(*z - *order[j]) <= r[k] + r[m])
+               overlapping[k] = overlapping[m] = 1;
+         }
          largest = (std::max)(largest, r[k]);
       }
       for(std::size_t k = 0; k < zs.size(); ++k)
