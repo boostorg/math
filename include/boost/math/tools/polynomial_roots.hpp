@@ -560,7 +560,10 @@ BOOST_MATH_FORCEINLINE compensated_value<Real> compensated_step(
 
 // The polynomial with the coefficients [first, last), of which there is at least one, in ascending order, and its
 // derivative at w, both by the compensated Horner scheme: Horner's rule in dual numbers, for p(w + e) = p(w) + p'(w) e
-// where e^2 = 0.
+// where e^2 = 0. For the derivative it is the compensated Horner derivative algorithm of H. Jiang, S. Graillat, C. Hu,
+// S. Li, X. Liao, L. Cheng and F. Su, "Accurate evaluation of the k-th derivative of a polynomial and its application",
+// Journal of Computational and Applied Mathematics 243 (2013), 28-47, with k = 1, at a complex point instead of a real
+// one.
 template <class BidirIt, class Complex>
 std::pair<Complex, Complex> compensated_horner_derivative(BidirIt first, BidirIt last, Complex const& w)
 {
@@ -677,10 +680,10 @@ private:
 
    // The scheme's rounding error, relative to sum |a_i| |x|^i for p and to sum i |a_i| |x|^(i-1) for p': 16 n eps^2,
    // the one figure by which the residual is floored, the acceptance test allows, and the radius is widened. It is a
-   // heuristic, not the a priori bound of Graillat and Menissier-Morain, which grows like (n eps)^2. In double, at the
-   // roots of the Kac, z^n - 1, Chebyshev, Wilkinson and graded polynomials and of those from the literature up to
-   // degree 1024, and a few ulps from them, the error before f + g was rounded reached 0.4 of it for z^n - 1 of degree
-   // 1024, and stayed below a hundredth of it for most.
+   // heuristic, not the a priori bounds of Graillat and Menissier-Morain for p and Jiang et al. for p', which grow like
+   // (n eps)^2. In double, at the roots of the Kac, z^n - 1, Chebyshev, Wilkinson and graded polynomials and of those
+   // from the literature up to degree 1024, and a few ulps from them, the error before f + g was rounded reached 0.4 of
+   // it for z^n - 1 of degree 1024, and stayed below a hundredth of it for most.
    auto rounding() const
    {
       Real const eps = tools::epsilon<Real>();

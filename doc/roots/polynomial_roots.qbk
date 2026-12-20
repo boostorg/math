@@ -43,9 +43,8 @@ polishes by Horner's scheme.
 [[`compensated_polish`]
  [Evaluates p and p' by the compensated Horner scheme. The rounding error of each step of Horner's scheme is found
   exactly, by the error-free transformations TwoProduct and TwoSum, and is itself carried through Horner's scheme and
-  added, which gives p as accurately as Horner's scheme in twice the precision (S. Graillat and V. Menissier-Morain,
-  "Accurate summation, dot product and polynomial evaluation in complex floating point arithmetic", Information and
-  Computation 216 (2012), 57-71). The default.]]
+  added, which gives p and p' as accurately as Horner's scheme in twice the precision (Graillat and Menissier-Morain
+  for p, and Jiang et al. for p'; see the references below). The default.]]
 [[`plain_polish`]
  [Evaluates p and p' by Horner's scheme.]]
 ]
@@ -139,6 +138,10 @@ floating-point coefficients", 2023.
 S. Graillat and V. Menissier-Morain, "Accurate summation, dot product and
 polynomial evaluation in complex floating point arithmetic", Information and
 Computation 216 (2012), 57-71.
+
+H. Jiang, S. Graillat, C. Hu, S. Li, X. Liao, L. Cheng and F. Su, "Accurate
+evaluation of the k-th derivative of a polynomial and its application", Journal
+of Computational and Applied Mathematics 243 (2013), 28-47.
 
 J. L. Aurentz, T. Mach, R. Vandebril and D. S. Watkins, "Fast and backward
 stable computation of roots of polynomials", SIAM J. Matrix Anal. Appl. 36
