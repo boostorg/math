@@ -43,21 +43,21 @@ void test_ad_normal_agreement_w_mathematica()
     std::sort(v.begin(), v.end());
     double ADtest = anderson_darling_normality_statistic(v, 0.0, 1.0);
 
-    CHECK_ULP_CLOSE(expected, ADtest, 500);
+    CHECK_ULP_CLOSE(expected, ADtest, 250);
 
     double sigma = 2;
     for (auto & x : v) {
         x *= sigma;
     }
     ADtest = anderson_darling_normality_statistic(v, 0.0, sigma);
-    CHECK_ULP_CLOSE(expected, ADtest, 500);
+    CHECK_ULP_CLOSE(expected, ADtest, 250);
 
     double mu = 10;
     for (auto & x : v) {
         x += mu;
     }
     ADtest = anderson_darling_normality_statistic(v, mu, sigma);
-    CHECK_ULP_CLOSE(expected, ADtest, 500);
+    CHECK_ULP_CLOSE(expected, ADtest, 250);
 }
 
 template<class Real>

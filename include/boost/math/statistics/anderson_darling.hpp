@@ -93,7 +93,9 @@ auto anderson_darling_normality_statistic(RandomAccessContainer const & v,
     // Integrate[((E^(-(z^2/2))/Sqrt[2 \[Pi]])*(k1 - F[z])^2)/(F[z]*(1 - F[z])),
     // {z, z1, z2}, Assumptions -> {z1 \[Element] Reals && z2 \[Element] Reals &&k1 \[Element] Reals}] // FullSimplify
 
-    Real integrals = 0;
+    // The log(erfcs1/erfcs0) part of these integrals telescopes, so it is added here once, for x_0.
+    // This way every term below is nonnegative, and no digits are lost to cancellation between them:
+    Real integrals = -log(erfcs0);
     int64_t N = v.size();
     for (int64_t i = 0; i < N - 1; ++i) {
         if (v[i] > v[i+1]) {
@@ -106,14 +108,13 @@ auto anderson_darling_normality_statistic(RandomAccessContainer const & v,
         Real tail = erfc<Real>(abs(s1), no_promote_policy());
         Real erfcs1 = s1 < 0 ? 2 - tail : tail;
         Real erfcms1 = s1 < 0 ? tail : 2 - tail;
-        Real term = k*(k*log(erfcms1/erfcms0) + (2 - k)*log(erfcs1/erfcs0));
+        Real term = k*k*log(erfcms1/erfcms0) - (1 - k)*(1 - k)*log(erfcs1/erfcs0);
 
         integrals += term;
         s0 = s1;
         erfcs0 = erfcs1;
         erfcms0 = erfcms1;
     }
-    integrals -= log(erfcs0);
     return v.size()*(left_tail + right_tail + integrals);
 }
 
