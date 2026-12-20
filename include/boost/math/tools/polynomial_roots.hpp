@@ -510,13 +510,14 @@ struct compensated_value
    Complex sum() const { return Complex(fr + gr, fi + gi); }
 };
 
-// The step v w + a for a real a: the rounding error of the step, found exactly by TwoProduct for the four real products
-// and TwoSum for the three additions, is added to the error carried, g w. The steps are forced inline: they are the body
-// of the compensated Horner scheme's loop, and GCC otherwise leaves them out of line in some programs and not others,
-// which made the polish up to twice as slow.
+// The product f w for v = f + g, with its rounding error in place of g, found exactly by TwoProduct for the four real
+// products and TwoSum for the two additions. This and the steps below are forced inline: they are the body of the
+// compensated Horner scheme's loop, and GCC otherwise leaves them out of line in some programs and not others, which
+// made the polish up to twice as slow.
 template <class Real>
-BOOST_MATH_FORCEINLINE compensated_value<Real> compensated_step(BOOST_MATH_NAMESPACE::detail::two_product<Real> const& product,
-                                         compensated_value<Real> const& v, Real const& wr, Real const& wi, Real const& a)
+BOOST_MATH_FORCEINLINE compensated_value<Real> compensated_product(
+   BOOST_MATH_NAMESPACE::detail::two_product<Real> const& product, compensated_value<Real> const& v, Real const& wr,
+   Real const& wi)
 {
    using BOOST_MATH_NAMESPACE::detail::two_sum_error;
    Real p1, e1, p2, e2, p3, e3, p4, e4;
@@ -524,49 +525,58 @@ BOOST_MATH_FORCEINLINE compensated_value<Real> compensated_step(BOOST_MATH_NAMES
    product(v.fi, wi, p2, e2);
    product(v.fr, wi, p3, e3);
    product(v.fi, wr, p4, e4);
-   Real difference = p1 - p2;
-   Real real = difference + a;
+   Real real = p1 - p2;
    Real imag = p3 + p4;
-   Real real_error = e1 - e2 + two_sum_error(p1, Real(-p2), difference) + two_sum_error(difference, a, real);
-   Real imag_error = e3 + e4 + two_sum_error(p3, p4, imag);
-   return {real, imag, v.gr * wr - v.gi * wi + real_error, v.gr * wi + v.gi * wr + imag_error};
+   return {real, imag, e1 - e2 + two_sum_error(p1, Real(-p2), real), e3 + e4 + two_sum_error(p3, p4, imag)};
+}
+
+// The step v w + a for a real a: the rounding error of the step is added to the error carried, g w.
+template <class Real>
+BOOST_MATH_FORCEINLINE compensated_value<Real> compensated_step(
+   BOOST_MATH_NAMESPACE::detail::two_product<Real> const& product, compensated_value<Real> const& v, Real const& wr,
+   Real const& wi, Real const& a)
+{
+   using BOOST_MATH_NAMESPACE::detail::two_sum_error;
+   auto const p = compensated_product(product, v, wr, wi);
+   Real real = p.fr + a;
+   Real real_error = p.gr + two_sum_error(p.fr, a, real);
+   return {real, p.fi, v.gr * wr - v.gi * wi + real_error, v.gr * wi + v.gi * wr + p.gi};
 }
 
 // The step v w + u for a complex u with an error of its own, as in the recurrence p' <- p' w + p for the derivative.
 template <class Real>
-BOOST_MATH_FORCEINLINE compensated_value<Real> compensated_step(BOOST_MATH_NAMESPACE::detail::two_product<Real> const& product,
-                                         compensated_value<Real> const& v, Real const& wr, Real const& wi,
-                                         compensated_value<Real> const& u)
+BOOST_MATH_FORCEINLINE compensated_value<Real> compensated_step(
+   BOOST_MATH_NAMESPACE::detail::two_product<Real> const& product, compensated_value<Real> const& v, Real const& wr,
+   Real const& wi, compensated_value<Real> const& u)
 {
    using BOOST_MATH_NAMESPACE::detail::two_sum_error;
-   Real p1, e1, p2, e2, p3, e3, p4, e4;
-   product(v.fr, wr, p1, e1);
-   product(v.fi, wi, p2, e2);
-   product(v.fr, wi, p3, e3);
-   product(v.fi, wr, p4, e4);
-   Real difference = p1 - p2;
-   Real sum = p3 + p4;
-   Real real = difference + u.fr;
-   Real imag = sum + u.fi;
-   Real real_error = e1 - e2 + two_sum_error(p1, Real(-p2), difference) + two_sum_error(difference, u.fr, real);
-   Real imag_error = e3 + e4 + two_sum_error(p3, p4, sum) + two_sum_error(sum, u.fi, imag);
+   auto const p = compensated_product(product, v, wr, wi);
+   Real real = p.fr + u.fr;
+   Real imag = p.fi + u.fi;
+   Real real_error = p.gr + two_sum_error(p.fr, u.fr, real);
+   Real imag_error = p.gi + two_sum_error(p.fi, u.fi, imag);
    return {real, imag, v.gr * wr - v.gi * wi + u.gr + real_error, v.gr * wi + v.gi * wr + u.gi + imag_error};
 }
 
-// The polynomial and its derivative at w, both by the compensated Horner scheme.
+// The polynomial and its derivative at w, both by the compensated Horner scheme: Horner's rule in dual numbers, for
+// p(w + e) = p(w) + p'(w) e where e^2 = 0.
 template <class BidirIt, class Complex>
 std::pair<Complex, Complex> compensated_horner_derivative(BidirIt first, BidirIt last, Complex const& w)
 {
    using Real = detail::real_from_complex_t<Complex>;
    BOOST_MATH_NAMESPACE::detail::two_product<Real> const product;
    Real const wr = w.real(), wi = w.imag();
-   compensated_value<Real> f{*--last, Real(0), Real(0), Real(0)}, d{Real(0), Real(0), Real(0), Real(0)};
-   while(last != first)
+   struct dual { compensated_value<Real> f, df; };
+   // v (w + e) + a.
+   auto horner_step = [&](dual const& v, Real const& a)
    {
-      d = compensated_step(product, d, wr, wi, f);
-      f = compensated_step(product, f, wr, wi, *--last);
-   }
-   return {f.template sum<Complex>(), d.template sum<Complex>()};
+      return dual{compensated_step(product, v.f, wr, wi, a), compensated_step(product, v.df, wr, wi, v.f)};
+   };
+   auto const leading = std::make_reverse_iterator(last);
+   Real const zero(0);
+   dual const start{{*leading, zero, zero, zero}, {zero, zero, zero, zero}};
+   auto const v = std::accumulate(std::next(leading), std::make_reverse_iterator(first), start, horner_step);
+   return {v.f.template sum<Complex>(), v.df.template sum<Complex>()};
 }
 
 // The tests of horner_tests (which see) by the compensated Horner scheme, on the coefficients of
