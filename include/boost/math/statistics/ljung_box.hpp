@@ -58,7 +58,7 @@ auto ljung_box(RandomAccessIterator begin, RandomAccessIterator end, int64_t lag
 
     auto chi = BOOST_MATH_NAMESPACE::chi_squared_distribution<Real, no_promote_policy>(Real(lags - fit_dof));
 
-    Real pvalue = 1 - BOOST_MATH_NAMESPACE::cdf(chi, Q);
+    Real pvalue = BOOST_MATH_NAMESPACE::cdf(BOOST_MATH_NAMESPACE::complement(chi, Q));
     return std::make_pair(Q, pvalue);
 }
 

@@ -23,6 +23,7 @@ auto anderson_darling_normality_statistic(RandomAccessContainer const & v,
                                           typename RandomAccessContainer::value_type sd = std::numeric_limits<typename RandomAccessContainer::value_type>::quiet_NaN())
 {
     using Real = typename RandomAccessContainer::value_type;
+    using std::abs;
     using std::log;
     using std::sqrt;
     using BOOST_MATH_NAMESPACE::erfc;
@@ -52,9 +53,11 @@ auto anderson_darling_normality_statistic(RandomAccessContainer const & v,
 
     Real inv_var_scale = 1/(sd*sqrt(Real(2)));
     Real s0 = (v[0] - mu)*inv_var_scale;
-    Real erfcs0 = erfc(s0, no_promote_policy());
-    // Note that if erfcs0 == 0, then left_tail = inf (numerically), and hence the entire integral is numerically infinite:
-    if (erfcs0 <= 0) {
+    Real erfcs0 = erfc<Real>(s0, no_promote_policy());
+    // erfc(-s0) = 2F(x_0). Do not compute it as 2 - erfc(s0), which is zero if x_0 is more than a few sigma below the mean.
+    Real erfcms0 = erfc<Real>(-s0, no_promote_policy());
+    // Note that if F(x_0) underflows, then the entire integral is numerically infinite:
+    if (erfcms0 <= 0) {
         return std::numeric_limits<Real>::infinity();
     }
 
@@ -76,12 +79,12 @@ auto anderson_darling_normality_statistic(RandomAccessContainer const & v,
     // This is the actual value of the tail integral. However, the -erfcsf/2 cancels from the integral over [v_{n-2}, v_{n-1}]:
     //Real right_tail = -erfcsf/2 + log(Real(2)) - log(2-erfcsf);
 
-    // Use erfc(-x) = 2 - erfc(x)
-    Real erfcmsf = erfc<Real>(-sf, no_promote_policy());
-    // Again if this is precisely zero then the integral is numerically infinite:
-    if (erfcmsf == 0) {
+    // Again if 1 - F(x_{n-1}) underflows then the integral is numerically infinite:
+    if (erfc<Real>(sf, no_promote_policy()) <= 0) {
         return std::numeric_limits<Real>::infinity();
     }
+    // Use erfc(-x) = 2 - erfc(x)
+    Real erfcmsf = erfc<Real>(-sf, no_promote_policy());
     Real right_tail = log(2/erfcmsf);
 
     // Now we need each integral:
@@ -99,12 +102,16 @@ auto anderson_darling_normality_statistic(RandomAccessContainer const & v,
 
         Real k = (i+1)/Real(N);
         Real s1 = (v[i+1]-mu)*inv_var_scale;
-        Real erfcs1 = erfc<Real>(s1, no_promote_policy());
-        Real term = k*(k*log(erfcs0*(-2 + erfcs1)/(erfcs1*(-2 + erfcs0))) + 2*log(erfcs1/erfcs0));
+        // Compute the smaller one of erfc(s1) and erfc(-s1), and only the larger one as 2 minus the other:
+        Real tail = erfc<Real>(abs(s1), no_promote_policy());
+        Real erfcs1 = s1 < 0 ? 2 - tail : tail;
+        Real erfcms1 = s1 < 0 ? tail : 2 - tail;
+        Real term = k*(k*log(erfcms1/erfcms0) + (2 - k)*log(erfcs1/erfcs0));
 
         integrals += term;
         s0 = s1;
         erfcs0 = erfcs1;
+        erfcms0 = erfcms1;
     }
     integrals -= log(erfcs0);
     return v.size()*(left_tail + right_tail + integrals);
