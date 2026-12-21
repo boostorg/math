@@ -17,6 +17,7 @@
 #include <boost/math/special_functions/fpclassify.hpp>
 #include <boost/math/special_functions/beta.hpp>
 #include <boost/math/special_functions/sin_pi.hpp>
+#include <boost/math/special_functions/pow1p.hpp>
 #include <boost/math/special_functions/detail/hypergeometric_series.hpp>
 #include <boost/math/special_functions/detail/hypergeometric_asym.hpp>
 #include <boost/math/special_functions/detail/hypergeometric_rational.hpp>
@@ -278,6 +279,158 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
       return false;
    }
 
+   //
+   // For negative integers a >= b, M_n = 1F1(-n, b, z) terminates.  With t = z / b, p = -t / (1 - t) and falling
+   // factorials (n)_k,
+   //
+   //   M_n ~ (1 - t)^n (1 - (n)_2 p^2 / (2b) + ((n)_4 p^4 / 8 + 2 (n)_3 p^3 / 3 + (n)_2 p^2 / 2) / b^2),
+   //
+   // used where the 1 / b^3 term is below the condition number of M_n, about 2 n |p|.  Otherwise the terms are summed
+   // for z > 0, where they are all positive, or (b + n) M_{n+1} = (b + 2n - z) M_n - n M_{n-1} is used: for t < 1/2 on
+   // M_n / (1 - t)^n - 1, as rounding 1 - t costs more than the conditioning allows.  Returns false where the
+   // recurrence is unstable.
+   //
+   template <class T, class Policy>
+   bool hypergeometric_1F1_negative_integer_b(const T& a, const T& b, const T& z, const Policy& pol, const char* function, long long& log_scaling, T& result)
+   {
+      BOOST_MATH_STD_USING
+      const T n = -a;
+      const T t = z / b;
+      const T p = -t / (1 - t);
+      const T u = n * fabs(p);
+      const T third_order = u * u * (T(1) / 2 + u * (2 + u * (T(3) / 2 + u * (T(1) / 3 + u / 48)))) / fabs(b * b * b);
+      // (1 - t)^n, from a positive base so that it can be differentiated, and through log_scaling when out of range:
+      const auto power = [&]()
+      {
+         const T x = (t > 1) ? T(t - 2) : T(-t);
+         const T sign = ((t > 1) && (fmod(n, T(2)) != 0)) ? -1 : 1;
+         const T log_power = (x == -1) ? T(0) : T(n * log1p(x, pol));
+         if (fabs(log_power) < tools::log_max_value<T>() - 40)
+            return T(sign * pow1p(x, n, pol));
+         const long long scale = lltrunc(log_power, pol);
+         log_scaling += scale;
+         return T(sign * exp(log_power - scale));
+      };
+      // value * 2^exponent, through log_scaling when out of range:
+      long long exponent = 0;
+      const auto scaled = [&](const T& value)
+      {
+         const long long limit = (std::numeric_limits<int>::max)();
+         const T direct = ldexp(value, static_cast<int>((std::max)((std::min)(exponent, limit), -limit)));
+         if ((exponent == 0) || ((fabs(direct) > tools::min_value<T>()) && (fabs(direct) < tools::max_value<T>())))
+            return direct;
+         const T log_factor = exponent * constants::ln_two<T>();
+         const long long scale = lltrunc(log_factor, pol);
+         log_scaling += scale;
+         return T(value * exp(log_factor - scale));
+      };
+      const T big = tools::root_epsilon<T>() * sqrt(tools::max_value<T>());
+      const T max_iterations = static_cast<T>(policies::get_max_series_iterations<Policy>());
+      if (third_order < tools::epsilon<T>() * (std::max)(T(1), T(2 * u)) / 4)
+      {
+         const T n2 = n * (n - 1) * p * p;
+         const T n3 = n2 * (n - 2) * p;
+         const T n4 = n3 * (n - 3) * p;
+         result = power() * (1 + (-n2 / (2 * b) + (n4 / 8 + 2 * n3 / 3 + n2 / 2) / (b * b)));
+         return true;
+      }
+      const auto too_many_terms = [&]()
+      {
+         result = policies::raise_evaluation_error<T>(function, "Too many terms are required for negative integers a and b, got %1%", std::numeric_limits<T>::quiet_NaN(), pol);
+         return true;
+      };
+      if (z > 0)
+      {
+         // The ratio of successive terms is positive and decreasing:
+         T term = 1;
+         result = 1;
+         for (T k = 0; k < n; k += 1)
+         {
+            const T ratio = (k - n) * z / ((b + k) * (k + 1));
+            term *= ratio;
+            result += term;
+            if ((ratio < 0.5f) && (term < result * tools::epsilon<T>() / 4))
+               break;
+            if (k > max_iterations)
+               return too_many_terms();
+            if (result > big)
+            {
+               int e;
+               result = frexp(result, &e);
+               term = ldexp(term, -e);
+               exponent += e;
+            }
+         }
+         result = scaled(result);
+         return true;
+      }
+      const bool has_fallback = floor(float_next(b)) != float_next(b);
+      if (n > max_iterations)
+         return has_fallback ? false : too_many_terms();
+      const T turning_point = (z - b) / 2;
+      if ((n > turning_point) && (turning_point > 0) && has_fallback)
+      {
+         // M_n is the larger solution before the turning point and the smaller after it, by (s + d) / (s - d) per step.
+         // Rounding errors grow by the smaller of the two products, estimated by the midpoint rule:
+         const auto growth = [&](const T& from, const T& to)
+         {
+            T sum = 0;
+            for (int i = 0; i < 8; ++i)
+            {
+               const T k = from + (2 * i + 1) * (to - from) / 16;
+               const T d = fabs(b - z + 2 * k);
+               const T s = sqrt(d * d - 4 * (b + k) * k);
+               sum += log((s + d) / (s - d));
+            }
+            return T(sum * (to - from) / 8);
+         };
+         if (!((std::min)(growth(T(0), turning_point), growth(turning_point, n)) < 2))
+            return false;
+      }
+      if (t < 0.5f)
+      {
+         const T r = 1 - t;
+         T previous = 0, current = 0, unit = 1;  // unit is 2^-exponent
+         for (T k = 1; k < n; k += 1)
+         {
+            if (fabs(current) > big)
+            {
+               int e;
+               current = frexp(current, &e);
+               previous = ldexp(previous, -e);
+               unit = ldexp(unit, -e);
+               exponent += e;
+            }
+            const T next = current + (k / (b + k)) * ((2 * current - previous / r) / r - current - p * p * unit);
+            previous = current;
+            current = next;
+         }
+         int e;
+         const T mantissa = frexp(power(), &e);
+         exponent += e;
+         result = scaled(T(mantissa * (unit + current)));
+         return true;
+      }
+      T previous = 1;
+      T current = (b - z) / b;
+      for (T k = 1; k < n; k += 1)
+      {
+         if ((fabs(current) > big) || ((current != 0) && (fabs(current) * big < 1)))
+         {
+            // Rescale by a power of two, which is exact:
+            int e;
+            current = frexp(current, &e);
+            previous = ldexp(previous, -e);
+            exponent += e;
+         }
+         const T next = ((b + 2 * k - z) * current - k * previous) / (b + k);
+         previous = current;
+         current = next;
+      }
+      result = scaled(current);
+      return true;
+   }
+
    template <class T>
    inline bool hypergeometric_1F1_need_kummer_reflection(const T& a, const T& b, const T& z)
    {
@@ -537,22 +690,20 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
          return r;
       }
 
+      if ((b < 0) && (floor(b) == b))
+      {
+         // Negative integer b, so a is a negative integer too:
+         T result;
+         if (hypergeometric_1F1_negative_integer_b(a, b, z, pol, function, log_scaling, result))
+            return result;
+         return hypergeometric_1F1_imp(a, float_next(b), z, pol, log_scaling);
+      }
+
       const T b_minus_a = b - a;
 
       // 0f0 a == b case;
       if (b_minus_a == 0)
       {
-         if ((a < 0) && (floor(a) == a))
-         {
-            // Special case, use the truncated series to match what Mathematica does.
-            if ((a < -20) && (z > 0) && (z < 1))
-            {
-               // https://functions.wolfram.com/HypergeometricFunctions/Hypergeometric1F1/03/01/04/02/0002/
-               return exp(z) * BOOST_MATH_NAMESPACE::gamma_q(1 - a, z, pol);
-            }
-            // https://functions.wolfram.com/HypergeometricFunctions/Hypergeometric1F1/03/01/04/02/0003/
-            return hypergeometric_1F1_checked_series_impl(a, b, z, pol, log_scaling);
-         }
          long long scale = lltrunc(z, pol);
          log_scaling += scale;
          return exp(z - scale);
@@ -560,10 +711,6 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
       // Special case for b-a = -1, we don't use for small a as it throws the digits of a away and leads to large errors:
       if ((b_minus_a == -1) && (fabs(a) > 0.5))
       {
-         // for negative small integer a it is reasonable to use truncated series - polynomial
-         if ((a < 0) && (a == ceil(a)) && (a > -50))
-            return detail::hypergeometric_1F1_generic_series(a, b, z, pol, log_scaling, function);
-
          log_scaling = lltrunc(floor(z));
          T local_z = z - log_scaling;
          return (b + z) * exp(local_z) / b;
@@ -729,32 +876,17 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
             }
          }
 #endif
-         if ((b < 0) && (floor(b) == b))
-         {
-            // Negative integer b, so a must be a negative integer too.
-            // Kummer's transformation fails here!
-            if(a > -50)
-               return detail::hypergeometric_1F1_generic_series(a, b, z, pol, log_scaling, function);
-            // Is there anything better than this??
-            return hypergeometric_1F1_imp(a, float_next(b), z, pol, log_scaling);
-         }
-         else
-         {
-            // Let's otherwise make z positive (almost always)
-            // by Kummer's transformation
-            // (we also don't transform if z belongs to [-1,0])
-            // Also note that Kummer's transformation fails when b is 
-            // a negative integer, although this seems to be unmentioned
-            // in the literature...
-            long long scaling = lltrunc(z);
-            // For b - a close to b, A&S 13.3.6 is a series in b - (b - a), which is a exactly. At large -z the
-            // selection in hypergeometric_1F1_large_abz would take the incomplete gamma series, which loses 4 digits there:
-            T r = exp(z - scaling) * ((b > 1) && (b_minus_a > 0) && ((fabs(a) < 3) || ((z < -700) && (2 * fabs(a) < b))) && (a != 0.5f) && (z < -10) && (z > -11356)
-               ? detail::hypergeometric_1F1_large_13_3_6_series(b_minus_a, b, T(-z), a, pol, log_scaling)
-               : detail::hypergeometric_1F1_imp<T>(b_minus_a, b, -z, pol, log_scaling));
-            log_scaling += scaling;
-            return r;
-         }
+         // Let's otherwise make z positive (almost always)
+         // by Kummer's transformation
+         // (we also don't transform if z belongs to [-1,0])
+         long long scaling = lltrunc(z);
+         // For b - a close to b, A&S 13.3.6 is a series in b - (b - a), which is a exactly. At large -z the
+         // selection in hypergeometric_1F1_large_abz would take the incomplete gamma series, which loses 4 digits there:
+         T r = exp(z - scaling) * ((b > 1) && (b_minus_a > 0) && ((fabs(a) < 3) || ((z < -700) && (2 * fabs(a) < b))) && (a != 0.5f) && (z < -10) && (z > -11356)
+            ? detail::hypergeometric_1F1_large_13_3_6_series(b_minus_a, b, T(-z), a, pol, log_scaling)
+            : detail::hypergeometric_1F1_imp<T>(b_minus_a, b, -z, pol, log_scaling));
+         log_scaling += scaling;
+         return r;
       }
       if ((a < 0) && (floor(a) == a) && (b < 0) && (b > a) && (z > 0) && (-a < policies::get_max_series_iterations<Policy>()))
       {
