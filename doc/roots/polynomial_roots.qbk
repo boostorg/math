@@ -68,8 +68,8 @@ Near an ill-conditioned root Horner's scheme gives only rounding noise, and Newt
 makes the step look negligible, so the root is only as accurate as its condition number times the precision. The
 compensated scheme resolves p there, so such roots come out about as accurately as the precision allows. Where the roots
 of a cluster are closer than Horner's scheme can tell apart, the Aberth iteration converges on them by the compensated
-scheme too; by Horner's scheme it would stop in the noise, too far out for the polish to recover. The candidates are
-found by Horner's scheme either way.
+scheme too, as in the compensated Ehrlich-Aberth method of Cameron and Graillat; by Horner's scheme it would stop in the
+noise, too far out for the polish to recover. The candidates are found by Horner's scheme either way.
 
 The largest error of a root in double, relative to its modulus, against the roots of the same coefficients computed in
 100 digits, is as follows; the last four rows are test polynomials from the root-finding literature.
@@ -210,6 +210,10 @@ Computation 216 (2012), 57-71.
 H. Jiang, S. Graillat, C. Hu, S. Li, X. Liao, L. Cheng and F. Su, "Accurate
 evaluation of the k-th derivative of a polynomial and its application", Journal
 of Computational and Applied Mathematics 243 (2013), 28-47.
+
+T. R. Cameron and S. Graillat, "On a compensated Ehrlich-Aberth method for the
+accurate computation of all polynomial roots", Electronic Transactions on
+Numerical Analysis 55 (2022), 401-423.
 
 J. L. Aurentz, T. Mach, R. Vandebril and D. S. Watkins, "Fast and backward
 stable computation of roots of polynomials", SIAM J. Matrix Anal. Appl. 36

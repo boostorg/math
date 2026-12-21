@@ -713,7 +713,8 @@ private:
    // p and Jiang et al. for p', which grow like (n eps)^2. In double, at the roots of the Kac, z^n - 1, Chebyshev,
    // Wilkinson and graded polynomials and of those from the literature up to degree 1024, and a few ulps from them, the
    // error before f + g was rounded reached 0.4 of it for z^n - 1 of degree 1024, and stayed below a hundredth of it
-   // for most.
+   // for most. A rigorous alternative for p is the running error bound of Cameron and Graillat (see global_aberth),
+   // computed alongside the scheme from the rounding errors of its steps.
    template <class Real>
    static Real rounding(std::size_t n)
    {
@@ -785,7 +786,10 @@ private:
 namespace polynomial_roots_detail {
 
 // The Aberth iteration on all of the polynomial with the real coefficients [first, last), in ascending order, whose
-// last is nonzero, with the Newton corrections and the acceptance test by polish (see plain_polish).
+// last is nonzero, with the Newton corrections and the acceptance test by polish (see plain_polish). By
+// compensated_polish it is the compensated Ehrlich-Aberth method of T. R. Cameron and S. Graillat, "On a compensated
+// Ehrlich-Aberth method for the accurate computation of all polynomial roots", Electronic Transactions on Numerical
+// Analysis 55 (2022), 401-423, with real coefficients and its own stopping test.
 template <class RandomIt, class Polish>
 auto global_aberth(RandomIt first, RandomIt last, Polish const& polish)
 {
