@@ -801,10 +801,10 @@ trimmed_coefficients<RandomIt> prepare_coefficients(RandomIt first, RandomIt las
 // roots of an ill-conditioned cluster as the polish does; by Horner's scheme it stops in the rounding noise, from where
 // the compensated polish took polynomial_roots' roots of T_64 near +-1 in double no closer than 6e-2.
 //
-// The coefficients are those in [first, last) and the candidates those in [candidates_first, candidates_last); the roots
-// are written to out, which is returned.
-template <class InputIt, class CandidateIt, class PolishFunction, class OutputIt, class Tests>
-OutputIt finish_roots(InputIt first, InputIt last, CandidateIt candidates_first, CandidateIt candidates_last,
+// The coefficients are those in [first, last) and the candidates those in the forward range [candidates_first,
+// candidates_last); the roots are written to out, which is returned.
+template <class InputIt, class ForwardIt, class PolishFunction, class OutputIt, class Tests>
+OutputIt finish_roots(InputIt first, InputIt last, ForwardIt candidates_first, ForwardIt candidates_last,
                       std::size_t zero_roots, PolishFunction polish, OutputIt out, Tests const& tests)
 {
    using std::abs;
@@ -812,8 +812,6 @@ OutputIt finish_roots(InputIt first, InputIt last, CandidateIt candidates_first,
    using complex_type = detail::complex_from_real_t<Real>;
    // Working copies: scaled_residual and inclusion_radius take the coefficients as a vector.
    std::vector<Real> const coefficients(first, last);
-   std::vector<complex_type> polished;
-   std::transform(candidates_first, candidates_last, std::back_inserter(polished), polish);
    std::size_t degree = coefficients.size() - 1;
    Real eps = tools::epsilon<Real>();
    auto by_real = [](complex_type a, complex_type b) { return a.real() < b.real() || (a.real() == b.real() && a.imag() < b.imag()); };
@@ -826,46 +824,54 @@ OutputIt finish_roots(InputIt first, InputIt last, CandidateIt candidates_first,
    // Copies of one root are then merged when their Newton inclusion discs overlap, which separates
    // distinct roots as finely as their conditioning allows.
    struct accepted_root { complex_type z; Real radius; Real residual; };
-   std::vector<accepted_root> found;
-   for(auto z : polished)
+   // Each candidate polished, with its backward error; the radius comes later.
+   auto polish_candidate = [&](complex_type const& candidate)
    {
-      Real residual = scaled_residual(coefficients, z);
-      if((BOOST_MATH_NAMESPACE::isfinite)(z.real()) && (BOOST_MATH_NAMESPACE::isfinite)(z.imag()) && (BOOST_MATH_NAMESPACE::isfinite)(residual) &&
-         residual <= Real(16) * Real(degree) * eps)
-         found.push_back({z, Real(0), residual});
-   }
+      auto const z = polish(candidate);
+      return accepted_root{z, Real(0), scaled_residual(coefficients, z)};
+   };
+   std::vector<accepted_root> found;
+   found.reserve(std::distance(candidates_first, candidates_last));
+   std::transform(candidates_first, candidates_last, std::back_inserter(found), polish_candidate);
+   auto unacceptable = [&](accepted_root const& c)
+   {
+      return !((BOOST_MATH_NAMESPACE::isfinite)(c.z.real()) && (BOOST_MATH_NAMESPACE::isfinite)(c.z.imag()) &&
+               (BOOST_MATH_NAMESPACE::isfinite)(c.residual) && c.residual <= Real(16) * Real(degree) * eps);
+   };
+   found.erase(std::remove_if(found.begin(), found.end(), unacceptable), found.end());
    // The inclusion radii of the roots found, by the tests.
-   std::vector<complex_type> accepted(found.size());
+   std::vector<complex_type> roots(found.size());
    auto root = [](accepted_root const& c) { return c.z; };
-   std::transform(found.cbegin(), found.cend(), accepted.begin(), root);
-   std::vector<Real> const accepted_radii = tests.radii(coefficients, accepted);
+   std::transform(found.cbegin(), found.cend(), roots.begin(), root);
+   auto const accepted_radii = tests.radii(coefficients, roots);
    auto with_radius = [](accepted_root const& c, Real const& radius) { return accepted_root{c.z, radius, c.residual}; };
    std::transform(found.begin(), found.end(), accepted_radii.begin(), found.begin(), with_radius);
    std::sort(found.begin(), found.end(), [&](accepted_root const& a, accepted_root const& b) { return by_real(a.z, b.z); });
-   std::vector<accepted_root> unique;
+   // The copies are merged in place: the roots kept are those before kept, which is never after c.
+   auto kept = found.begin();
    Real largest_radius = 0;
    for(auto const& c : found)
    {
       bool copy = false;
-      for(std::size_t k = unique.size(); k-- > 0 &&
-          c.z.real() - unique[k].z.real() <= c.radius + largest_radius;)
-         if(abs(c.z - unique[k].z) <= c.radius + unique[k].radius)
+      for(auto k = std::make_reverse_iterator(kept); k != found.rend() &&
+          c.z.real() - k->z.real() <= c.radius + largest_radius; ++k)
+         if(abs(c.z - k->z) <= c.radius + k->radius)
          {
-            if(c.residual < unique[k].residual)
-               unique[k] = c;
+            if(c.residual < k->residual)
+               *k = c;
             copy = true;
             break;
          }
       if(!copy)
       {
-         unique.push_back(c);
+         *kept++ = c;
          largest_radius = (std::max)(largest_radius, c.radius);
       }
    }
-   std::vector<complex_type> roots;
-   roots.reserve(degree);
-   for(auto const& c : unique)
-      roots.push_back(c.z);
+   found.erase(kept, found.end());
+   // No more roots are kept than were found, so roots doesn't grow.
+   roots.resize(found.size());
+   std::transform(found.cbegin(), found.cend(), roots.begin(), root);
 
    // The piecewise algorithm resolves only roots meaningful at the precision of Real. Fall back to a
    // global factorization when an ill-conditioned cluster leaves a different number of roots than the degree.
