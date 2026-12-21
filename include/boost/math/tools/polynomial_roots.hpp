@@ -260,6 +260,14 @@ detail::real_from_complex_t<Complex> scaled_residual(std::vector<Coefficient> co
    return abs(f) / ((std::max)(scale, tools::min_value<Real>()));
 }
 
+// The largest backward error (see scaled_residual) at which a point is accepted as a root of a polynomial of degree n:
+// 16 n eps.
+template <class Real>
+auto acceptable_residual(std::size_t n)
+{
+   return Real(Real(16) * Real(n) * tools::epsilon<Real>());
+}
+
 template <class Real, class Complex>
 Real inclusion_radius(std::vector<Real> const& a, Complex z);
 
@@ -285,7 +293,7 @@ struct horner_tests
    auto acceptable(std::vector<Coefficient> const& a, Complex z) const
    {
       using Real = detail::real_from_complex_t<Complex>;
-      return scaled_residual(a, z) <= Real(16) * Real(a.size() - 1) * tools::epsilon<Real>();
+      return scaled_residual(a, z) <= acceptable_residual<Real>(a.size() - 1);
    }
 
    template <class Real, class Complex>
@@ -505,9 +513,6 @@ template <class Real>
 struct compensated_value
 {
    Real fr, fi, gr, gi;
-
-   template <class Complex>
-   Complex sum() const { return Complex(fr + gr, fi + gi); }
 };
 
 // The product f w for v = f + g, with its rounding error in place of g, found exactly by TwoProduct for the four real
@@ -565,7 +570,7 @@ BOOST_MATH_FORCEINLINE compensated_value<Real> compensated_step(
 // Journal of Computational and Applied Mathematics 243 (2013), 28-47, with k = 1, at a complex point instead of a real
 // one.
 template <class BidirIt, class Complex>
-std::pair<Complex, Complex> compensated_horner_derivative(BidirIt first, BidirIt last, Complex const& w)
+auto compensated_horner_derivative(BidirIt first, BidirIt last, Complex const& w)
 {
    using Real = detail::real_from_complex_t<Complex>;
    BOOST_MATH_NAMESPACE::detail::two_product<Real> const product;
@@ -580,7 +585,10 @@ std::pair<Complex, Complex> compensated_horner_derivative(BidirIt first, BidirIt
    Real const zero(0);
    dual const start{{*leading, zero, zero, zero}, {zero, zero, zero, zero}};
    auto const v = std::accumulate(std::next(leading), std::make_reverse_iterator(first), start, horner_step);
-   return {v.f.template sum<Complex>(), v.df.template sum<Complex>()};
+   // f + g, rounded.
+   auto sum = [](compensated_value<Real> const& u) { return Complex(u.fr + u.gr, u.fi + u.gi); };
+   struct value_and_derivative { Complex f, df; };
+   return value_and_derivative{sum(v.f), sum(v.df)};
 }
 
 // The tests of horner_tests (which see) by the compensated Horner scheme, on the coefficients of p, which are those
@@ -596,12 +604,14 @@ public:
 
    // The coefficients of p, in ascending order, which must outlive the tests.
    explicit compensated_tests(std::vector<Real> const& p) : p_(&p) {}
+   // The tests keep a pointer to the coefficients, which a temporary would leave dangling.
+   explicit compensated_tests(std::vector<Real> const&&) = delete;
 
    template <class Coefficient>
    auto correction(std::vector<Coefficient> const& a, complex_type const& z) const
    {
       check_coefficients(a);
-      local l = at(z);
+      auto l = at(z);
       if(l.f == complex_type(0))
          return l.f;
       if(!l.reversed)
@@ -617,7 +627,7 @@ public:
    {
       using std::abs;
       check_coefficients(a);
-      local l = at(z);
+      auto l = at(z);
       return Real((std::max)(Real(abs(l.f)), Real(rounding() * l.scale)) /
                   (std::max)(l.scale, tools::min_value<Real>()));
    }
@@ -629,11 +639,10 @@ public:
    {
       using std::abs;
       check_coefficients(a);
-      Real const eps = tools::epsilon<Real>();
-      Real const n(degree());
-      if(!(scaled_residual(*p_, z) <= 16 * n * eps))
+      if(!(scaled_residual(*p_, z) <= acceptable_residual<Real>(degree())))
          return false;
-      local l = at(z);
+      Real const eps = tools::epsilon<Real>();
+      auto l = at(z);
       return abs(l.f) <= 4 * eps * l.modulus * abs(l.df) + rounding() * l.scale;
    }
 
@@ -713,16 +722,16 @@ private:
    static local evaluate(BidirIt first, BidirIt last, complex_type const& x, bool reversed)
    {
       using std::abs;
-      auto v = compensated_horner_derivative(first, last, x);
+      auto const v = compensated_horner_derivative(first, last, x);
       Real modulus = abs(x);
       struct sums { Real scale, derivative_scale; };
       auto scale_step = [&modulus](sums const& t, Real const& a)
       {
          return sums{t.scale * modulus + abs(a), t.derivative_scale * modulus + t.scale};
       };
-      auto s = std::accumulate(std::make_reverse_iterator(last), std::make_reverse_iterator(first), sums{Real(0), Real(0)},
-                               scale_step);
-      return {v.first, v.second, x, s.scale, s.derivative_scale, modulus, reversed};
+      auto const s = std::accumulate(std::make_reverse_iterator(last), std::make_reverse_iterator(first),
+                                     sums{Real(0), Real(0)}, scale_step);
+      return {v.f, v.df, x, s.scale, s.derivative_scale, modulus, reversed};
    }
 
    // The Newton inclusion radius n |p| / |p'| of inclusion_radius, with |p| floored at the compensated scheme's error
@@ -731,7 +740,7 @@ private:
    {
       using std::abs;
       Real const n(degree());
-      local l = at(z);
+      auto l = at(z);
       Real derivative = l.reversed ? Real(abs(n * l.f - l.x * l.df)) : Real(abs(l.df));
       Real error = rounding() * (l.reversed ? Real(n * l.scale + l.modulus * l.derivative_scale) : l.derivative_scale);
       if(!(derivative > error))
@@ -756,6 +765,10 @@ std::enable_if_t<!Polish::compensated, horner_tests> polish_tests(std::vector<Re
 {
    return {};
 }
+
+// The compensated tests keep a pointer to the coefficients, which a temporary would leave dangling.
+template <class Polish, class Real>
+void polish_tests(std::vector<Real> const&&) = delete;
 
 } // namespace polynomial_roots_detail
 
@@ -836,7 +849,7 @@ OutputIt finish_roots(InputIt first, InputIt last, ForwardIt candidates_first, F
    auto unacceptable = [&](accepted_root const& c)
    {
       return !((BOOST_MATH_NAMESPACE::isfinite)(c.z.real()) && (BOOST_MATH_NAMESPACE::isfinite)(c.z.imag()) &&
-               (BOOST_MATH_NAMESPACE::isfinite)(c.residual) && c.residual <= Real(16) * Real(degree) * eps);
+               (BOOST_MATH_NAMESPACE::isfinite)(c.residual) && c.residual <= acceptable_residual<Real>(degree));
    };
    found.erase(std::remove_if(found.begin(), found.end(), unacceptable), found.end());
    // The inclusion radii of the roots found, by the tests.
@@ -877,14 +890,14 @@ OutputIt finish_roots(InputIt first, InputIt last, ForwardIt candidates_first, F
    // global factorization when an ill-conditioned cluster leaves a different number of roots than the degree.
    if(roots.size() != degree)
    {
-      std::vector<complex_type> const complex_coefficients(coefficients.begin(), coefficients.end());
-      roots = aberth_iteration(complex_coefficients, std::numeric_limits<Real>::infinity(), tests);
+      roots = aberth_iteration(std::vector<complex_type>(coefficients.begin(), coefficients.end()),
+                               std::numeric_limits<Real>::infinity(), tests);
       // Polish each root, but keep the result only if it is still acceptable or no worse: near a multiple
       // root Newton's steps are noise and can move an acceptable root to an unacceptable place. (Comparing
       // residuals alone would discard good polishing of simple roots, whose residuals are both rounding.)
       auto polish_unless_worse = [&](complex_type const& z)
       {
-         complex_type const candidate = polish(z);
+         auto const candidate = polish(z);
          bool const keep = tests.acceptable(coefficients, candidate) ||
                            tests.residual(coefficients, candidate) <= tests.residual(coefficients, z);
          return keep ? candidate : z;

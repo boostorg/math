@@ -71,8 +71,8 @@ void bind_polynomial_roots(nb::module_& m)
 {
    namespace bm = boost::math;
    m.def("polynomial_roots", [](std::vector<double> a, std::string const& polish) {
-      solver solve = select_polish(polish, "polynomial_roots", &piecewise<bm::tools::compensated_polish>,
-                                   &piecewise<bm::tools::plain_polish>);
+      auto const solve = select_polish(polish, "polynomial_roots", &piecewise<bm::tools::compensated_polish>,
+                                       &piecewise<bm::tools::plain_polish>);
       std::vector<C> roots;
       {
          nb::gil_scoped_release release;
@@ -88,8 +88,8 @@ void bind_polynomial_roots(nb::module_& m)
    m.def("polynomial_roots_aberth", [](std::vector<double> a, std::string const& polish) {
       if (a.empty())
          throw nb::value_error("polynomial_roots_aberth: no coefficients");
-      solver solve = select_polish(polish, "polynomial_roots_aberth", &aberth<bm::tools::compensated_polish>,
-                                   &aberth<bm::tools::plain_polish>);
+      auto const solve = select_polish(polish, "polynomial_roots_aberth", &aberth<bm::tools::compensated_polish>,
+                                       &aberth<bm::tools::plain_polish>);
       std::vector<C> roots;
       {
          nb::gil_scoped_release release;
