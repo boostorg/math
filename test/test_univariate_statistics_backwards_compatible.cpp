@@ -586,6 +586,31 @@ void test_median()
     BOOST_TEST_EQ(m, 2);
 }
 
+template<class Z>
+void test_integer_median_absolute_deviation()
+{
+    using boost::math::statistics::median_absolute_deviation;
+    // Integer data is measured in double. The default center is the median, which for an even
+    // number of integers need not be an integer: here it is 4.5, and the deviations from it are
+    // 0.5, 0.5, 1.5, 1.5, 2.5, 3.5, 3.5, 4.5.
+    std::vector<Z> v{5, 3, 8, 1, 9, 2, 6, 4};
+    static_assert(std::is_same<decltype(median_absolute_deviation(v)), double>::value, "Integer data must give a double.");
+    double m = median_absolute_deviation(v.begin(), v.end());
+    BOOST_TEST_EQ(m, 2);
+    m = median_absolute_deviation(v);
+    BOOST_TEST_EQ(m, 2);
+
+    // An explicit center is used as given, and an even count averages without truncating.
+    m = median_absolute_deviation(v, 0);
+    BOOST_TEST_EQ(m, 4.5);
+    m = median_absolute_deviation(v, 4.5);
+    BOOST_TEST_EQ(m, 2);
+
+    v = {1, 2, 3, 4, 100};
+    m = median_absolute_deviation(v);
+    BOOST_TEST_EQ(m, 1);
+}
+
 template<class Real>
 void test_median_absolute_deviation()
 {
@@ -1080,6 +1105,9 @@ int main()
     test_median_absolute_deviation<long double>();
 #endif
     test_median_absolute_deviation<cpp_bin_float_50>();
+    test_integer_median_absolute_deviation<int>();
+    test_integer_median_absolute_deviation<unsigned>();
+    test_integer_median_absolute_deviation<std::int64_t>();
 
     test_gini_coefficient<float>();
     test_gini_coefficient<double>();

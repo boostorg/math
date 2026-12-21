@@ -330,6 +330,9 @@ use the following:
     double mu = boost::math::statistics::mean(v);
     double mad = boost::math::statistics::median_absolute_deviation(v, mu);
 
+Works with real and integer data.
+If the input is an integer type, the output is a double precision float.
+
 /Nota bene:/ The input vector is modified.
 Again the vector is passed into a call to [@https://en.cppreference.com/w/cpp/algorithm/nth_element `nth_element`].
 
