@@ -184,7 +184,9 @@ ReturnType paired_samples_t_test_impl(ForwardIterator begin_1, ForwardIterator e
 BOOST_MATH_EXPORT template<typename Real, typename std::enable_if<std::is_integral<Real>::value, bool>::type = true>
 inline auto one_sample_t_test(Real sample_mean, Real sample_variance, Real num_samples, Real assumed_mean) -> std::pair<double, double>
 {
-    return detail::one_sample_t_test_impl<std::pair<double, double>>(sample_mean, sample_variance, num_samples, assumed_mean);
+    // Convert first: the integer division would truncate, and an unsigned difference would wrap
+    return detail::one_sample_t_test_impl<std::pair<double, double>>(static_cast<double>(sample_mean), static_cast<double>(sample_variance),
+                                                                     static_cast<double>(num_samples), static_cast<double>(assumed_mean));
 }
 
 BOOST_MATH_EXPORT template<typename Real, typename std::enable_if<!std::is_integral<Real>::value, bool>::type = true>

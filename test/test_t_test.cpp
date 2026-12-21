@@ -68,6 +68,16 @@ void test_integer()
     double computed_pvalue = std::get<1>(temp);
     CHECK_MOLLIFIED_CLOSE(2.0, computed_statistic, 10*std::numeric_limits<double>::epsilon());
     CHECK_MOLLIFIED_CLOSE(0.02847*2, computed_pvalue, 0.00001);
+
+    // The variance is not a multiple of the number of samples
+    temp = boost::math::statistics::one_sample_t_test(Z(10), Z(40), Z(16), Z(9));
+    CHECK_ULP_CLOSE(0.63245553203367587, std::get<0>(temp), 5);
+    CHECK_ULP_CLOSE(0.53661158591242774, std::get<1>(temp), 20);
+
+    // The variance is smaller than the number of samples, and the mean is below the assumed mean
+    temp = boost::math::statistics::one_sample_t_test(Z(9), Z(8), Z(16), Z(10));
+    CHECK_ULP_CLOSE(-1.4142135623730950, std::get<0>(temp), 5);
+    CHECK_ULP_CLOSE(0.17771939310214001, std::get<1>(temp), 20);
 }
 
 void test_agreement_with_mathematica()

@@ -45,6 +45,11 @@ void test_integer_one_sample_z()
     temp = boost::math::statistics::one_sample_z_test(Z(10), Z(2), Z(100), Z(5));
     double computed_statistic_2 = std::get<0>(temp);
     CHECK_ULP_CLOSE(25*sqrt(2.0), computed_statistic_2, 5);
+
+    // The mean is below the assumed mean
+    temp = boost::math::statistics::one_sample_z_test(Z(9), Z(8), Z(16), Z(10));
+    CHECK_ULP_CLOSE(-1.4142135623730950, std::get<0>(temp), 5);
+    CHECK_ULP_CLOSE(0.15729920705028513, std::get<1>(temp), 10);
 }
 
 template<typename Real>
@@ -92,4 +97,6 @@ int main()
     test_integer_two_sample_z<int32_t>();
     test_integer_two_sample_z<int64_t>();
     test_integer_two_sample_z<uint32_t>();
+
+    return boost::math::test::report_errors();
 }

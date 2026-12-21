@@ -95,7 +95,9 @@ ReturnType two_sample_z_test_impl(ForwardIterator begin_1, ForwardIterator end_1
 BOOST_MATH_EXPORT template<typename Real, typename std::enable_if<std::is_integral<Real>::value, bool>::type = true>
 inline auto one_sample_z_test(Real sample_mean, Real sample_variance, Real sample_size, Real assumed_mean) -> std::pair<double, double>
 {
-    return detail::one_sample_z_test_impl<std::pair<double, double>>(sample_mean, sample_variance, sample_size, assumed_mean);
+    // Convert first: an unsigned difference would wrap
+    return detail::one_sample_z_test_impl<std::pair<double, double>>(static_cast<double>(sample_mean), static_cast<double>(sample_variance),
+                                                                     static_cast<double>(sample_size), static_cast<double>(assumed_mean));
 }
 
 BOOST_MATH_EXPORT template<typename Real, typename std::enable_if<!std::is_integral<Real>::value, bool>::type = true>
