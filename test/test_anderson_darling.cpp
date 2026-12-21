@@ -6,8 +6,11 @@
  */
 
 #include "math_unit_test.hpp"
+#include <algorithm>
+#include <limits>
 #include <numeric>
 #include <utility>
+#include <vector>
 #include <random>
 #include <boost/core/demangle.hpp>
 #include <boost/math/statistics/anderson_darling.hpp>
@@ -57,8 +60,39 @@ void test_ad_normal_agreement_w_mathematica()
     CHECK_ULP_CLOSE(expected, ADtest, 250);
 }
 
+template<class Real>
+void test_outliers()
+{
+    // To reproduce, with n = 8 and the normal CDF F in high precision:
+    // A^2 = -n - sum((2*i + 1)*(log(F(v[i])) + log(1 - F(v[n-1-i]))) for i in range(n))/n
+    const std::pair<Real, Real> outliers[] = {
+        {Real(-5), Real(1.58616433827891046960937085831803381493915L)},
+        {Real(-8), Real(4.07971864654786534891029385823975822889493L)},
+        {Real(-10), Real(6.35694964537260426783556286970377997088925L)}};
+    for (auto const & outlier : outliers) {
+        std::vector<Real> v = {outlier.first, Real(-1.25), Real(-0.5), Real(-0.25), Real(0.25), Real(0.5), Real(0.75), Real(1.5)};
+        CHECK_ULP_CLOSE(outlier.second, anderson_darling_normality_statistic(v, Real(0), Real(1)), 150);
+
+        // The normal distribution is symmetric, so the mirrored data gives the same statistic:
+        std::reverse(v.begin(), v.end());
+        for (auto & x : v) {
+            x = -x;
+        }
+        CHECK_ULP_CLOSE(outlier.second, anderson_darling_normality_statistic(v, Real(0), Real(1)), 150);
+    }
+
+    // So far in the tail that the CDF or its complement underflows:
+    std::vector<Real> v = {Real(-1000), Real(-999), Real(0), Real(1)};
+    CHECK_EQUAL(std::numeric_limits<Real>::infinity(), anderson_darling_normality_statistic(v, Real(0), Real(1)));
+    v = {Real(-1), Real(0), Real(999), Real(1000)};
+    CHECK_EQUAL(std::numeric_limits<Real>::infinity(), anderson_darling_normality_statistic(v, Real(0), Real(1)));
+}
+
 int main()
 {
     test_ad_normal_agreement_w_mathematica();
+    test_outliers<float>();
+    test_outliers<double>();
+    test_outliers<long double>();
     return boost::math::test::report_errors();
 }
