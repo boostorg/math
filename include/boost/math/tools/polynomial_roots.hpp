@@ -952,7 +952,9 @@ std::vector<detail::complex_from_real_t<Real> > piecewise(std::vector<Real> coef
    // A nonzero constant has no roots.
    if(trimmed.last - trimmed.first == 1 && zero_roots == 0)
       return {};
-   coefficients = std::vector<Real>(trimmed.first, trimmed.last);
+   // In place, the tail first, so that trimmed.first stays valid.
+   coefficients.erase(trimmed.last, coefficients.cend());
+   coefficients.erase(coefficients.cbegin(), trimmed.first);
 
    using complex_type = detail::complex_from_real_t<Real>;
    using namespace polynomial_roots_detail;
