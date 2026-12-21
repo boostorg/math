@@ -14,7 +14,6 @@
 
 #include <complex>
 #include <cstddef>
-#include <limits>
 #include <string>
 #include <vector>
 
@@ -42,15 +41,13 @@ std::vector<C> piecewise(std::vector<double> const& a)
 }
 
 // The Aberth iteration as polynomial_roots falls back to it with the polish Polish: on the coefficients without their
-// exact leading and trailing zeros, with the Newton corrections and the stopping test evaluated as Polish chooses, and
-// the roots at zero appended.
+// exact leading and trailing zeros, with the Newton corrections and the stopping test evaluated by Polish, and the roots
+// at zero appended.
 template <class Polish>
 std::vector<C> aberth(std::vector<double> const& a)
 {
    auto const trimmed = prd::prepare_coefficients(a.begin(), a.end(), "polynomial_roots_aberth");
-   std::vector<double> const p(trimmed.first, trimmed.last);
-   auto roots = prd::aberth_iteration(std::vector<C>(trimmed.first, trimmed.last),
-                                      std::numeric_limits<double>::infinity(), prd::polish_tests<Polish>(p));
+   auto roots = prd::global_aberth(trimmed.first, trimmed.last, Polish());
    roots.insert(roots.end(), trimmed.zero_roots, C(0, 0));
    return roots;
 }

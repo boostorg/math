@@ -173,8 +173,8 @@ void test_polish()
 void test_compensated_radii()
 {
    using C = std::complex<double>;
-   using boost::math::tools::polynomial_roots_detail::compensated_tests;
-   using boost::math::tools::polynomial_roots_detail::horner_tests;
+   using boost::math::tools::compensated_polish;
+   using boost::math::tools::plain_polish;
    // (x^2 + 1) (x + 3) (x - 1) (x - 1 - gap) (x - 4), whose coefficients are exact in double.
    double const gap = std::ldexp(1.0, -25);
    auto const real_factors = polynomial_from_real_roots({-3, 1, 1 + gap, 4});
@@ -186,9 +186,10 @@ void test_compensated_radii()
    // which is no root. The rest stand alone, though some are within the wide disc's radius of each other in real part.
    // At the roots p is zero, so the compensated radii are far the smaller.
    std::vector<C> const zs{4, C(0, 1), 1 + gap, -3, 3.8, C(0, -1), 1};
-   auto const radii = compensated_tests<double>(p).radii(p, zs);
-   auto const horner_radii = horner_tests().radii(p, zs);
-   CHECK_EQUAL(radii.size(), zs.size());
+   std::vector<double> radii(zs.size()), horner_radii(zs.size());
+   auto const end = compensated_polish().radii(p.cbegin(), p.cend(), zs.cbegin(), zs.cend(), radii.begin());
+   CHECK_EQUAL(end - radii.begin(), std::ptrdiff_t(zs.size()));
+   plain_polish().radii(p.cbegin(), p.cend(), zs.cbegin(), zs.cend(), horner_radii.begin());
    for(std::size_t overlapping : {0, 2, 6})
       CHECK_LE(radii[overlapping], 1e-6 * horner_radii[overlapping]);
    for(std::size_t isolated : {1, 3, 5})
@@ -196,7 +197,68 @@ void test_compensated_radii()
    // By the compensated scheme the close pair's discs are disjoint.
    CHECK_LE(gap, horner_radii[2] + horner_radii[6]);
    CHECK_LE(radii[2] + radii[6], 0.5 * gap);
-   CHECK_EQUAL(compensated_tests<double>(p).radii(p, std::vector<C>()).size(), std::size_t(0));
+   std::vector<C> const none;
+   auto const none_end = compensated_polish().radii(p.cbegin(), p.cend(), none.cbegin(), none.cend(), radii.begin());
+   CHECK_EQUAL(none_end - radii.begin(), std::ptrdiff_t(0));
+}
+
+// The number of times each member of a polish was called back.
+struct callback_counts
+{
+   std::size_t correction = 0, residual = 0, acceptable = 0, radii = 0;
+};
+
+// A polish of one's own: Horner's scheme, by plain_polish, counting the callbacks. It has state, which the root finder
+// must keep, and no default constructor.
+class counting_polish
+{
+public:
+   explicit counting_polish(callback_counts& counts) : counts_(&counts) {}
+
+   template <class RandomIt, class Complex>
+   auto correction(RandomIt first, RandomIt last, Complex const& z) const
+   {
+      ++counts_->correction;
+      return boost::math::tools::plain_polish().correction(first, last, z);
+   }
+
+   template <class RandomIt, class Complex>
+   auto residual(RandomIt first, RandomIt last, Complex const& z) const
+   {
+      ++counts_->residual;
+      return boost::math::tools::plain_polish().residual(first, last, z);
+   }
+
+   template <class RandomIt, class Complex>
+   auto acceptable(RandomIt first, RandomIt last, Complex const& z) const
+   {
+      ++counts_->acceptable;
+      return boost::math::tools::plain_polish().acceptable(first, last, z);
+   }
+
+   template <class RandomIt, class RootIt, class OutputIt>
+   auto radii(RandomIt first, RandomIt last, RootIt roots_first, RootIt roots_last, OutputIt out) const
+   {
+      ++counts_->radii;
+      return boost::math::tools::plain_polish().radii(first, last, roots_first, roots_last, out);
+   }
+
+private:
+   callback_counts* counts_;
+};
+
+// polynomial_roots calls back the members of a polish of one's own, on the object passed to it. The roots of T_64 near
+// +-1 need the Aberth fallback, which calls acceptable; residual is called only where a polished or snapped root is
+// compared with the one before it, which these roots don't need.
+void test_user_polish()
+{
+   callback_counts counts;
+   auto const p = chebyshev(64);
+   check_residuals(p, boost::math::tools::polynomial_roots(p, counting_polish(counts)),
+                   16 * 64 * std::numeric_limits<double>::epsilon());
+   CHECK_LE(std::size_t(1), counts.correction);
+   CHECK_LE(std::size_t(1), counts.acceptable);
+   CHECK_LE(std::size_t(1), counts.radii);
 }
 
 // The setup of the root finders: exact zeros of the highest powers are dropped, those of the lowest powers counted as
@@ -482,6 +544,7 @@ int main()
    test_multiprecision();
    test_polish();
    test_compensated_radii();
+   test_user_polish();
 
    return boost::math::test::report_errors();
 }
