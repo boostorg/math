@@ -735,8 +735,17 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
             // Kummer's transformation fails here!
             if(a > -50)
                return detail::hypergeometric_1F1_generic_series(a, b, z, pol, log_scaling, function);
-            // Is there anything better than this??
-            return hypergeometric_1F1_imp(a, float_next(b), z, pol, log_scaling);
+            // Nudging b off the integer with float_next lets Kummer's transformation apply
+            // on the next call.  But once |b| >= 2^52 every representable value is an
+            // integer, so float_next(b) is still an integer and the recursion below would
+            // never terminate (it just walks b along the integer lattice until the stack
+            // overflows).  For a negative integer a the function is a polynomial of degree
+            // -a, and the backward recurrence evaluates it exactly and without recursion,
+            // so use that instead when the nudge cannot make b non-integral.
+            const T next_b = float_next(b);
+            if (floor(next_b) == next_b)
+               return hypergeometric_1F1_backward_recurrence_for_negative_a(a, b, z, pol, function, log_scaling);
+            return hypergeometric_1F1_imp(a, next_b, z, pol, log_scaling);
          }
          else
          {
