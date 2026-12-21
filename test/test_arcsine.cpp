@@ -616,6 +616,20 @@ void test_spots(RealType)
       BOOST_CHECK_THROW(quantile(complement(w, +inf)), std::domain_error); // p = + inf
     } // has_infinity
 
+    {
+      // Near x_max the complements keep their relative accuracy: with x = 1 - 2^-20 (exact),
+      // ccdf(x) = 2 asin(2^-10) / pi, and the complement quantile of 1 - 2^-20 is sin(pi 2^-21)^2.
+      BOOST_MATH_STD_USING
+      const RealType h = RealType(1) / 1048576; // 2^-20
+      const RealType upper = 2 * asin(RealType(1) / 1024) / boost::math::constants::pi<RealType>();
+      BOOST_CHECK_CLOSE_FRACTION(cdf(complement(arcsine_01, 1 - h)), upper, 8 * tolerance);
+      BOOST_CHECK_CLOSE_FRACTION(cdf(arcsine_01, 1 - h), 1 - upper, 8 * tolerance);
+      BOOST_CHECK_CLOSE_FRACTION(cdf(arcsine_01, h), upper, 8 * tolerance);
+      const RealType s = sin(boost::math::constants::half_pi<RealType>() * h);
+      BOOST_CHECK_CLOSE_FRACTION(quantile(complement(arcsine_01, 1 - h)), s * s, 8 * tolerance);
+      BOOST_CHECK_CLOSE_FRACTION(quantile(arcsine_01, h), s * s, 8 * tolerance);
+    }
+
     // Error handling checks:
     check_out_of_range<boost::math::arcsine_distribution<RealType> >(-1, +1); // (All) valid constructor parameter values.
     // and range and non-finite.

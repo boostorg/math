@@ -198,7 +198,9 @@ BOOST_MATH_NAMESPACE_BEGIN
           return 1;
         }
         using BOOST_MATH_NAMESPACE::constants::pi;
-        return 2 * asin(sqrt((x - x_min) / (x_max - x_min))) / pi<RealType>();
+        // asin(sqrt(t)) as an angle of the two distances to the ends of the support, so that
+        // neither the rounding of t near 1 nor that of its square root is magnified:
+        return 2 * atan2(sqrt(x - x_min), sqrt(x_max - x)) / pi<RealType>();
       }
       
       template <class RealType>
@@ -215,10 +217,9 @@ BOOST_MATH_NAMESPACE_BEGIN
           return 0;
         }
         using BOOST_MATH_NAMESPACE::constants::pi;
-        // Naive version x = 1 - x;
-        // result = static_cast<RealType>(2) * asin(sqrt((x - x_min) / (x_max - x_min))) / pi<RealType>();
-        // is less accurate, so use acos instead of asin for complement.
-        return 2 * acos(sqrt((x - x_min) / (x_max - x_min))) / pi<RealType>();
+        // acos(sqrt(t)), from the distances to the ends of the support: near x_max it is
+        // asin(sqrt(1 - t)), which keeps the relative accuracy of x_max - x:
+        return 2 * atan2(sqrt(x_max - x), sqrt(x - x_min)) / pi<RealType>();
       }
       
       template <class RealType>
@@ -257,7 +258,8 @@ BOOST_MATH_NAMESPACE_BEGIN
         //result = result * result;
         // For generalized arcsine:
         using BOOST_MATH_NAMESPACE::constants::half_pi;
-        RealType cos2hpip = cos(half_pi<RealType>() * q);
+        // cos(pi q / 2) = sin(pi (1 - q) / 2), and 1 - q is exact for q > 1/2, where the cosine would cancel:
+        RealType cos2hpip = q > RealType(0.5f) ? RealType(sin(half_pi<RealType>() * (1 - q))) : RealType(cos(half_pi<RealType>() * q));
         RealType cos2hpip2 = cos2hpip * cos2hpip;
         return -x_min * cos2hpip2 + x_min + x_max * cos2hpip2;
       }

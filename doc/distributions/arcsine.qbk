@@ -217,8 +217,8 @@ for values of ['x] close to ['x_max].
 For example, for a standard [0, 1] arcsine distribution ['as], the pdf is symmetric about random variate ['x = 0.5]
 so that one would expect `pdf(as, 0.01) == pdf(as, 0.99)`.  But as ['x] nears unity, there is increasing
 [@http://en.wikipedia.org/wiki/Loss_of_significance loss of significance].
-To counteract this, the complement versions of CDF and quantile
-are implemented with alternative expressions using ['cos[super -1]] instead of ['sin[super -1]].
+To counteract this, both versions of the CDF are computed from the distances to the two ends of the support
+using an arc tangent, and the complement quantile uses ['sin] of ['1 - q] when ['q] is close to unity.
 Users should see __why_complements for guidance on when to avoid loss of accuracy by using complements.
 
 [h4 Testing]
