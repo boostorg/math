@@ -22,7 +22,8 @@
 
    }} // namespaces
 
-`T` is `float`, `double` or a `long double` of at most 64 bits of mantissa. `float` is evaluated in `double` and rounded. The header requires C++17.
+`T` is `float`, `double` or a `long double` of at most 64 bits of mantissa. The arguments are not promoted by default; a policy with `promote_float<true>` or `promote_double<true>`
+evaluates in the wider type. The header requires C++17.
 
 [optional_policy]
 
@@ -56,6 +57,10 @@ Against [@https://arblib.org Arb] on 360 points:
 [[`double`][334][0][2.9e-12]]
 [[80-bit `long double`][324][0][1.4e-13]]
 ]
+
+`float` is computed in `float`, where the tolerance is about 1.7e-5. On 3000 random points with real `a` that were not used to
+set any limit, 2833 are answered in the range of `float`; 5 of them are above that tolerance, the largest relative error
+being 5.3e-5.
 
 [h4 Implementation]
 
