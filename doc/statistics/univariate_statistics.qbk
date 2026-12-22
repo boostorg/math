@@ -330,6 +330,7 @@ use the following:
     double mu = boost::math::statistics::mean(v);
     double mad = boost::math::statistics::median_absolute_deviation(v, mu);
 
+Requires C++17.
 Works with real and integer data.
 If the input is an integer type, the output has the same type, truncated as `median` truncates the mean of the two middle elements.
 For integer data and the default center, the deviations from the median are computed exactly in integer arithmetic.

@@ -586,6 +586,8 @@ void test_median()
     BOOST_TEST_EQ(m, 2);
 }
 
+// median_absolute_deviation requires C++17.
+#ifndef BOOST_MATH_NO_CXX17_IF_CONSTEXPR
 template<class Z>
 void test_integer_median_absolute_deviation()
 {
@@ -764,6 +766,7 @@ void test_median_absolute_deviation()
     m = boost::math::statistics::median_absolute_deviation(u2);
     BOOST_TEST_EQ(m, 1);
 }
+#endif // BOOST_MATH_NO_CXX17_IF_CONSTEXPR
 
 
 template<class Real>
@@ -1132,6 +1135,7 @@ int main()
     test_median<cpp_bin_float_50>();
     test_median<int>();
 
+#ifndef BOOST_MATH_NO_CXX17_IF_CONSTEXPR
     test_median_absolute_deviation<float>();
     test_median_absolute_deviation<double>();
 #ifndef BOOST_MATH_NO_LONG_DOUBLE_MATH_FUNCTIONS
@@ -1143,6 +1147,7 @@ int main()
     test_integer_median_absolute_deviation<std::int64_t>();
     test_large_integer_median_absolute_deviation<std::int64_t>();
     test_large_integer_median_absolute_deviation<std::uint64_t>();
+#endif
 
     test_gini_coefficient<float>();
     test_gini_coefficient<double>();

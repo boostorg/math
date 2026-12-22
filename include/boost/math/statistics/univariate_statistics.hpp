@@ -1141,49 +1141,43 @@ inline Real sample_gini_coefficient(RandomAccessContainer& c)
     return sample_gini_coefficient(std::begin(c), std::end(c));
 }
 
-BOOST_MATH_EXPORT template<class RandomAccessIterator, typename Real = typename std::iterator_traits<RandomAccessIterator>::value_type,
-         enable_if_t<!std::is_integral<Real>::value, bool> = true>
+#ifndef BOOST_MATH_NO_CXX17_IF_CONSTEXPR
+BOOST_MATH_EXPORT template<class RandomAccessIterator, typename Real = typename std::iterator_traits<RandomAccessIterator>::value_type>
 Real median_absolute_deviation(RandomAccessIterator first, RandomAccessIterator last,
     detail::mad_real_t<typename std::iterator_traits<RandomAccessIterator>::value_type> center=std::numeric_limits<detail::mad_real_t<typename std::iterator_traits<RandomAccessIterator>::value_type>>::quiet_NaN())
 {
     using std::abs;
     using std::isnan;
+    using Z = typename std::iterator_traits<RandomAccessIterator>::value_type;
+    using Center = detail::mad_real_t<Z>;
     if (isnan(center))
     {
-        center = BOOST_MATH_NAMESPACE::statistics::median(first, last);
+        if constexpr (std::is_integral_v<Z>)
+        {
+            return static_cast<Real>(detail::integer_median_absolute_deviation(first, last));
+        }
+        else
+        {
+            center = BOOST_MATH_NAMESPACE::statistics::median(first, last);
+        }
     }
     const auto num_elems = std::distance(first, last);
     BOOST_MATH_ASSERT_MSG(num_elems > 0, "The median of a zero-length vector is undefined.");
-    auto comparator = [&center](Real a, Real b) { return abs(a-center) < abs(b-center);};
+    auto comparator = [&center](Center a, Center b) { return abs(a-center) < abs(b-center);};
+    // For integer data the result is truncated to Real, as median truncates
     if (num_elems & 1)
     {
         auto middle = first + (num_elems - 1)/2;
         std::nth_element(first, middle, last, comparator);
-        return abs(*middle-center);
+        return static_cast<Real>(abs(*middle-center));
     }
     else
     {
         auto middle = first + num_elems/2 - 1;
         std::nth_element(first, middle, last, comparator);
         std::nth_element(middle, middle+1, last, comparator);
-        return (abs(*middle-center) + abs(*(middle+1)-center))/abs(static_cast<Real>(2));
+        return static_cast<Real>((abs(*middle-center) + abs(*(middle+1)-center))/abs(static_cast<Center>(2)));
     }
-}
-
-// Integer data. There is no if constexpr before C++17, so this is a separate overload, as for mean.
-BOOST_MATH_EXPORT template<class RandomAccessIterator, typename Z = typename std::iterator_traits<RandomAccessIterator>::value_type,
-         enable_if_t<std::is_integral<Z>::value, bool> = true>
-Z median_absolute_deviation(RandomAccessIterator first, RandomAccessIterator last,
-    double center=std::numeric_limits<double>::quiet_NaN())
-{
-    using std::isnan;
-    if (isnan(center))
-    {
-        return detail::integer_median_absolute_deviation(first, last);
-    }
-    // An explicit center is used as given, so the deviations from it are computed in double.
-    // Integer data give an integer, truncated as median truncates.
-    return static_cast<Z>(median_absolute_deviation<RandomAccessIterator, double>(first, last, center));
 }
 
 BOOST_MATH_EXPORT template<class RandomAccessContainer, typename Real = typename RandomAccessContainer::value_type>
@@ -1192,6 +1186,7 @@ inline Real median_absolute_deviation(RandomAccessContainer& c,
 {
     return median_absolute_deviation(std::begin(c), std::end(c), center);
 }
+#endif // BOOST_MATH_NO_CXX17_IF_CONSTEXPR
 
 BOOST_MATH_EXPORT template<class ForwardIterator, typename Real = typename std::iterator_traits<ForwardIterator>::value_type>
 Real interquartile_range(ForwardIterator first, ForwardIterator last)
