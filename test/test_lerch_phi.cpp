@@ -6,6 +6,7 @@
 // The Lerch transcendent and the polylogarithm for float, double and long double: a table of arb, identities and the errors of the policy.
 
 #include "math_unit_test.hpp"
+#include <cfloat>
 #include <cmath>
 #include <complex>
 #include <cstdlib>
@@ -104,12 +105,14 @@ int main()
 {
    test_table<float>("float", 105);
    test_table<double>("double", 105);
-   test_table<long double>("long double", 105);
    test_identities<float>();
    test_identities<double>();
-   test_identities<long double>();
    test_errors<float>();
    test_errors<double>();
+#if LDBL_MANT_DIG <= 64
+   test_table<long double>("long double", 105);
+   test_identities<long double>();
    test_errors<long double>();
+#endif
    return boost::math::test::report_errors();
 }

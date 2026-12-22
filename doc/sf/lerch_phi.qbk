@@ -22,7 +22,7 @@
 
    }} // namespaces
 
-`T` is `float`, `double` or `long double`. `float` is evaluated in `double` and rounded. The header requires C++17.
+`T` is `float`, `double` or a `long double` of at most 64 bits of mantissa. `float` is evaluated in `double` and rounded. The header requires C++17.
 
 [optional_policy]
 
