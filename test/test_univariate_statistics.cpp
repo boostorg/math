@@ -567,8 +567,9 @@ void test_integer_median_absolute_deviation(ExecutionPolicy&& exec)
     // The default center is the median, which for an even number of integers need not be an
     // integer: here it is 4.5, and the deviations from it are 0.5, 0.5, 1.5, 1.5, 2.5, 3.5, 3.5, 4.5.
     std::vector<Z> v{5, 3, 8, 1, 9, 2, 6, 4};
-    static_assert(std::is_same<decltype(median_absolute_deviation(exec, v)), double>::value, "Integer data must give a double.");
-    double m = median_absolute_deviation(exec, v.begin(), v.end());
+    static_assert(std::is_same<decltype(median_absolute_deviation(exec, v)), Z>::value, "Integer data must give the integer type.");
+    static_assert(std::is_same<decltype(median_absolute_deviation(exec, v, 4.5)), Z>::value, "Integer data must give the integer type.");
+    Z m = median_absolute_deviation(exec, v.begin(), v.end());
     BOOST_TEST_EQ(m, 2);
     m = median_absolute_deviation(exec, v);
     BOOST_TEST_EQ(m, 2);
@@ -577,15 +578,22 @@ void test_integer_median_absolute_deviation(ExecutionPolicy&& exec)
     m = median_absolute_deviation(v);
     BOOST_TEST_EQ(m, 2);
 
-    // An explicit center is used as given, and an even count averages without truncating.
+    // An explicit center is used as given. The deviations from 0 are the data, and for an even
+    // count their median, 4.5, is truncated as median truncates.
     m = median_absolute_deviation(exec, v, 0);
-    BOOST_TEST_EQ(m, 4.5);
+    BOOST_TEST_EQ(m, 4);
     m = median_absolute_deviation(exec, v, 4.5);
     BOOST_TEST_EQ(m, 2);
 
     v = {1, 2, 3, 4, 100};
     m = median_absolute_deviation(exec, v);
     BOOST_TEST_EQ(m, 1);
+
+    // Only the result is truncated, not the median: the median is 1.5, the deviations are 0.5,
+    // 1.5, 0.5 and 0.5, and the MAD 0.5 truncates to 0. Around the truncated median, 1, it is 1.
+    v = {2, 0, 2, 1};
+    m = median_absolute_deviation(exec, v);
+    BOOST_TEST_EQ(m, 0);
 }
 
 template<class Z, class ExecutionPolicy>
@@ -595,19 +603,20 @@ void test_large_integer_median_absolute_deviation(ExecutionPolicy&& exec)
     // The deviations are exact: as doubles, these values would all be 2^62, giving a MAD of 0.
     const Z big = static_cast<Z>(Z(1) << 62);
     std::vector<Z> v{big + 6, big + 1, big + 3};
-    double m = median_absolute_deviation(exec, v);
+    Z m = median_absolute_deviation(exec, v);
     BOOST_TEST_EQ(m, 2);
     // The median is big + 2.5 and the deviations are 0.5, 0.5, 1.5 and 3.5.
     v = {big + 6, big + 1, big + 3, big + 2};
     m = median_absolute_deviation(exec, v.begin(), v.end());
     BOOST_TEST_EQ(m, 1);
 
-    // The full range of the type, where x - median does not fit in Z.
+    // The full range of the type, where x - median does not fit in Z. The MAD is
+    // (highest - lowest)/2, which ends in .5 and is truncated; it still fits in Z.
     const Z lowest = (std::numeric_limits<Z>::min)();
     const Z highest = (std::numeric_limits<Z>::max)();
     v = {lowest, highest};
     m = median_absolute_deviation(exec, v);
-    BOOST_TEST_EQ(m, static_cast<double>(highest)/2 - static_cast<double>(lowest)/2);
+    BOOST_TEST_EQ(m, static_cast<Z>(highest/2 - lowest/2));
     v = {lowest, highest, lowest + 1};
     m = median_absolute_deviation(exec, v);
     BOOST_TEST_EQ(m, 1);

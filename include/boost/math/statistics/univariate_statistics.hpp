@@ -35,18 +35,18 @@ using is_sortable_iterator = std::integral_constant<bool,
                        typename std::iterator_traits<ForwardIterator>::value_type>::value>;
 
 // median_absolute_deviation takes a double center for integer data: its default, NaN, cannot be
-// held in an integer type (quiet_NaN() is 0 there), and the median of an even number of
-// integers is generally not an integer.
+// held in an integer type (quiet_NaN() is 0 there), and an explicit center need not be an integer.
 template<typename Real>
 using mad_real_t = typename std::conditional<std::is_integral<Real>::value, double, Real>::type;
 
 // The median absolute deviation of integer data around their median, in integer arithmetic.
 // With a <= b the middle elements (a == b for an odd count), every element x is <= a or >= b,
 // so |x - median| = d(x) + (b - a)/2, where d(x) = x >= b ? x - b : a - x fits in the unsigned
-// type. The MAD is the median of d plus (b - a)/2. Only the result is converted to double,
-// since for an even count it can end in .5.
+// type. The MAD is the median of d plus (b - a)/2. For an even count it is truncated, as median
+// truncates (a + b)/2. It is at most half the range of the data, so it fits in the value type.
 template<typename RandomAccessIterator>
-double integer_median_absolute_deviation(RandomAccessIterator first, RandomAccessIterator last)
+typename std::iterator_traits<RandomAccessIterator>::value_type
+integer_median_absolute_deviation(RandomAccessIterator first, RandomAccessIterator last)
 {
     using Z = typename std::iterator_traits<RandomAccessIterator>::value_type;
     using U = typename std::make_unsigned<Z>::type;
@@ -67,29 +67,13 @@ double integer_median_absolute_deviation(RandomAccessIterator first, RandomAcces
     const U lo = d(*middle);
     if (odd)
     {
-        return static_cast<double>(lo);
+        return static_cast<Z>(lo);
     }
     const U hi = d(*std::min_element(middle + 1, last, comparator));
     const U w = static_cast<U>(static_cast<U>(b) - static_cast<U>(a));
-    // (lo + hi + w)/2 can overflow U, but the MAD cannot exceed the range of the data, so add the
-    // halves and carry the remainders.
+    // (lo + hi + w)/2 can overflow U, so add the halves and carry the remainders.
     const unsigned r = static_cast<unsigned>(lo % 2) + static_cast<unsigned>(hi % 2) + static_cast<unsigned>(w % 2);
-    const U q = static_cast<U>(lo/2 + hi/2 + w/2 + r/2);
-    return static_cast<double>(q) + ((r & 1) ? 0.5 : 0.0);
-}
-
-// Tag dispatch for the C++11 overloads: integer data with the default center use the function above.
-template<typename Real, typename RandomAccessIterator>
-bool integer_median_absolute_deviation(RandomAccessIterator first, RandomAccessIterator last, Real& mad, std::true_type)
-{
-    mad = static_cast<Real>(integer_median_absolute_deviation(first, last));
-    return true;
-}
-
-template<typename Real, typename RandomAccessIterator>
-bool integer_median_absolute_deviation(RandomAccessIterator, RandomAccessIterator, Real&, std::false_type)
-{
-    return false;
+    return static_cast<Z>(lo/2 + hi/2 + w/2 + r/2);
 }
 
 }} BOOST_MATH_NAMESPACE_END // namespace boost::math::statistics::detail
@@ -597,11 +581,12 @@ auto median_absolute_deviation(ExecutionPolicy&& exec, RandomAccessIterator firs
     detail::mad_real_t<typename std::iterator_traits<RandomAccessIterator>::value_type> center=std::numeric_limits<detail::mad_real_t<typename std::iterator_traits<RandomAccessIterator>::value_type>>::quiet_NaN())
 {
     using std::abs;
-    using Real = detail::mad_real_t<typename std::iterator_traits<RandomAccessIterator>::value_type>;
+    using Z = typename std::iterator_traits<RandomAccessIterator>::value_type;
+    using Real = detail::mad_real_t<Z>;
     using std::isnan;
     if (isnan(center))
     {
-        if constexpr (std::is_integral_v<typename std::iterator_traits<RandomAccessIterator>::value_type>)
+        if constexpr (std::is_integral_v<Z>)
         {
             return detail::integer_median_absolute_deviation(first, last);
         }
@@ -613,18 +598,28 @@ auto median_absolute_deviation(ExecutionPolicy&& exec, RandomAccessIterator firs
     const auto num_elems = std::distance(first, last);
     BOOST_MATH_ASSERT_MSG(num_elems > 0, "The median of a zero-length vector is undefined.");
     auto comparator = [&center](Real a, Real b) { return abs(a-center) < abs(b-center);};
+    decltype(abs(*first-center)) mad;
     if (num_elems & 1)
     {
         auto middle = first + (num_elems - 1)/2;
         std::nth_element(exec, first, middle, last, comparator);
-        return abs(*middle-center);
+        mad = abs(*middle-center);
     }
     else
     {
         auto middle = first + num_elems/2 - 1;
         std::nth_element(exec, first, middle, last, comparator);
         std::nth_element(exec, middle, middle+1, last, comparator);
-        return (abs(*middle-center) + abs(*(middle+1)-center))/abs(static_cast<Real>(2));
+        mad = (abs(*middle-center) + abs(*(middle+1)-center))/abs(static_cast<Real>(2));
+    }
+    if constexpr (std::is_integral_v<Z>)
+    {
+        // Integer data give an integer, truncated as median truncates
+        return static_cast<Z>(mad);
+    }
+    else
+    {
+        return mad;
     }
 }
 
@@ -1146,7 +1141,8 @@ inline Real sample_gini_coefficient(RandomAccessContainer& c)
     return sample_gini_coefficient(std::begin(c), std::end(c));
 }
 
-BOOST_MATH_EXPORT template<class RandomAccessIterator, typename Real = detail::mad_real_t<typename std::iterator_traits<RandomAccessIterator>::value_type>>
+BOOST_MATH_EXPORT template<class RandomAccessIterator, typename Real = typename std::iterator_traits<RandomAccessIterator>::value_type,
+         enable_if_t<!std::is_integral<Real>::value, bool> = true>
 Real median_absolute_deviation(RandomAccessIterator first, RandomAccessIterator last,
     detail::mad_real_t<typename std::iterator_traits<RandomAccessIterator>::value_type> center=std::numeric_limits<detail::mad_real_t<typename std::iterator_traits<RandomAccessIterator>::value_type>>::quiet_NaN())
 {
@@ -1154,11 +1150,6 @@ Real median_absolute_deviation(RandomAccessIterator first, RandomAccessIterator 
     using std::isnan;
     if (isnan(center))
     {
-        Real mad;
-        if (detail::integer_median_absolute_deviation(first, last, mad, std::is_integral<typename std::iterator_traits<RandomAccessIterator>::value_type>()))
-        {
-            return mad;
-        }
         center = BOOST_MATH_NAMESPACE::statistics::median(first, last);
     }
     const auto num_elems = std::distance(first, last);
@@ -1179,7 +1170,23 @@ Real median_absolute_deviation(RandomAccessIterator first, RandomAccessIterator 
     }
 }
 
-BOOST_MATH_EXPORT template<class RandomAccessContainer, typename Real = detail::mad_real_t<typename RandomAccessContainer::value_type>>
+// Integer data. There is no if constexpr before C++17, so this is a separate overload, as for mean.
+BOOST_MATH_EXPORT template<class RandomAccessIterator, typename Z = typename std::iterator_traits<RandomAccessIterator>::value_type,
+         enable_if_t<std::is_integral<Z>::value, bool> = true>
+Z median_absolute_deviation(RandomAccessIterator first, RandomAccessIterator last,
+    double center=std::numeric_limits<double>::quiet_NaN())
+{
+    using std::isnan;
+    if (isnan(center))
+    {
+        return detail::integer_median_absolute_deviation(first, last);
+    }
+    // An explicit center is used as given, so the deviations from it are computed in double.
+    // Integer data give an integer, truncated as median truncates.
+    return static_cast<Z>(median_absolute_deviation<RandomAccessIterator, double>(first, last, center));
+}
+
+BOOST_MATH_EXPORT template<class RandomAccessContainer, typename Real = typename RandomAccessContainer::value_type>
 inline Real median_absolute_deviation(RandomAccessContainer& c,
     detail::mad_real_t<typename RandomAccessContainer::value_type> center=std::numeric_limits<detail::mad_real_t<typename RandomAccessContainer::value_type>>::quiet_NaN())
 {
