@@ -44,6 +44,9 @@ the relative tolerance 0.25 [epsilon][super 0.6] (about 1e-10 for `double`, 1e-1
 In particular `abs(s) > 40` is refused by the contour integral, and so is `15 < abs(s) <= 40` unless `Re s > 0`
 and `abs(z) <= 1.2`.
 
+The contour integral also refuses points close to the branch cut, `abs(arg z) < 0.05`. Such a point is answered only where
+another method applies, for example the series for `abs(z) < 1` or the expansion for `z` near 1; otherwise an evaluation error is raised.
+
 [h4 Accuracy]
 
 Against [@https://arblib.org Arb] on 360 points:
