@@ -74,4 +74,11 @@ The function chooses between:
 
 A result is returned when its error estimate is within the tolerance.
 
+[h4 References]
+
+* A. Erdelyi, W. Magnus, F. Oberhettinger and F. G. Tricomi, /Higher Transcendental Functions/, vol. 1, McGraw-Hill, 1953,
+section 1.11: the definition, the branch cut and the expansion in `ln z`.
+* G. H. Hardy, /Ramanujan: Twelve Lectures on Subjects Suggested by His Life and Work/, Cambridge University Press, 1940,
+chapter XI: the residue device of the Mellin-Barnes integral.
+
 [endsect]
