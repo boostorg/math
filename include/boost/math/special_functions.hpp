@@ -70,6 +70,9 @@
 #include <boost/math/special_functions/struve.hpp>
 #include <boost/math/special_functions/fresnel.hpp>
 #include <boost/math/special_functions/complex_gamma.hpp>
+#ifndef BOOST_MATH_NO_CXX17_IF_CONSTEXPR
+#include <boost/math/special_functions/lerch_phi.hpp>
+#endif
 #include <boost/math/special_functions/zeta.hpp>
 #include <boost/math/special_functions/modf.hpp>
 #include <boost/math/special_functions/round.hpp>
