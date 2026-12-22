@@ -114,6 +114,51 @@ void test_euler_maclaurin()
    }
 }
 
+// Large abs(s): the series stopped where its remainder is bounded (Re s > 0) and Lerch's transformation formula (Re s < 0, not
+// in float). References of Arb at 900 bits.
+template <class T>
+void test_large_s()
+{
+   struct row { double z_re, z_im, s_re, s_im, a; long double v_re, v_im; };
+   const row data[] = {
+      {0x1.ecc75e0000000p+1, -0x1.6fac0a0000000p-10, 0x1.2d8f280000000p+5, -0x1.22ed940000000p+6, 0x1.e8a7ca0000000p-3, -245117862374608344195376.851550L, 150149789148134796058576.347077L},
+      {0x1.8e4dc20000000p+0, -0x1.9409a00000000p-14, 0x1.0eee6a0000000p+5, 0x1.0d7aac0000000p+6, 0x1.c285cc0000000p+0, 4.51210678296921331694815914520e-9L, -1.80417277322759262040700270738e-9L},
+      {-0x1.40cdc80000000p+3, -0x1.b844660000000p+1, 0x1.2b284c0000000p+6, -0x1.c466400000000p+3, 0x1.3f469c0000000p-1, 2018641861099629.35381378239428L, -838073802448508.828390166594285L},
+      {-0x1.f215980000000p-5, -0x1.875efa0000000p+1, 0x1.4a44200000000p+5, -0x1.77b0c40000000p+5, 0x1.d403900000000p-3, 285938250225869488075312333.613L, -59612836803578607235814622.6772L},
+      {0x1.51e7bc0000000p+2, -0x1.139f5c0000000p+3, -0x1.8a164e0000000p+4, 0x1.fc94680000000p+4, 0x1.e803280000000p-3, -13285216946001506336931297.6843L, 2591474895439234803698263.70530L},
+      {0x1.ff68160000000p+0, 0x1.0d543a0000000p-9, -0x1.3694e60000000p+4, -0x1.ad16e80000000p+5, 0x1.9ddf4a0000000p+1, 145491483397577316500.132884853L, -113206024720097659183.490119187L},
+      {-0x1.3b6e9a0000000p+0, -0x1.1aae820000000p+0, -0x1.ce7d320000000p+4, 0x1.eff8c00000000p+4, 0x1.fc70820000000p-1, 1.57475677837769139708900099087e+29L, -3.95869509816520785240497817284e+29L},
+      {0x1.c182620000000p+0, -0x1.ba7ff60000000p-8, -0x1.29dad60000000p+5, 0x1.35dbea0000000p+4, 0x1.b6b2e40000000p-3, 1997914410821158943693483.27741L, 2872264520164184437334549.74917L},
+   };
+   for (const auto& r : data)
+   {
+      const std::complex<T> v = lerch_phi(std::complex<T>(static_cast<T>(r.z_re), static_cast<T>(r.z_im)),
+                                          std::complex<T>(static_cast<T>(r.s_re), static_cast<T>(r.s_im)), static_cast<T>(r.a), ignore_all());
+      const std::complex<T> ref(static_cast<T>(r.v_re), static_cast<T>(r.v_im));
+      CHECK_LE(static_cast<double>(std::abs(v - ref) / std::abs(ref)), tolerance<T>());
+   }
+}
+
+// In float the shifted contour returned values outside the tolerance for large a: a value is either refused or within it.
+void test_float_large_a()
+{
+   struct row { double z_re, z_im, s_re, s_im, a; long double v_re, v_im; };
+   const row data[] = {
+      {-0x1.650aa00000000p-2, -0x1.d455840000000p-1, 0x1.520c0e0000000p+4, -0x1.1c697e0000000p+2, 0x1.3190300000000p+5, -2.97096158696859542155158962895e-34L, -1.00151721580402018359228230392e-35L},
+      {-0x1.af20e40000000p-5, 0x1.eeac920000000p-1, 0x1.4d4ea20000000p+4, 0x1.30dcfc0000000p+4, 0x1.55d07a0000000p+5, -2.70505463942820990605423069921e-35L, -1.08915375529168150217644190673e-34L},
+   };
+   for (const auto& r : data)
+   {
+      const std::complex<float> v = lerch_phi(std::complex<float>(static_cast<float>(r.z_re), static_cast<float>(r.z_im)),
+                                              std::complex<float>(static_cast<float>(r.s_re), static_cast<float>(r.s_im)), static_cast<float>(r.a), ignore_all());
+      const std::complex<float> ref(static_cast<float>(r.v_re), static_cast<float>(r.v_im));
+      if (!std::isnan(v.real()))
+      {
+         CHECK_LE(static_cast<double>(std::abs(v - ref) / std::abs(ref)), tolerance<float>());
+      }
+   }
+}
+
 template <class T>
 void test_identities()
 {
@@ -157,6 +202,8 @@ int main()
    test_promoted_float();
    test_float_regressions();
    test_euler_maclaurin<double>();
+   test_large_s<double>();
+   test_float_large_a();
    test_identities<float>();
    test_identities<double>();
    test_errors<float>();
@@ -165,6 +212,7 @@ int main()
    test_table<long double>("long double", 105);
    test_identities<long double>();
    test_errors<long double>();
+   test_large_s<long double>();
 #endif
    return boost::math::test::report_errors();
 }

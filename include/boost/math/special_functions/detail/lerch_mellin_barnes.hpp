@@ -190,8 +190,10 @@ inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
    // The contour with c in (-Re(a), 0) is used for abs(s) <= 15, where it is accurate. For 15 < abs(s) <= 40, Re(s) > 0 and
    // abs(z) <= 1.2 (plus 8 epsilon, for a computed modulus one digit above) the contour is moved to c = N - 1/2 with
    // N = min(60, round(2 abs(s) / 3)), and the residues passed on the way, the terms z^k (a + k)^(-s) with k < N, are added.
-   // Other arguments with abs(s) > 15 are refused: the error there is not detected by the checks below.
-   const bool lever = s.real() > T(0.0) && abs(z) <= T(1.2) + T(8) * std::numeric_limits<T>::epsilon() && abs(s) > T(15.0) && abs(s) <= T(40.0);
+   // Other arguments with abs(s) > 15 are refused: the error there is not detected by the checks below. In single precision
+   // the shifted contour is also refused for a >= 10, where values wrong in the first digit passed the checks.
+   const bool lever = s.real() > T(0.0) && abs(z) <= T(1.2) + T(8) * std::numeric_limits<T>::epsilon() && abs(s) > T(15.0) && abs(s) <= T(40.0)
+      && (std::numeric_limits<T>::digits > 24 || a.real() < T(10.0));
    if (abs(s) > T(15.0) && !lever)
    {
       return {cd(0, 0), T(0.0), T(0.0), false};

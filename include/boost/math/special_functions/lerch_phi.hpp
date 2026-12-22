@@ -15,8 +15,12 @@
 //    inversion           the polylogarithm for abs(z) > 1, from Li_s(1/z) and the Hurwitz zeta function
 //    inversion_general   Phi for a != 1 and abs(z) > 1: a is reduced to 0 < Re(a) <= 1 by the recurrence, then two contour
 //                        integrals with arguments on the unit circle (for real a) are multiplied by Gamma(1 - s)
-//    euler_maclaurin     tried last, for abs(z) <= 6, abs(s) <= 60 and 0.1 <= a <= 30 (Navas-Palencia, arXiv:2302.05928,
+//    euler_maclaurin     after the above, for abs(z) <= 6, abs(s) <= 60 and 0.1 <= a <= 30 (Navas-Palencia, arXiv:2302.05928,
 //                        Proposition 2.1)
+//    truncated           tried last for Re s > 1: the series up to where the integral representation bounds its remainder
+//                        below the tolerance
+//    reflection          tried last for Re s < -0.5, not in float: Lerch's transformation formula (Erdelyi et al., section 1.11,
+//                        equation (7)), with Phi at 1 - s summed by its series
 //
 // Each branch returns a value with an estimate of its relative error, or refuses. A value is returned only when the estimate is
 // within the tolerance, 0.25 eps^0.6 (1.0e-10 for double).
@@ -55,7 +59,7 @@ struct lp_result_t
    typename C::value_type kappa;
    int terms;
    int branch; // 0 none, 1 direct, 2 erdelyi, 3 mellin_barnes, 4 uniform_ml, 5 inversion, 6 inversion_general,
-               // 7 euler_maclaurin
+               // 7 euler_maclaurin, 8 truncated, 9 reflection
    bool ok;
 };
 
@@ -697,6 +701,142 @@ struct lerch_impl
    }
 
    // ---------------------------------------------------------------------------
+   // truncated: for Re s > 1 the series, stopped where its remainder is bounded below the tolerance, also for abs(z) > 1.
+   // From Phi(z, s, a) = sum_{k < N} z^k (a + k)^(-s) + z^N Phi(z, s, a + N) and the integral representation of the last term,
+   // abs(remainder) <= abs(z)^N (a + N)^(-sigma) Gamma(sigma) / (abs(Gamma(s)) d), sigma = Re s, d the distance from 1 to the
+   // segment [0, z].
+   // ---------------------------------------------------------------------------
+   static lp_result lp_truncated(cd z, cd s, T a, T tol)
+   {
+      BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
+      const T sigma = s.real(), az = abs(z);
+      if (!(sigma > T(1.0)))
+      {
+         return lp_fail();
+      }
+      const T d = z.real() <= T(0.0) ? T(1.0) : (z.real() < az * az ? T(fabs(z.imag()) / az) : T(abs(T(1.0) - z)));
+      if (!(d > T(0.0)))
+      {
+         return lp_fail();
+      }
+      const T log_factor = lp_lgamma(cd(sigma)).real() - lp_lgamma(s).real() - log(d), log_az = log(az);
+      cd sum(T(0.0), T(0.0)), zk(T(1.0), T(0.0));
+      T abs_sum = T(0.0);
+      for (int k = 0; k < 2000; ++k)
+      {
+         const T ak = a + static_cast<T>(k);
+         if (k > 0 && sum != cd(T(0.0), T(0.0)))
+         {
+            const T size = abs(sum), kappa = abs_sum / size;
+            const T est = exp(k * log_az - sigma * log(ak) + log_factor - log(size)) + lp_eps_f() * kappa * (T(8.0) + abs(s));
+            if (est <= tol)
+            {
+               if (!(BOOST_MATH_NAMESPACE::isfinite)(sum.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(sum.imag()))
+               {
+                  break;
+               }
+               return {sum, est, kappa, k, 8, true};
+            }
+            if (az > pow(T(1.0) + T(1.0) / ak, sigma))
+            {
+               break; // the bound grows from here on
+            }
+         }
+         const cd term = zk * exp(-s * log(ak));
+         sum += term;
+         abs_sum += abs(term);
+         zk *= z;
+      }
+      return lp_fail();
+   }
+
+   // ---------------------------------------------------------------------------
+   // reflection: Lerch's transformation formula (Erdelyi et al., vol. 1, section 1.11, equation (7)) for Re s < -0.5, real a:
+   // Phi at 1 - s, with arguments on the unit circle, summed by its defining series. Not used in single precision.
+   // ---------------------------------------------------------------------------
+   static lp_result lp_reflection(cd z, cd s, T a, T tol)
+   {
+      BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
+      const cd t = T(1.0) - s, unit(T(0.0), T(1.0));
+      if (std::numeric_limits<T>::digits <= 24 || !(t.real() > T(1.5)) || a > T(100.0))
+      {
+         return lp_fail();
+      }
+      const cd inv_z = T(1.0) / z, ln_z = lp_log(z);
+      cd shift(T(0.0), T(0.0)), inv_z_pow(T(1.0), T(0.0));
+      T shift_abs = T(0.0), a_red = a;
+      while (a_red > T(1.0))
+      {
+         a_red -= T(1.0);
+         inv_z_pow *= inv_z;
+         const cd term = inv_z_pow * exp(-s * log(a_red));
+         shift += term;
+         shift_abs += abs(term);
+      }
+      const T two_pi = T(2.0) * lp_pi_f();
+      const cd log_pref = lp_lgamma(t) - t * log(two_pi) - a_red * ln_z;
+      const cd z_m = exp(-two_pi * a_red * unit), z_p = exp(two_pi * a_red * unit);
+      const bool upper = z.imag() >= T(0.0);
+      const cd w1 = upper ? cd(ln_z / (two_pi * unit)) : cd(T(1.0) + ln_z / (two_pi * unit));
+      const cd u[2] = {z_m, z_p};
+      const cd w[2] = {w1, cd(T(1.0) - w1)};
+      const cd half_turn = unit * lp_pi_f() * t * T(0.5);
+      const cd pre[2] = {upper ? cd(log_pref + half_turn) : cd(log_pref + half_turn + log(z_m)),
+                         upper ? cd(log_pref - half_turn + log(z_p)) : cd(log_pref - half_turn)};
+      const int max_terms = 20000;
+      cd sum(T(0.0), T(0.0));
+      T abs_sum = T(0.0);
+      int terms = 0;
+      for (int b = 0; b < 2; ++b)
+      {
+         cd uk(T(1.0), T(0.0));
+         int streak = 0;
+         for (int k = 0;; ++k)
+         {
+            if (k == max_terms)
+            {
+               return lp_fail();
+            }
+            const cd term = uk * exp(pre[b] - t * log(w[b] + static_cast<T>(k)));
+            sum += term;
+            abs_sum += abs(term);
+            ++terms;
+            // bound of the tail of sum (k + w)^(-t)
+            const T tail = abs(term) * (static_cast<T>(k) + abs(w[b]) + T(1.0)) / (t.real() - T(1.0));
+            if (static_cast<T>(k) > fabs(t.imag()) + T(3.0) && tail <= lp_eps_f() * abs(sum))
+            {
+               if (++streak >= 3)
+               {
+                  break;
+               }
+            }
+            else
+            {
+               streak = 0;
+               // the tail decays like k^(1 - Re t): stop early where max_terms cannot be enough
+               if (k == 64 && k * pow(tail / (lp_eps_f() * abs(sum)), T(1.0) / (t.real() - T(1.0))) > static_cast<T>(max_terms))
+               {
+                  return lp_fail();
+               }
+            }
+            uk *= u[b];
+         }
+      }
+      const cd value = inv_z_pow * sum - shift;
+      if (!(BOOST_MATH_NAMESPACE::isfinite)(value.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(value.imag()) || value == cd(T(0.0), T(0.0)))
+      {
+         return lp_fail();
+      }
+      const T kappa = (abs(inv_z_pow) * abs_sum + shift_abs) / abs(value);
+      const T est = lp_eps_f() * kappa * (T(8.0) + abs(log_pref) + abs(t));
+      if (!(est <= tol))
+      {
+         return lp_fail();
+      }
+      return {value, est, kappa, terms, 9, true};
+   }
+
+   // ---------------------------------------------------------------------------
    // The selector: Phi(z, s, a) with Re(a) > 0. inversion (a = 1) is tried for a real a only.
    // ---------------------------------------------------------------------------
    static lp_result lp_phi(cd z, cd s, cd a, T tol)
@@ -798,6 +938,12 @@ struct lerch_impl
       {
          return em;
       }
+      // for large abs(s), where the methods above refuse
+      const lp_result tail = s.real() > T(0.0) ? lp_truncated(z, s, a.real(), tol) : lp_reflection(z, s, a.real(), tol);
+      if (tail.ok)
+      {
+         return tail;
+      }
       lp_result none = lp_fail();
       none.est = best.est;
       none.kappa = best.kappa;
@@ -828,8 +974,8 @@ struct lerch_impl
 inline const char* lp_branch_name(int b)
 {
    BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
-   static const char* names[] = {"none", "direct", "erdelyi", "mellin_barnes", "uniform_ml", "inversion", "inversion_general", "euler_maclaurin"};
-   return (b >= 0 && b <= 7) ? names[b] : "?";
+   static const char* names[] = {"none", "direct", "erdelyi", "mellin_barnes", "uniform_ml", "inversion", "inversion_general", "euler_maclaurin", "truncated", "reflection"};
+   return (b >= 0 && b <= 9) ? names[b] : "?";
 }
 
 // The mantissas that are measured: up to the 64 bits of the x87 format, and the 113 bits of IEEE quadruple precision. The
