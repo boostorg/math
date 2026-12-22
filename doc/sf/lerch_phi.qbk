@@ -43,10 +43,12 @@ the range of `T`.
 
 The function does not answer everywhere: it raises an evaluation error at a point where none of its methods reaches
 the relative tolerance 0.25 [epsilon][super 0.6] (about 1e-10 for `double`, 1e-12 for an 80-bit `long double`, 1.5e-21 in quadruple precision).
-The contour integral refuses `abs(s) > 40`, `15 < abs(s) <= 40` unless `Re s > 0` and `abs(z) <= 1.2`, and points close
-to the branch cut, `abs(arg z) < 0.05`. Such a point is answered only where another method applies: the series for
-`abs(z) < 1`, the expansion for `z` near 1, or the Euler-Maclaurin formula for `abs(z) <= 6`, `abs(s) <= 60` and
-`0.1 <= a <= 30`; otherwise an evaluation error is raised.
+The contour integral refuses `abs(s) > 40`, `15 < abs(s) <= 40` unless `Re s > 0` and `abs(z) <= 1.2` (and, in `float`,
+`a < 10`), and points close to the branch cut, `abs(arg z) < 0.05`. Such a point is answered only where another method
+applies: the series for `abs(z) < 1`, the expansion for `z` near 1, the Euler-Maclaurin formula for `abs(z) <= 6`,
+`abs(s) <= 60` and `0.1 <= a <= 30`, the truncated series for `Re s > 1`, or the transformation formula for `Re s < -0.5`,
+`a <= 100` and a type other than `float`; otherwise an evaluation error is raised. The gaps that remain are mostly in
+`float`, and for large `abs(s)` with `Re s > 0` and `abs(z) > 1`.
 
 [h4 Accuracy]
 
@@ -54,19 +56,23 @@ Against [@https://arblib.org Arb] on 300 points with real `a`:
 
 [table
 [[Type][Answered][Above the tolerance][Largest relative error]]
-[[`double`][294][0][2.7e-12]]
-[[80-bit `long double`][284][0][2.7e-14]]
+[[`double`][297][0][2.7e-12]]
+[[80-bit `long double`][287][0][2.7e-14]]
 ]
 
 `float` is computed in `float`, where the tolerance is about 1.7e-5. On 3000 random points with real `a` that were not used to
-set any limit, 2913 are answered in the range of `float`; 3 of them are above that tolerance, the largest relative error
+set any limit, 2928 are answered in the range of `float`; 2 of them are above that tolerance, the largest relative error
 being 5.3e-5.
 
 Close to the branch cut, on 2500 points with `abs(arg z) < 0.05`, `abs(z)` in [0.8, 6] and real `a`, not used to set any limit:
-2319 are answered in `double` and 2394 in 80-bit `long double`, none above the tolerance; 1747 are answered in `float`, 2 of them
+2321 are answered in `double` and 2394 in 80-bit `long double`, none above the tolerance; 1748 are answered in `float`, 2 of them
 above it.
 
-For `float` and `abs(s) > 20` a branch other than the Euler-Maclaurin formula is accepted only when its estimate is 16 times
+Over a wider range, 6000 random points with real `a`, `abs(s)` up to 100 with any sign of `Re s`, `abs(z)` up to 100
+and `a` up to 100: 5427 are answered in `double`, 1 of them above the tolerance (1.2e-10); 5425 in 80-bit `long double`,
+none above it; in `float`, 3088 of the 4700 values in the range of the type, 7 above it (2.9e-5 at most).
+
+For `float` and `abs(s) > 20` a method listed below before the Euler-Maclaurin formula is accepted only when its estimate is 16 times
 below the tolerance.
 
 [h4 Implementation]
@@ -77,16 +83,20 @@ The function chooses between:
 * an expansion in `ln z` with [link math_toolkit.zetas.hurwitz_zeta Hurwitz zeta] coefficients, for `z` near 1;
 * a uniform expansion for large `a` (`a >= 250` and `abs(s) <= a / 4`);
 * a Mellin-Barnes contour integral with 64-point Gauss-Legendre panels, checked on a finer grid;
-* for `abs(z) > 1`, the inversion formula that maps the point to two evaluations on the unit circle.
-
-* where all of these refuse, the Euler-Maclaurin formula with an incomplete gamma function, checked with two numbers of terms.
+* for `abs(z) > 1`, the inversion formula that maps the point to two evaluations on the unit circle;
+* where all of these refuse, the Euler-Maclaurin formula with an incomplete gamma function, checked with two numbers of terms;
+* then, for `Re s > 1`, the series stopped at the term where its remainder is bounded below the tolerance. From the integral
+representation of `Phi(z, s, a + N)`, the remainder after `N` terms is at most
+`abs(z)^N (a + N)^(-Re s) Gamma(Re s) / (abs(Gamma(s)) d)`, with `d` the distance from 1 to the segment from 0 to `z`;
+* for `Re s < -0.5` and a type other than `float`, Lerch's transformation formula, which gives `Phi` from two values of
+`Phi` at `1 - s` with arguments on the unit circle, summed by their series.
 
 A result is returned when its error estimate is within the tolerance.
 
 [h4 References]
 
 * A. Erdelyi, W. Magnus, F. Oberhettinger and F. G. Tricomi, /Higher Transcendental Functions/, vol. 1, McGraw-Hill, 1953,
-section 1.11: the definition, the branch cut and the expansion in `ln z`.
+section 1.11: the definition, the branch cut, the expansion in `ln z` and, equation (7), the transformation formula.
 * G. H. Hardy, /Ramanujan: Twelve Lectures on Subjects Suggested by His Life and Work/, Cambridge University Press, 1940,
 chapter XI: the residue device of the Mellin-Barnes integral.
 * G. Navas-Palencia, /Numerical methods and arbitrary-precision computation of the Lerch transcendent/,
