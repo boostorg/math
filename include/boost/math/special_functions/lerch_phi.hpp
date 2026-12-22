@@ -56,7 +56,7 @@ struct lp_result_t
 
 // The engine, for a real type T (float, double, or an x87 long double: see lerch_phi<T> below). Every tuned constant is
 // either the one found for double, or scaled with the epsilon of T so that it is the same for double.
-template <class C>
+template <class C, class Policy = policies::policy<>>
 struct lerch_impl
 {
    using cd = C;
@@ -82,9 +82,10 @@ struct lerch_impl
       return {cd(std::numeric_limits<T>::quiet_NaN(), std::numeric_limits<T>::quiet_NaN()), std::numeric_limits<T>::infinity(), std::numeric_limits<T>::infinity(), 0, 0, false};
    }
 
-   // The functions of Boost.Math are called with a policy that ignores errors, so that a failure gives a NaN and the branch
-   // refuses instead of throwing.
-   using lp_policy = policies::policy<
+   // The functions of Boost.Math are called with the policy of the caller, with the errors ignored (a failure gives a NaN and the
+   // branch refuses) and no promotion: the type of the evaluation was already chosen.
+   using lp_policy = typename policies::normalise<
+       Policy,
        policies::evaluation_error<policies::ignore_error>,
        policies::domain_error<policies::ignore_error>,
        policies::pole_error<policies::ignore_error>,
@@ -93,7 +94,7 @@ struct lerch_impl
        policies::rounding_error<policies::ignore_error>,
        policies::indeterminate_result_error<policies::ignore_error>,
        policies::promote_float<false>,
-       policies::promote_double<false>>;
+       policies::promote_double<false>>::type;
 
    static cd lp_nan() { return cd(std::numeric_limits<T>::quiet_NaN(), std::numeric_limits<T>::quiet_NaN()); }
 
@@ -691,7 +692,7 @@ std::complex<T> lerch_phi_c(const std::complex<T>& z, const std::complex<T>& s, 
    {
       return bad;
    }
-   const lp_result_t<CE> r = lerch_impl<CE>::lp_phi(CE(static_cast<E>(z.real()), static_cast<E>(z.imag())), CE(static_cast<E>(s.real()), static_cast<E>(s.imag())),
+   const lp_result_t<CE> r = lerch_impl<CE, Policy>::lp_phi(CE(static_cast<E>(z.real()), static_cast<E>(z.imag())), CE(static_cast<E>(s.real()), static_cast<E>(s.imag())),
                                                     CE(static_cast<E>(a.real()), static_cast<E>(a.imag())), lerch_default_tol<E>());
    if (!r.ok)
    {
@@ -723,7 +724,7 @@ std::complex<T> lerch_polylog_c(const std::complex<T>& s, const std::complex<T>&
    {
       return bad;
    }
-   const lp_result_t<CE> r = lerch_impl<CE>::lp_polylog(CE(static_cast<E>(s.real()), static_cast<E>(s.imag())), CE(static_cast<E>(z.real()), static_cast<E>(z.imag())), lerch_default_tol<E>());
+   const lp_result_t<CE> r = lerch_impl<CE, Policy>::lp_polylog(CE(static_cast<E>(s.real()), static_cast<E>(s.imag())), CE(static_cast<E>(z.real()), static_cast<E>(z.imag())), lerch_default_tol<E>());
    if (!r.ok)
    {
       return lerch_raise<T>(3, function, pol);

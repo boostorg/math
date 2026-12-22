@@ -50,12 +50,12 @@ another method applies, for example the series for `abs(z) < 1` or the expansion
 
 [h4 Accuracy]
 
-Against [@https://arblib.org Arb] on 360 points:
+Against [@https://arblib.org Arb] on 300 points with real `a`:
 
 [table
 [[Type][Answered][Above the tolerance][Largest relative error]]
-[[`double`][334][0][2.9e-12]]
-[[80-bit `long double`][324][0][1.4e-13]]
+[[`double`][280][0][2.1e-12]]
+[[80-bit `long double`][269][0][1.8e-14]]
 ]
 
 `float` is computed in `float`, where the tolerance is about 1.7e-5. On 3000 random points with real `a` that were not used to
