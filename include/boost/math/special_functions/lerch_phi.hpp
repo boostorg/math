@@ -59,7 +59,7 @@ struct lp_result_t
    bool ok;
 };
 
-// The engine, for a real type T (float, double, or an x87 long double: see lerch_phi<T> below). Every tuned constant is
+// The engine, for a real type T (float, double, or an x87 or quadruple long double: see lerch_phi<T> below). Every tuned constant is
 // either the one found for double, or scaled with the epsilon of T so that it is the same for double.
 template <class C, class Policy = policies::policy<>>
 struct lerch_impl
@@ -832,13 +832,17 @@ inline const char* lp_branch_name(int b)
    return (b >= 0 && b <= 7) ? names[b] : "?";
 }
 
-// The type of the evaluation is the one of the policy (promote_float, promote_double); a type of more than 64 bits of
-// mantissa is not measured, so the argument type is used in its place.
+// The mantissas that are measured: up to the 64 bits of the x87 format, and the 113 bits of IEEE quadruple precision. The
+// double-double long double of PowerPC (106 bits) is not one of them.
+constexpr bool lerch_supported_digits(int digits) { return digits <= 64 || digits == 113; }
+
+// The type of the evaluation is the one of the policy (promote_float, promote_double); where that type is not a supported
+// one, the argument type is used in its place.
 template <class T, class Policy>
 struct lerch_evaluation
 {
    using promoted = typename policies::evaluation<T, Policy>::type;
-   using type = typename std::conditional<(std::numeric_limits<promoted>::digits <= 64), promoted, T>::type;
+   using type = typename std::conditional<lerch_supported_digits(std::numeric_limits<promoted>::digits), promoted, T>::type;
 };
 
 // The policy of the functions without one: no promotion of the arguments
@@ -896,13 +900,13 @@ bool lerch_domain(const std::complex<T>& z, const std::complex<T>& s, const T& a
 }
 
 // Phi(z, s, a) for a complex type with Re(a) > 0; the public function, with a real a, calls it with a zero imaginary part.
-// T is float, double or an x87 long double.
+// T is float, double or long double.
 template <class T, class Policy>
 std::complex<T> lerch_phi_c(const std::complex<T>& z, const std::complex<T>& s, const std::complex<T>& a, const Policy& pol)
 {
    using E = typename lerch_evaluation<T, Policy>::type;
    using CE = std::complex<E>;
-   static_assert(std::is_floating_point<T>::value && std::numeric_limits<T>::digits <= 64, "boost::math::lerch_phi supports float, double and an x87 long double");
+   static_assert(std::is_floating_point<T>::value && lerch_supported_digits(std::numeric_limits<T>::digits), "boost::math::lerch_phi supports float, double and a long double of at most 64 or of 113 bits");
    constexpr const char* function = "boost::math::lerch_phi<%1%>(%1%, %1%, %1%)";
    std::complex<T> bad;
    if (!lerch_domain<T>(z, s, a.real(), a.imag(), function, pol, &bad))
@@ -934,7 +938,7 @@ std::complex<T> lerch_polylog_c(const std::complex<T>& s, const std::complex<T>&
 {
    using E = typename lerch_evaluation<T, Policy>::type;
    using CE = std::complex<E>;
-   static_assert(std::is_floating_point<T>::value && std::numeric_limits<T>::digits <= 64, "boost::math::lerch_polylog supports float, double and an x87 long double");
+   static_assert(std::is_floating_point<T>::value && lerch_supported_digits(std::numeric_limits<T>::digits), "boost::math::lerch_polylog supports float, double and a long double of at most 64 or of 113 bits");
    constexpr const char* function = "boost::math::lerch_polylog<%1%>(%1%, %1%)";
    std::complex<T> bad;
    if (!lerch_domain<T>(z, s, T(1), T(0), function, pol, &bad))
