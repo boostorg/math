@@ -65,12 +65,12 @@ struct lerch_impl
    // pi and Euler's constant to the precision of T
    static T lp_pi_f()
    {
-      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
       return constants::pi<T>();
    }
    static T lp_euler_f()
    {
-      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
       return constants::euler<T>();
    }
    static T lp_eps_f() { return std::numeric_limits<T>::epsilon(); }
@@ -78,7 +78,7 @@ struct lerch_impl
 
    static lp_result lp_fail()
    {
-      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
       return {cd(std::numeric_limits<T>::quiet_NaN(), std::numeric_limits<T>::quiet_NaN()), std::numeric_limits<T>::infinity(), std::numeric_limits<T>::infinity(), 0, 0, false};
    }
 
@@ -97,22 +97,22 @@ struct lerch_impl
 
    static cd lp_tgamma(cd z)
    {
-      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
       return BOOST_MATH_NAMESPACE::tgamma(z, lp_policy());
    }
    static cd lp_lgamma(cd z)
    {
-      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
       return BOOST_MATH_NAMESPACE::lgamma(z, lp_policy());
    }
    static cd lp_digamma(cd z)
    {
-      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
       return BOOST_MATH_NAMESPACE::digamma(z, lp_policy());
    }
    static cd lp_hzeta(cd s, cd a)
    {
-      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
       return BOOST_MATH_NAMESPACE::hurwitz_zeta(s, a, lp_policy());
    }
 
@@ -121,7 +121,7 @@ struct lerch_impl
    // ---------------------------------------------------------------------------
    static lp_result lp_direct(cd z, cd s, cd a)
    {
-      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
       constexpr int max_k = 5000;
       cd total(T(0.0), T(0.0)), zk(T(1.0), T(0.0)), big(T(0.0), T(0.0));
       T abs_sum = 0;
@@ -160,7 +160,7 @@ struct lerch_impl
    // ---------------------------------------------------------------------------
    static lp_result lp_erdelyi(cd z, cd s, cd a)
    {
-      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
       constexpr int max_k = 120;
       const cd ln_z = log(z);
       if (abs(a * ln_z) > T(2.0) || abs(z - T(1.0)) > T(0.45))
@@ -234,7 +234,7 @@ struct lerch_impl
    // ---------------------------------------------------------------------------
    static cd lp_eulerian_scaled_ml(int k, cd w, int jmax)
    {
-      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
       const cd log_w = log(w), wm1 = w - T(1.0);
       const int n = k + 1;
       cd total = pow(wm1 / log_w, static_cast<T>(n));
@@ -270,7 +270,7 @@ struct lerch_impl
 
    static lp_result lp_uniform_ml(cd z, cd s, cd a)
    {
-      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
       constexpr int k_max = 40;
       if (!(a.real() > T(0.0)) || abs(a) < T(250.0) || abs(s) > T(0.25) * abs(a))
       {
@@ -317,7 +317,7 @@ struct lerch_impl
    // ---------------------------------------------------------------------------
    static lp_result lp_mellin_barnes(cd z, cd s, cd a)
    {
-      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
       const mb_result_t<C> r = lerch_mellin_barnes(z, s, a);
       if (!r.ok)
       {
@@ -331,7 +331,7 @@ struct lerch_impl
    // ---------------------------------------------------------------------------
    static lp_result lp_inversion(cd s, cd z, T tol)
    {
-      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
       if (abs(z) <= T(1.0) || (z.imag() == T(0.0) && z.real() >= T(1.0)))
       {
          return lp_fail();
@@ -373,7 +373,7 @@ struct lerch_impl
    // ---------------------------------------------------------------------------
    static lp_result lp_inversion_general(cd z, cd s, cd a, T tol)
    {
-      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
       if (!(a.real() > T(0.0)) || !(BOOST_MATH_NAMESPACE::isfinite)(a.imag()) || abs(z) <= T(1.0) || (z.imag() == T(0.0) && z.real() >= T(1.0)))
       {
          return lp_fail();
@@ -486,7 +486,7 @@ struct lerch_impl
    // ---------------------------------------------------------------------------
    static lp_result lp_phi(cd z, cd s, cd a, T tol)
    {
-      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
       if (!(a.real() > T(0.0)) || !(BOOST_MATH_NAMESPACE::isfinite)(a.imag()) || !(BOOST_MATH_NAMESPACE::isfinite)(z.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(z.imag()) || !(BOOST_MATH_NAMESPACE::isfinite)(s.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(s.imag()))
       {
          return lp_fail();
@@ -585,7 +585,7 @@ struct lerch_impl
 
    static lp_result lp_polylog(cd s, cd z, T tol)
    {
-      using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+      BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
       lp_result r = lp_phi(z, s, cd(T(1.0), T(0.0)), tol);
       if (r.ok)
       {
@@ -605,7 +605,7 @@ struct lerch_impl
 
 inline const char* lp_branch_name(int b)
 {
-   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+   BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
    static const char* names[] = {"none", "direct", "erdelyi", "mellin_barnes", "uniform_ml", "inversion", "inversion_general"};
    return (b >= 0 && b <= 6) ? names[b] : "?";
 }
