@@ -91,6 +91,29 @@ void test_float_regressions()
    }
 }
 
+// Points that no other branch answers: they go to the Euler-Maclaurin formula. At the first three the continued fraction of the
+// incomplete gamma function, used near the negative real axis, gives a value wrong by up to 100 %. References of Arb at 600 bits.
+template <class T>
+void test_euler_maclaurin()
+{
+   struct row { double z_re, z_im, s_re, s_im, a; long double v_re, v_im; };
+   const row data[] = {
+      {0x1.258b0c0000000p+2, -0x1.e2e7760000000p-4, 0x1.3174060000000p+2, -0x1.1437d20000000p+4, 0x1.0ee9d40000000p-3, -13364876.8792692435363726341705L, -17830750.5205348892431461610555L},
+      {0x1.4204680000000p+2, 0x1.89befc0000000p-1, 0x1.3071b20000000p+3, 0x1.5974b40000000p+4, 0x1.b838f20000000p-2, 6732.69663462300230931760373242L, -2597.36037862829645021768085464L},
+      {0x1.4751820000000p+2, -0x1.399a2c0000000p-1, 0x1.134b4a0000000p+3, -0x1.6091da0000000p+4, 0x1.1d57b20000000p-3, 19877390.2939875291635901663726L, 12183769.6894394808857779889541L},
+      {0x1.7d8a480000000p+0, 0x1.d217120000000p-7, -0x1.645cd20000000p-1, 0x1.6f8d5c0000000p+1, 0x1.a916c40000000p-3, 2247.77434645511189235243548605L, 2519.80532083641759300540833981L},
+      {-0x1.b1155c0000000p-1, -0x1.54e6280000000p-3, -0x1.4881340000000p+3, -0x1.261d7c0000000p+4, 0x1.0e2a260000000p-1, 204096300.414671747393809121130L, 333523069.359766938158537434915L},
+      {-0x1.e982320000000p+0, -0x1.0f45960000000p+0, 0x1.cafbfe0000000p+3, -0x1.2ffc480000000p+3, 0x1.1c16720000000p-1, 3608.48314434648804158179089115L, 2963.42115292318125995828058254L},
+   };
+   for (const auto& r : data)
+   {
+      const std::complex<T> v = lerch_phi(std::complex<T>(static_cast<T>(r.z_re), static_cast<T>(r.z_im)),
+                                          std::complex<T>(static_cast<T>(r.s_re), static_cast<T>(r.s_im)), static_cast<T>(r.a), ignore_all());
+      const std::complex<T> ref(static_cast<T>(r.v_re), static_cast<T>(r.v_im));
+      CHECK_LE(static_cast<double>(std::abs(v - ref) / std::abs(ref)), tolerance<T>());
+   }
+}
+
 template <class T>
 void test_identities()
 {
@@ -133,6 +156,7 @@ int main()
    test_table<double>("double", 105);
    test_promoted_float();
    test_float_regressions();
+   test_euler_maclaurin<double>();
    test_identities<float>();
    test_identities<double>();
    test_errors<float>();
