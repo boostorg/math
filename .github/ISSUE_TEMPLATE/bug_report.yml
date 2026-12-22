@@ -1,0 +1,80 @@
+# Copyright 2026 Matt Borland
+# Distributed under the Boost Software License, Version 1.0.
+# https://www.boost.org/LICENSE_1_0.txt
+
+name: Bug report
+description: A wrong or inaccurate result, a crash or hang, or code that does not compile.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Which function is affected, for which arguments and types, and what goes wrong?
+      placeholder: digamma(x) in double loses its last digits at negative x, for example at x = -0.5.
+    validations:
+      required: true
+  - type: input
+    id: godbolt
+    attributes:
+      label: Compiler Explorer link
+      description: |
+        A [Compiler Explorer](https://godbolt.org) link that shows the problem. Add Boost from the "Libraries" menu, turn on "Execute the code", and paste the link from "Share".
+        If the problem cannot be shown there (it exists only on `develop`, or needs a GPU, for example), leave this empty and say why under "Additional details".
+      placeholder: https://godbolt.org/z/...
+  - type: textarea
+    id: reproducer
+    attributes:
+      label: Reproducer
+      description: The same program as text, because links can stop working. Give the smallest complete program that shows the problem, with its `#include` lines and `main`. It is formatted as C++ for you, so no backticks are needed.
+      render: cpp
+      placeholder: |
+        #include <boost/math/special_functions/digamma.hpp>
+        #include <iomanip>
+        #include <iostream>
+
+        int main()
+        {
+           std::cout << std::setprecision(17) << boost::math::digamma(-0.5) << '\n';
+        }
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Actual and expected results
+      description: Give the output or the full error message, and what you expected instead. For a wrong value, name the source of the expected one (mpmath, Wolfram Alpha, a paper, and so on).
+      placeholder: |
+        Actual: 0.03648997397857645
+        Expected: 0.03648997397857652 (mpmath, 50 digits)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Boost version
+      description: A release number, or the commit of Boost.Math. If you can, check whether `develop` has the problem too.
+      placeholder: 1.93.0, and develop at af3753de1
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Compiler, options, and platform
+      placeholder: GCC 15.2, -std=c++17 -O2, Linux x86-64
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Additional details
+      description: Anything else that helps, such as the cause if you know it, or a method or paper that would fix it.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched the open and closed issues for this problem.
+          required: true
+        - label: I ran the reproducer myself, and it gives the actual result shown above.
+          required: true

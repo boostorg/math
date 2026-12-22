@@ -122,6 +122,7 @@ Bugs and feature requests can be reported through the [GitHub issue tracker](htt
 [closed issues](https://github.com/boostorg/math/issues?utf8=%E2%9C%93&q=is%3Aissue+is%3Aclosed)).
 
 You can submit your changes through a [pull request](https://github.com/boostorg/math/pulls).
+Please read the [contributing guide](CONTRIBUTING.md) first.
 
 There is no mailing-list specific to Boost Math, although you can use the general-purpose Boost [mailing-list](http://lists.boost.org/mailman/listinfo.cgi/boost-users) using the tag [math].
 
