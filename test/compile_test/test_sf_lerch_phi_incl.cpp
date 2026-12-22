@@ -1,0 +1,24 @@
+//  Copyright Salvatore Pennacchio 2026.
+//  Use, modification and distribution are subject to the
+//  Boost Software License, Version 1.0. (See accompanying file
+//  LICENSE_1_0.txt or copy at http://www.boost.org/LICENSE_1_0.txt)
+//
+// Basic sanity check that header <boost/math/special_functions/lerch_phi.hpp>
+// #includes all the files that it needs to.
+//
+#include <boost/math/special_functions/lerch_phi.hpp>
+//
+// Note this header includes no other headers, this is
+// important if this test is to be meaningful:
+//
+#include "test_compile_result.hpp"
+
+void compile_and_link_test()
+{
+   const std::complex<double> v = boost::math::lerch_phi(std::complex<double>(0.5, 0.25), std::complex<double>(2.0, 1.0), 1.5);
+   check_result<double>(v.real());
+   const std::complex<float> f = boost::math::lerch_phi(std::complex<float>(0.5f, 0.25f), std::complex<float>(2.0f, 1.0f), 1.5f);
+   check_result<float>(f.real());
+   const std::complex<double> p = boost::math::lerch_polylog(std::complex<double>(2.0, 0.0), std::complex<double>(0.5, 0.0));
+   check_result<double>(p.real());
+}

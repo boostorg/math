@@ -1,0 +1,69 @@
+[section:lerch_phi Lerch Transcendent and Polylogarithm]
+
+[h4 Synopsis]
+
+``
+#include <boost/math/special_functions/lerch_phi.hpp>
+``
+
+   namespace boost{ namespace math{
+
+   template <class T>
+   std::complex<T> lerch_phi(const std::complex<T>& z, const std::complex<T>& s, const T& a);
+
+   template <class T, class ``__Policy``>
+   std::complex<T> lerch_phi(const std::complex<T>& z, const std::complex<T>& s, const T& a, const ``__Policy``&);
+
+   template <class T>
+   std::complex<T> lerch_polylog(const std::complex<T>& s, const std::complex<T>& z);
+
+   template <class T, class ``__Policy``>
+   std::complex<T> lerch_polylog(const std::complex<T>& s, const std::complex<T>& z, const ``__Policy``&);
+
+   }} // namespaces
+
+`T` is `float`, `double` or `long double`. `float` is evaluated in `double` and rounded. The header requires C++17.
+
+[optional_policy]
+
+[h4 Description]
+
+The Lerch transcendent
+
+[expression Phi(z, s, a) = sum_{k >= 0} z^k (a + k)^(-s)]
+
+for complex `z` and `s` and real `a > 0`, continued analytically off the unit disc with a branch cut on the real `z >= 1`,
+and the polylogarithm `Li_s(z) = z Phi(z, s, 1)`.
+
+A domain error is raised for arguments that are not finite, for `a <= 0` and for a real `z >= 1`; this includes
+`Li_s(1)` for `Re s > 1`, which is `zeta(s)`. An overflow or underflow error is raised when the value is outside
+the range of `T`.
+
+The function does not answer everywhere: it raises an evaluation error at a point where none of its methods reaches
+the relative tolerance 0.25 [epsilon][super 0.6] (about 1e-10 for `double`, 1e-12 for an 80-bit `long double`).
+In particular `abs(s) > 40` is refused by the contour integral, and so is `15 < abs(s) <= 40` unless `Re s > 0`
+and `abs(z) <= 1.2`.
+
+[h4 Accuracy]
+
+Against [@https://arblib.org Arb] on 360 points:
+
+[table
+[[Type][Answered][Above the tolerance][Largest relative error]]
+[[`double`][334][0][2.9e-12]]
+[[80-bit `long double`][324][0][1.4e-13]]
+]
+
+[h4 Implementation]
+
+The function chooses between:
+
+* the defining series, for `abs(z) < 1`;
+* an expansion in `ln z` with [link math_toolkit.zetas.hurwitz_zeta Hurwitz zeta] coefficients, for `z` near 1;
+* a uniform expansion for large `a` (`a >= 250` and `abs(s) <= a / 4`);
+* a Mellin-Barnes contour integral with 64-point Gauss-Legendre panels, checked on a finer grid;
+* for `abs(z) > 1`, the inversion formula that maps the point to two evaluations on the unit circle.
+
+A result is returned when its error estimate is within the tolerance.
+
+[endsect]

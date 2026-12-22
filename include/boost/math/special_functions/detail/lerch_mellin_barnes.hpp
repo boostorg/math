@@ -293,7 +293,7 @@ inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
             }
          }
       }
-      return std::pair<cd, double>(total, abs_sum);
+      return std::pair<cd, T>(total, abs_sum);
    };
 
    const auto [integral, integral_abs] = integrate(n_panels);
