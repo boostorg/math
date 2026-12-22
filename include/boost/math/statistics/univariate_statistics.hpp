@@ -34,27 +34,62 @@ using is_sortable_iterator = std::integral_constant<bool,
     std::is_assignable<typename std::iterator_traits<ForwardIterator>::reference,
                        typename std::iterator_traits<ForwardIterator>::value_type>::value>;
 
-// median_absolute_deviation works in double precision for integer data: its default center,
-// NaN, cannot be held in an integer type (quiet_NaN() is 0 there), and the median of an even
-// number of integers is generally not an integer.
+// median_absolute_deviation takes a double center for integer data: its default, NaN, cannot be
+// held in an integer type (quiet_NaN() is 0 there), and the median of an even number of
+// integers is generally not an integer.
 template<typename Real>
 using mad_real_t = typename std::conditional<std::is_integral<Real>::value, double, Real>::type;
 
+// The median absolute deviation of integer data around their median, in integer arithmetic.
+// With a <= b the middle elements (a == b for an odd count), every element x is <= a or >= b,
+// so |x - median| = d(x) + (b - a)/2, where d(x) = x >= b ? x - b : a - x fits in the unsigned
+// type. The MAD is the median of d plus (b - a)/2. Only the result is converted to double,
+// since for an even count it can end in .5.
 template<typename RandomAccessIterator>
-double integer_median_as_double(RandomAccessIterator first, RandomAccessIterator last)
+double integer_median_absolute_deviation(RandomAccessIterator first, RandomAccessIterator last)
 {
+    using Z = typename std::iterator_traits<RandomAccessIterator>::value_type;
+    using U = typename std::make_unsigned<Z>::type;
     const auto num_elems = std::distance(first, last);
-    BOOST_MATH_ASSERT_MSG(num_elems > 0, "The median of a zero length vector is undefined.");
-    if (num_elems & 1)
-    {
-        auto middle = first + (num_elems - 1)/2;
-        std::nth_element(first, middle, last);
-        return static_cast<double>(*middle);
-    }
-    auto middle = first + num_elems/2 - 1;
+    BOOST_MATH_ASSERT_MSG(num_elems > 0, "The median absolute deviation of a zero-length vector is undefined.");
+    const bool odd = (num_elems & 1) != 0;
+    auto middle = first + (num_elems - 1)/2;
     std::nth_element(first, middle, last);
-    std::nth_element(middle, middle+1, last);
-    return (static_cast<double>(*middle) + static_cast<double>(*(middle+1)))/2;
+    const Z a = *middle;
+    const Z b = odd ? a : *std::min_element(middle + 1, last);
+    auto d = [a, b](Z x) -> U
+    {
+        return x >= b ? static_cast<U>(static_cast<U>(x) - static_cast<U>(b))
+                      : static_cast<U>(static_cast<U>(a) - static_cast<U>(x));
+    };
+    auto comparator = [&d](Z x, Z y) { return d(x) < d(y); };
+    std::nth_element(first, middle, last, comparator);
+    const U lo = d(*middle);
+    if (odd)
+    {
+        return static_cast<double>(lo);
+    }
+    const U hi = d(*std::min_element(middle + 1, last, comparator));
+    const U w = static_cast<U>(static_cast<U>(b) - static_cast<U>(a));
+    // (lo + hi + w)/2 can overflow U, but the MAD cannot exceed the range of the data, so add the
+    // halves and carry the remainders.
+    const unsigned r = static_cast<unsigned>(lo % 2) + static_cast<unsigned>(hi % 2) + static_cast<unsigned>(w % 2);
+    const U q = static_cast<U>(lo/2 + hi/2 + w/2 + r/2);
+    return static_cast<double>(q) + ((r & 1) ? 0.5 : 0.0);
+}
+
+// Tag dispatch for the C++11 overloads: integer data with the default center use the function above.
+template<typename Real, typename RandomAccessIterator>
+bool integer_median_absolute_deviation(RandomAccessIterator first, RandomAccessIterator last, Real& mad, std::true_type)
+{
+    mad = static_cast<Real>(integer_median_absolute_deviation(first, last));
+    return true;
+}
+
+template<typename Real, typename RandomAccessIterator>
+bool integer_median_absolute_deviation(RandomAccessIterator, RandomAccessIterator, Real&, std::false_type)
+{
+    return false;
 }
 
 }} BOOST_MATH_NAMESPACE_END // namespace boost::math::statistics::detail
@@ -568,7 +603,7 @@ auto median_absolute_deviation(ExecutionPolicy&& exec, RandomAccessIterator firs
     {
         if constexpr (std::is_integral_v<typename std::iterator_traits<RandomAccessIterator>::value_type>)
         {
-            center = detail::integer_median_as_double(first, last);
+            return detail::integer_median_absolute_deviation(first, last);
         }
         else
         {
@@ -1111,22 +1146,6 @@ inline Real sample_gini_coefficient(RandomAccessContainer& c)
     return sample_gini_coefficient(std::begin(c), std::end(c));
 }
 
-namespace detail {
-
-template<typename Real, typename RandomAccessIterator>
-Real median_for_mad(RandomAccessIterator first, RandomAccessIterator last, std::true_type)
-{
-    return integer_median_as_double(first, last);
-}
-
-template<typename Real, typename RandomAccessIterator>
-Real median_for_mad(RandomAccessIterator first, RandomAccessIterator last, std::false_type)
-{
-    return BOOST_MATH_NAMESPACE::statistics::median(first, last);
-}
-
-} // namespace detail
-
 BOOST_MATH_EXPORT template<class RandomAccessIterator, typename Real = detail::mad_real_t<typename std::iterator_traits<RandomAccessIterator>::value_type>>
 Real median_absolute_deviation(RandomAccessIterator first, RandomAccessIterator last,
     detail::mad_real_t<typename std::iterator_traits<RandomAccessIterator>::value_type> center=std::numeric_limits<detail::mad_real_t<typename std::iterator_traits<RandomAccessIterator>::value_type>>::quiet_NaN())
@@ -1135,7 +1154,12 @@ Real median_absolute_deviation(RandomAccessIterator first, RandomAccessIterator 
     using std::isnan;
     if (isnan(center))
     {
-        center = detail::median_for_mad<Real>(first, last, std::is_integral<typename std::iterator_traits<RandomAccessIterator>::value_type>());
+        Real mad;
+        if (detail::integer_median_absolute_deviation(first, last, mad, std::is_integral<typename std::iterator_traits<RandomAccessIterator>::value_type>()))
+        {
+            return mad;
+        }
+        center = BOOST_MATH_NAMESPACE::statistics::median(first, last);
     }
     const auto num_elems = std::distance(first, last);
     BOOST_MATH_ASSERT_MSG(num_elems > 0, "The median of a zero-length vector is undefined.");

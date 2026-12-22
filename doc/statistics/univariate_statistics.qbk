@@ -332,6 +332,8 @@ use the following:
 
 Works with real and integer data.
 If the input is an integer type, the output is a double precision float.
+For integer data and the default center, the deviations from the median are computed exactly in integer arithmetic,
+and only the result is converted to double.
 
 /Nota bene:/ The input vector is modified.
 Again the vector is passed into a call to [@https://en.cppreference.com/w/cpp/algorithm/nth_element `nth_element`].

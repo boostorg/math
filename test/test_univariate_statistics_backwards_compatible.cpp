@@ -590,9 +590,8 @@ template<class Z>
 void test_integer_median_absolute_deviation()
 {
     using boost::math::statistics::median_absolute_deviation;
-    // Integer data is measured in double. The default center is the median, which for an even
-    // number of integers need not be an integer: here it is 4.5, and the deviations from it are
-    // 0.5, 0.5, 1.5, 1.5, 2.5, 3.5, 3.5, 4.5.
+    // The default center is the median, which for an even number of integers need not be an
+    // integer: here it is 4.5, and the deviations from it are 0.5, 0.5, 1.5, 1.5, 2.5, 3.5, 3.5, 4.5.
     std::vector<Z> v{5, 3, 8, 1, 9, 2, 6, 4};
     static_assert(std::is_same<decltype(median_absolute_deviation(v)), double>::value, "Integer data must give a double.");
     double m = median_absolute_deviation(v.begin(), v.end());
@@ -607,6 +606,31 @@ void test_integer_median_absolute_deviation()
     BOOST_TEST_EQ(m, 2);
 
     v = {1, 2, 3, 4, 100};
+    m = median_absolute_deviation(v);
+    BOOST_TEST_EQ(m, 1);
+}
+
+template<class Z>
+void test_large_integer_median_absolute_deviation()
+{
+    using boost::math::statistics::median_absolute_deviation;
+    // The deviations are exact: as doubles, these values would all be 2^62, giving a MAD of 0.
+    const Z big = static_cast<Z>(Z(1) << 62);
+    std::vector<Z> v{big + 6, big + 1, big + 3};
+    double m = median_absolute_deviation(v);
+    BOOST_TEST_EQ(m, 2);
+    // The median is big + 2.5 and the deviations are 0.5, 0.5, 1.5 and 3.5.
+    v = {big + 6, big + 1, big + 3, big + 2};
+    m = median_absolute_deviation(v.begin(), v.end());
+    BOOST_TEST_EQ(m, 1);
+
+    // The full range of the type, where x - median does not fit in Z.
+    const Z lowest = (std::numeric_limits<Z>::min)();
+    const Z highest = (std::numeric_limits<Z>::max)();
+    v = {lowest, highest};
+    m = median_absolute_deviation(v);
+    BOOST_TEST_EQ(m, static_cast<double>(highest)/2 - static_cast<double>(lowest)/2);
+    v = {lowest, highest, lowest + 1};
     m = median_absolute_deviation(v);
     BOOST_TEST_EQ(m, 1);
 }
@@ -1108,6 +1132,8 @@ int main()
     test_integer_median_absolute_deviation<int>();
     test_integer_median_absolute_deviation<unsigned>();
     test_integer_median_absolute_deviation<std::int64_t>();
+    test_large_integer_median_absolute_deviation<std::int64_t>();
+    test_large_integer_median_absolute_deviation<std::uint64_t>();
 
     test_gini_coefficient<float>();
     test_gini_coefficient<double>();
