@@ -17,7 +17,7 @@
 //                        integrals with arguments on the unit circle (for real a) are multiplied by Gamma(1 - s)
 //
 // Each branch returns a value with an estimate of its relative error, or refuses. A value is returned only when the estimate is
-// within the tolerance, 0.25 eps^0.6 (1.0e-10 for double). float is evaluated in double and rounded.
+// within the tolerance, 0.25 eps^0.6 (1.0e-10 for double).
 
 #ifndef BOOST_MATH_SPECIAL_FUNCTIONS_LERCH_PHI_HPP
 #define BOOST_MATH_SPECIAL_FUNCTIONS_LERCH_PHI_HPP
@@ -91,7 +91,9 @@ struct lerch_impl
        policies::overflow_error<policies::ignore_error>,
        policies::underflow_error<policies::ignore_error>,
        policies::rounding_error<policies::ignore_error>,
-       policies::indeterminate_result_error<policies::ignore_error>>;
+       policies::indeterminate_result_error<policies::ignore_error>,
+       policies::promote_float<false>,
+       policies::promote_double<false>>;
 
    static cd lp_nan() { return cd(std::numeric_limits<T>::quiet_NaN(), std::numeric_limits<T>::quiet_NaN()); }
 
@@ -278,10 +280,12 @@ struct lerch_impl
       }
       const cd mu = s / a, emu = exp(mu), w = emu / z, r = z / (emu - z);
       const cd pref = (emu / (emu - z)) * exp(-s * log(a));
-      std::vector<cd> p = {T(1.0), T(0.0)};
+      // q_k = p_k / a^k, with p_(k+1) = k (p_k + s p_(k-1)): p_k and a^k alone overflow in single precision, and the terms
+      // then vanish, which looks like convergence
+      std::vector<cd> q = {T(1.0), T(0.0)};
       for (int k = 1; k < k_max; ++k)
       {
-         p.push_back(static_cast<T>(k) * (p[k] + s * p[k - 1]));
+         q.push_back(static_cast<T>(k) * (q[k] + s * q[k - 1] / a) / a);
       }
       cd total(T(1.0), T(0.0)), rk = r;
       int streak = 0, k = 2;
@@ -290,7 +294,7 @@ struct lerch_impl
       {
          rk *= r;
          const T sign = (k % 2 == 1) ? -T(1.0) : T(1.0);
-         const cd term = sign * p[k] * (rk / pow(a, static_cast<T>(k))) * lp_eulerian_scaled_ml(k, w, 20);
+         const cd term = sign * q[k] * rk * lp_eulerian_scaled_ml(k, w, 20);
          total += term;
          if (abs(term) <= lp_stop_f() * abs(total))
          {
@@ -305,7 +309,7 @@ struct lerch_impl
             streak = 0;
          }
       }
-      if (!done)
+      if (!done || !(BOOST_MATH_NAMESPACE::isfinite)(total.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(total.imag()))
       {
          return lp_fail();
       }
@@ -610,16 +614,17 @@ inline const char* lp_branch_name(int b)
    return (b >= 0 && b <= 6) ? names[b] : "?";
 }
 
-// ---------------------------------------------------------------------------
-// The working type: T itself, except that float is evaluated in double and the result is rounded to float: the branches estimate
-// their error from epsilon times a cancellation index, which for float does not bound the error at large abs(s) (6 of 314
-// answers were above the tolerance when float was computed in float, measured on 360 points).
-// ---------------------------------------------------------------------------
-template <class T>
-struct lerch_working_type
+// The type of the evaluation is the one of the policy (promote_float, promote_double); a type of more than 64 bits of
+// mantissa is not measured, so the argument type is used in its place.
+template <class T, class Policy>
+struct lerch_evaluation
 {
-   using type = typename std::conditional<(std::numeric_limits<T>::digits < 53), double, T>::type;
+   using promoted = typename policies::evaluation<T, Policy>::type;
+   using type = typename std::conditional<(std::numeric_limits<promoted>::digits <= 64), promoted, T>::type;
 };
+
+// The policy of the functions without one: no promotion of the arguments
+using lerch_default_policy = policies::policy<policies::promote_float<false>, policies::promote_double<false>>;
 
 // The evaluation errors of the policy, for a point where no branch answers (3), or whose value is beyond the range of T (4, 5). The
 // value that comes back with a policy that ignores the error is a NaN, or an infinity for an overflow.
@@ -673,11 +678,11 @@ bool lerch_domain(const std::complex<T>& z, const std::complex<T>& s, const T& a
 }
 
 // Phi(z, s, a) for a complex type with Re(a) > 0; the public function, with a real a, calls it with a zero imaginary part.
-// T is float, double or an x87 long double; float is evaluated in double.
+// T is float, double or an x87 long double.
 template <class T, class Policy>
 std::complex<T> lerch_phi_c(const std::complex<T>& z, const std::complex<T>& s, const std::complex<T>& a, const Policy& pol)
 {
-   using E = typename lerch_working_type<T>::type;
+   using E = typename lerch_evaluation<T, Policy>::type;
    using CE = std::complex<E>;
    static_assert(std::is_floating_point<T>::value && std::numeric_limits<T>::digits <= 64, "boost::math::lerch_phi supports float, double and an x87 long double");
    constexpr const char* function = "boost::math::lerch_phi<%1%>(%1%, %1%, %1%)";
@@ -697,7 +702,7 @@ std::complex<T> lerch_phi_c(const std::complex<T>& z, const std::complex<T>& s, 
    {
       return lerch_raise<T>(4, function, pol);
    }
-   if (m != E(0) && m < static_cast<E>((std::numeric_limits<T>::min)()))
+   if (m < static_cast<E>((std::numeric_limits<T>::min)()))
    {
       // not zero but below the smallest normal number of T (for float, 1e-38): a result of 1e-68 must not come back as 0
       return lerch_raise<T>(5, function, pol);
@@ -709,7 +714,7 @@ std::complex<T> lerch_phi_c(const std::complex<T>& z, const std::complex<T>& s, 
 template <class T, class Policy>
 std::complex<T> lerch_polylog_c(const std::complex<T>& s, const std::complex<T>& z, const Policy& pol)
 {
-   using E = typename lerch_working_type<T>::type;
+   using E = typename lerch_evaluation<T, Policy>::type;
    using CE = std::complex<E>;
    static_assert(std::is_floating_point<T>::value && std::numeric_limits<T>::digits <= 64, "boost::math::lerch_polylog supports float, double and an x87 long double");
    constexpr const char* function = "boost::math::lerch_polylog<%1%>(%1%, %1%)";
@@ -728,7 +733,7 @@ std::complex<T> lerch_polylog_c(const std::complex<T>& s, const std::complex<T>&
    {
       return lerch_raise<T>(4, function, pol);
    }
-   if (m != E(0) && m < static_cast<E>((std::numeric_limits<T>::min)()))
+   if (m < static_cast<E>((std::numeric_limits<T>::min)()))
    {
       return lerch_raise<T>(5, function, pol);
    }
@@ -753,7 +758,7 @@ std::complex<T> lerch_phi(const std::complex<T>& z, const std::complex<T>& s, co
 BOOST_MATH_EXPORT template <class T>
 std::complex<T> lerch_phi(const std::complex<T>& z, const std::complex<T>& s, const T& a)
 {
-   return lerch_phi(z, s, a, policies::policy<>());
+   return lerch_phi(z, s, a, detail::lerch_default_policy());
 }
 
 BOOST_MATH_EXPORT template <class T, class Policy>
@@ -765,7 +770,7 @@ std::complex<T> lerch_polylog(const std::complex<T>& s, const std::complex<T>& z
 BOOST_MATH_EXPORT template <class T>
 std::complex<T> lerch_polylog(const std::complex<T>& s, const std::complex<T>& z)
 {
-   return lerch_polylog(s, z, policies::policy<>());
+   return lerch_polylog(s, z, detail::lerch_default_policy());
 }
 
 BOOST_MATH_NAMESPACE_END

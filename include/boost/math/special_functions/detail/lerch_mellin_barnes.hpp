@@ -44,7 +44,9 @@ template <class T> inline T mb_pi()
 template <class T> inline const T& mb_exp_lo()
 {
    BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
-   static const T v = T(0.4235) * log((std::numeric_limits<T>::min)()); return v;
+   // In single precision the whole range is kept: a cut at 0.4235 log(min), about exp(-37), drops terms that are not
+   // negligible against a value of 1e-15.
+   static const T v = (std::numeric_limits<T>::digits <= 24 ? T(0.99) : T(0.4235)) * log((std::numeric_limits<T>::min)()); return v;
 }  // -300 for double
 template <class T> inline const T& mb_exp_hi()
 {
@@ -168,6 +170,23 @@ inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
    {
       return {cd(0, 0), T(0.0), T(0.0), false};
    }
+   // In single precision a small a is shifted first, Phi(z, s, a) = a^(-s) + z Phi(z, s, a + 1): the contour at c = -a/2 passes
+   // close to the singularity of (a + u)^(-s) at u = -a, and the quadrature loses digits there.
+   if (std::numeric_limits<T>::digits <= 24 && a.real() < T(1.5))
+   {
+      const mb_result_t<C> r = lerch_mellin_barnes(z, s, C(a + T(1)));
+      if (!r.ok)
+      {
+         return r;
+      }
+      const cd head = exp(-s * log(a)), tail = z * r.value, value = head + tail;
+      if (value == cd(T(0.0), T(0.0)))
+      {
+         return {cd(0, 0), T(0.0), T(0.0), false};
+      }
+      const T scale = abs(tail) / abs(value);
+      return {value, abs(head) / abs(value) + r.kappa * scale, r.trunc_est * scale, true};
+   }
    // The contour with c in (-Re(a), 0) is used for abs(s) <= 15, where it is accurate. For 15 < abs(s) <= 40, Re(s) > 0 and
    // abs(z) <= 1.2 (plus 8 epsilon, for a computed modulus one digit above) the contour is moved to c = N - 1/2 with
    // N = min(60, round(2 abs(s) / 3)), and the residues passed on the way, the terms z^k (a + k)^(-s) with k < N, are added.
@@ -261,6 +280,8 @@ inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
    const T trunc_est = (abs(f_hi) + abs(f_lo)) * (T(2.0) * y_lim / n_panels) / abs(total);
 
    // The check on a finer grid: 2, 4 and 8 times the panels, stopping at the first two results that agree to the tolerance.
+   // in single precision the two grids can share a rounding error: a quarter of the tolerance is asked there
+   const T accept = lerch_default_tol<T>() * (std::numeric_limits<T>::digits <= 24 ? T(0.25) : T(1.0));
    cd prev = total;
    T last_disagree = std::numeric_limits<T>::infinity();
    for (const int mult : {2, 4, 8})
@@ -272,7 +293,7 @@ inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
          return {cd(0, 0), kappa, std::numeric_limits<T>::infinity(), false};
       }
       last_disagree = abs(prev - cur) / abs(cur);
-      if (last_disagree <= lerch_default_tol<T>())
+      if (last_disagree <= accept)
       {
          return {cur, kappa, trunc_est, true};
       }
