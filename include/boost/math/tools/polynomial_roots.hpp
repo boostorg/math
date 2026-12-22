@@ -491,15 +491,24 @@ struct compensated_value
    Real fr, fi, gr, gi;
 };
 
+// A step's value, with the sum of the moduli (as |re| + |im|) of its rounding errors.
+template <class Real>
+struct compensated_term
+{
+   compensated_value<Real> value;
+   Real error;
+};
+
 // The product f w for v = f + g, with its rounding error in place of g, found exactly by TwoProduct for the four real
 // products and TwoSum for the two additions. This and the steps below are forced inline: they are the body of the
 // compensated Horner scheme's loop, and GCC otherwise leaves them out of line in some programs and not others, which
 // made the polish up to twice as slow.
 template <class Real>
-BOOST_MATH_FORCEINLINE compensated_value<Real> compensated_product(
+BOOST_MATH_FORCEINLINE compensated_term<Real> compensated_product(
    BOOST_MATH_NAMESPACE::detail::two_product<Real> const& product, compensated_value<Real> const& v, Real const& wr,
    Real const& wi)
 {
+   using std::abs;
    using BOOST_MATH_NAMESPACE::detail::two_sum_error;
    Real p1, e1, p2, e2, p3, e3, p4, e4;
    product(v.fr, wr, p1, e1);
@@ -508,35 +517,44 @@ BOOST_MATH_FORCEINLINE compensated_value<Real> compensated_product(
    product(v.fi, wr, p4, e4);
    Real real = p1 - p2;
    Real imag = p3 + p4;
-   return {real, imag, e1 - e2 + two_sum_error(p1, Real(-p2), real), e3 + e4 + two_sum_error(p3, p4, imag)};
+   Real const t1 = two_sum_error(p1, Real(-p2), real);
+   Real const t2 = two_sum_error(p3, p4, imag);
+   return {{real, imag, e1 - e2 + t1, e3 + e4 + t2}, Real(abs(e1) + abs(e2) + abs(e3) + abs(e4) + abs(t1) + abs(t2))};
 }
 
 // The step v w + a for a real a: the rounding error of the step is added to the error carried, g w.
 template <class Real>
-BOOST_MATH_FORCEINLINE compensated_value<Real> compensated_step(
+BOOST_MATH_FORCEINLINE compensated_term<Real> compensated_step(
    BOOST_MATH_NAMESPACE::detail::two_product<Real> const& product, compensated_value<Real> const& v, Real const& wr,
    Real const& wi, Real const& a)
 {
+   using std::abs;
    using BOOST_MATH_NAMESPACE::detail::two_sum_error;
    auto const p = compensated_product(product, v, wr, wi);
-   Real real = p.fr + a;
-   Real real_error = p.gr + two_sum_error(p.fr, a, real);
-   return {real, p.fi, v.gr * wr - v.gi * wi + real_error, v.gr * wi + v.gi * wr + p.gi};
+   Real real = p.value.fr + a;
+   Real const sigma = two_sum_error(p.value.fr, a, real);
+   Real real_error = p.value.gr + sigma;
+   return {{real, p.value.fi, v.gr * wr - v.gi * wi + real_error, v.gr * wi + v.gi * wr + p.value.gi},
+           Real(p.error + abs(sigma))};
 }
 
 // The step v w + u for a complex u with an error of its own, as in the recurrence p' <- p' w + p for the derivative.
 template <class Real>
-BOOST_MATH_FORCEINLINE compensated_value<Real> compensated_step(
+BOOST_MATH_FORCEINLINE compensated_term<Real> compensated_step(
    BOOST_MATH_NAMESPACE::detail::two_product<Real> const& product, compensated_value<Real> const& v, Real const& wr,
    Real const& wi, compensated_value<Real> const& u)
 {
+   using std::abs;
    using BOOST_MATH_NAMESPACE::detail::two_sum_error;
    auto const p = compensated_product(product, v, wr, wi);
-   Real real = p.fr + u.fr;
-   Real imag = p.fi + u.fi;
-   Real real_error = p.gr + two_sum_error(p.fr, u.fr, real);
-   Real imag_error = p.gi + two_sum_error(p.fi, u.fi, imag);
-   return {real, imag, v.gr * wr - v.gi * wi + u.gr + real_error, v.gr * wi + v.gi * wr + u.gi + imag_error};
+   Real real = p.value.fr + u.fr;
+   Real imag = p.value.fi + u.fi;
+   Real const sigma_r = two_sum_error(p.value.fr, u.fr, real);
+   Real const sigma_i = two_sum_error(p.value.fi, u.fi, imag);
+   Real real_error = p.value.gr + sigma_r;
+   Real imag_error = p.value.gi + sigma_i;
+   return {{real, imag, v.gr * wr - v.gi * wi + u.gr + real_error, v.gr * wi + v.gi * wr + u.gi + imag_error},
+           Real(p.error + abs(sigma_r) + abs(sigma_i))};
 }
 
 // The polynomial with the coefficients [first, last), of which there is at least one, in ascending order, and its
@@ -544,27 +562,30 @@ BOOST_MATH_FORCEINLINE compensated_value<Real> compensated_step(
 // where e^2 = 0. For the derivative it is the compensated Horner derivative algorithm of H. Jiang, S. Graillat, C. Hu,
 // S. Li, X. Liao, L. Cheng and F. Su, "Accurate evaluation of the k-th derivative of a polynomial and its application",
 // Journal of Computational and Applied Mathematics 243 (2013), 28-47, with k = 1, at a complex point instead of a real
-// one.
+// one. Also the running sums s and s' of the steps' rounding errors at r = |w|, which bound its errors.
 template <class BidirIt, class Complex>
-auto compensated_horner_derivative(BidirIt first, BidirIt last, Complex const& w)
+auto compensated_horner_derivative(BidirIt first, BidirIt last, Complex const& w,
+                                   detail::real_from_complex_t<Complex> const& r)
 {
    using Real = detail::real_from_complex_t<Complex>;
    BOOST_MATH_NAMESPACE::detail::two_product<Real> const product;
    Real const wr = w.real(), wi = w.imag();
-   struct dual { compensated_value<Real> f, df; };
+   struct dual { compensated_value<Real> f, df; Real s, ds; };
    // v (w + e) + a.
    auto horner_step = [&](dual const& v, Real const& a)
    {
-      return dual{compensated_step(product, v.f, wr, wi, a), compensated_step(product, v.df, wr, wi, v.f)};
+      auto const f = compensated_step(product, v.f, wr, wi, a);
+      auto const df = compensated_step(product, v.df, wr, wi, v.f);
+      return dual{f.value, df.value, Real(v.s * r + f.error), Real(v.ds * r + v.s + df.error)};
    };
    auto const leading = std::make_reverse_iterator(last);
    Real const zero(0);
-   dual const start{{*leading, zero, zero, zero}, {zero, zero, zero, zero}};
+   dual const start{{*leading, zero, zero, zero}, {zero, zero, zero, zero}, zero, zero};
    auto const v = std::accumulate(std::next(leading), std::make_reverse_iterator(first), start, horner_step);
    // f + g, rounded.
    auto sum = [](compensated_value<Real> const& u) { return Complex(u.fr + u.gr, u.fi + u.gi); };
-   struct value_and_derivative { Complex f, df; };
-   return value_and_derivative{sum(v.f), sum(v.df)};
+   struct value_and_derivative { Complex f, df; Real s, ds; };
+   return value_and_derivative{sum(v.f), sum(v.df), v.s, v.ds};
 }
 
 } // namespace polynomial_roots_detail
@@ -628,7 +649,7 @@ BOOST_MATH_EXPORT struct plain_polish
 // are found about as accurately as the precision allows. Its error is about eps^2 sum |a_i| |z|^i where Horner's
 // scheme's is eps sum |a_i| |z|^i, so the inclusion discs of the roots of an ill-conditioned cluster, which overlap by
 // Horner's scheme, can be disjoint. The compensated radii take a few passes, so they replace Horner's only for the
-// roots whose discs overlap another's.
+// roots whose discs overlap another's. Its error bounds are proven (see value_error).
 BOOST_MATH_EXPORT class compensated_polish
 {
 public:
@@ -646,19 +667,20 @@ public:
       return denominator == Complex(0) ? Complex(0) : Complex(z / denominator);
    }
 
-   // The backward error, floored at the scheme's rounding error, below which two points are not told apart.
+   // The backward error, floored at the scheme's error bound.
    template <class RandomIt, class Complex>
    auto residual(RandomIt first, RandomIt last, Complex const& z) const
    {
       using std::abs;
       using Real = detail::real_from_complex_t<Complex>;
       auto l = at(first, last, z);
-      return Real((std::max)(Real(abs(l.f)), Real(rounding<Real>(degree(first, last)) * l.scale)) /
+      Real const f = abs(l.f);
+      return Real((std::max)(f, value_error(degree(first, last), f, l.s)) /
                   (std::max)(l.scale, tools::min_value<Real>()));
    }
 
    // Acceptable by Horner's backward error, and as close to a root as the compensated scheme can tell: the Newton step
-   // is within a few ulps of z, or |p(z)| is within the scheme's rounding error.
+   // is within a few ulps of z, or |p(z)| is within the scheme's error bound.
    template <class RandomIt, class Complex>
    auto acceptable(RandomIt first, RandomIt last, Complex const& z) const
    {
@@ -669,7 +691,8 @@ public:
          return false;
       Real const eps = tools::epsilon<Real>();
       auto l = at(first, last, z);
-      return abs(l.f) <= 4 * eps * l.modulus * abs(l.df) + rounding<Real>(degree(first, last)) * l.scale;
+      Real const f = abs(l.f);
+      return f <= 4 * eps * l.modulus * abs(l.df) + value_error(degree(first, last), f, l.s);
    }
 
    template <class RandomIt, class RootIt, class OutputIt>
@@ -707,29 +730,61 @@ private:
       return last - first - 1;
    }
 
-   // The scheme's rounding error for a polynomial of degree n, relative to sum |a_i| |x|^i for p and to
-   // sum i |a_i| |x|^(i-1) for p': 16 n eps^2, the one figure by which the residual is floored, the acceptance test
-   // allows, and the radius is widened. It is a heuristic, not the a priori bounds of Graillat and Menissier-Morain for
-   // p and Jiang et al. for p', which grow like (n eps)^2. In double, at the roots of the Kac, z^n - 1, Chebyshev,
-   // Wilkinson and graded polynomials and of those from the literature up to degree 1024, and a few ulps from them, the
-   // error before f + g was rounded reached 0.4 of it for z^n - 1 of degree 1024, and stayed below a hundredth of it
-   // for most. A rigorous alternative for p is the running error bound of Cameron and Graillat (see global_aberth),
-   // computed alongside the scheme from the rounding errors of its steps.
+   // gamma_k = k u / (1 - k u), u = eps / 2 (Higham, "Accuracy and Stability of Numerical Algorithms", section 3.1).
    template <class Real>
-   static Real rounding(std::size_t n)
+   static Real gamma(Real const& k)
    {
-      Real const eps = tools::epsilon<Real>();
-      return Real(16 * Real(n) * eps * eps);
+      Real const u = tools::epsilon<Real>() / 2;
+      return Real(k * u / (1 - k * u));
+   }
+
+   // Covers the rounding of a bound's own evaluation.
+   template <class Real>
+   static Real widen(Real const& bound)
+   {
+      return Real(bound * (1 + 16 * tools::epsilon<Real>()));
+   }
+
+   // The bounds below need (18 n + 5) u < 1.
+   template <class Real>
+   static bool bounded(std::size_t n)
+   {
+      return (18 * Real(n) + 5) * tools::epsilon<Real>() / 2 < 1;
+   }
+
+   // Error bounds on the scheme's p and p' of degree n, from f = |fl(h + g)|, df = |fl(h' + g')| and the sums s, s':
+   //   |fl(h + g) - p(x)| <= u f + n gamma_4 (1 + gamma_(8n+3)) s,
+   //   |fl(h' + g') - p'(x)| <= u df + (n gamma_5 + (n - 1) gamma_4) (1 + gamma_(18n)) s',
+   // rounding to nearest without underflow or overflow. The first is Cameron and Graillat's running bound (see
+   // global_aberth, Theorem 3.2) for this scheme; the second is the same argument in dual numbers.
+   template <class Real>
+   static Real value_error(std::size_t n, Real const& f, Real const& s)
+   {
+      if(!bounded<Real>(n))
+         return std::numeric_limits<Real>::infinity();
+      Real const m(n);
+      Real const u = tools::epsilon<Real>() / 2;
+      return widen(Real(u * f + m * gamma(Real(4)) * (1 + gamma(Real(8 * m + 3))) * s));
+   }
+
+   template <class Real>
+   static Real derivative_error(std::size_t n, Real const& df, Real const& ds)
+   {
+      if(!bounded<Real>(n))
+         return std::numeric_limits<Real>::infinity();
+      Real const m(n);
+      Real const u = tools::epsilon<Real>() / 2;
+      Real const steps = m * gamma(Real(5)) + Real(n > 0 ? n - 1 : 0) * gamma(Real(4));
+      return widen(Real(u * df + steps * (1 + gamma(Real(18 * m))) * ds));
    }
 
    // p and p' at x = z, or for |z| > 1, where p could overflow, q and q' at x = 1/z, where q(w) = w^n p(1/w) has p's
-   // coefficients reversed. With them, sum |a_i| |x|^i and sum i |a_i| |x|^(i-1) of the polynomial evaluated, which
-   // bound their errors.
+   // coefficients reversed. With them, sum |a_i| |x|^i, the computed |x| and the running error sums.
    template <class Complex>
    struct local
    {
       Complex f, df, x;
-      detail::real_from_complex_t<Complex> scale, derivative_scale, modulus;
+      detail::real_from_complex_t<Complex> scale, modulus, s, ds;
       bool reversed;
    };
 
@@ -750,36 +805,55 @@ private:
    {
       using std::abs;
       using Real = detail::real_from_complex_t<Complex>;
-      auto const v = polynomial_roots_detail::compensated_horner_derivative(first, last, x);
-      Real modulus = abs(x);
-      struct sums { Real scale, derivative_scale; };
-      auto scale_step = [&modulus](sums const& t, Real const& a)
-      {
-         return sums{t.scale * modulus + abs(a), t.derivative_scale * modulus + t.scale};
-      };
-      auto const s = std::accumulate(std::make_reverse_iterator(last), std::make_reverse_iterator(first),
-                                     sums{Real(0), Real(0)}, scale_step);
-      return {v.f, v.df, x, s.scale, s.derivative_scale, modulus, reversed};
+      Real const modulus = abs(x);
+      auto const v = polynomial_roots_detail::compensated_horner_derivative(first, last, x, modulus);
+      auto scale_step = [&modulus](Real const& scale, Real const& a) { return Real(scale * modulus + abs(a)); };
+      auto const scale =
+         std::accumulate(std::make_reverse_iterator(last), std::make_reverse_iterator(first), Real(0), scale_step);
+      return {v.f, v.df, x, scale, modulus, v.s, v.ds, reversed};
    }
 
-   // The Newton inclusion radius n |p| / |p'| of inclusion_radius, with |p| floored at the compensated scheme's error
-   // (see rounding) and |p'| less its error; infinite where p' is within its error.
+   // The Newton inclusion radius n |p| / |p'|, with |p| and |p'| at their error bounds, so that the disc contains a
+   // root; infinite where p' is within its error. For |z| > 1, q was evaluated at w = fl(1/z), so the disc about 1/w
+   // is widened by |z - 1/w|.
    template <class RandomIt, class Complex>
    static auto radius(RandomIt first, RandomIt last, Complex const& z)
    {
       using std::abs;
       using Real = detail::real_from_complex_t<Complex>;
-      Real const n(degree(first, last));
-      Real const rounding_error = rounding<Real>(degree(first, last));
+      std::size_t const m = degree(first, last);
+      Real const n(m);
       auto l = at(first, last, z);
-      Real derivative = l.reversed ? Real(abs(n * l.f - l.x * l.df)) : Real(abs(l.df));
-      Real error =
-         rounding_error * (l.reversed ? Real(n * l.scale + l.modulus * l.derivative_scale) : l.derivative_scale);
+      Real const f = abs(l.f);
+      Real const df = abs(l.df);
+      Real const f_error = value_error(m, f, l.s);
+      Real const df_error = derivative_error(m, df, l.ds);
+      if(!l.reversed)
+      {
+         if(!(df > df_error))
+            return std::numeric_limits<Real>::infinity();
+         return widen(Real(n * (f + f_error) / (df - df_error)));
+      }
+      // n q - w q' is out by n B_q + |w| B_q' and its own rounding.
+      Real const derivative = abs(n * l.f - l.x * l.df);
+      Real const error = widen(Real(n * f_error + l.modulus * df_error + gamma(Real(8)) * (n * f + l.modulus * df)));
       if(!(derivative > error))
          return std::numeric_limits<Real>::infinity();
-      Real numerator =
-         (std::max)(Real(abs(l.f)), Real(rounding_error * l.scale)) * (l.reversed ? Real(abs(z)) : Real(1));
-      return Real(n * numerator / (derivative - error));
+      return widen(Real(n * (f + f_error) / (l.modulus * (derivative - error)) + offset(z, l.x, l.modulus)));
+   }
+
+   // |z - 1/w| = |z w - 1| / |w|, with z w by the error-free transformations: zero where 1/z is exact.
+   template <class Complex, class Real>
+   static Real offset(Complex const& z, Complex const& w, Real const& modulus)
+   {
+      using std::abs;
+      BOOST_MATH_NAMESPACE::detail::two_product<Real> const product;
+      polynomial_roots_detail::compensated_value<Real> const v{z.real(), z.imag(), Real(0), Real(0)};
+      auto const zw = polynomial_roots_detail::compensated_product(product, v, w.real(), w.imag());
+      Real const real = zw.value.fr - 1;
+      Complex const d(real + zw.value.gr, zw.value.fi + zw.value.gi);
+      Real const parts = abs(real) + abs(zw.value.gr) + abs(zw.value.fi) + abs(zw.value.gi) + zw.error;
+      return Real((abs(d) + gamma(Real(3)) * parts) / modulus);
    }
 };
 

@@ -59,7 +59,11 @@ to it (see [link math_toolkit.polynomial_roots.writing_a_polish Writing a polish
  [Evaluates p and p' by the compensated Horner scheme. The rounding error of each step of Horner's scheme is found
   exactly, by the error-free transformations TwoProduct and TwoSum, and is itself carried through Horner's scheme and
   added, which gives p and p' as accurately as Horner's scheme in twice the precision (Graillat and Menissier-Morain
-  for p, and Jiang et al. for p'; see the references below). The default.]]
+  for p, and Jiang et al. for p'; see the references below). Alongside them it computes proven bounds on their errors,
+  the running error bound of Cameron and Graillat for p and the same bound in dual numbers for p'. They floor the
+  residuals, stop the Aberth iteration, and widen the inclusion discs that it computes by the compensated scheme, so
+  that each of those contains a root, in binary floating point rounded to nearest without underflow or overflow. The
+  default.]]
 [[`plain_polish`]
  [Evaluates p and p' by Horner's scheme.]]
 ]
