@@ -668,7 +668,7 @@ struct lerch_impl
    static lp_result lp_euler_maclaurin(cd z, cd s, T a, T tol)
    {
       BOOST_MATH_STD_USING
-      const cd ln_z = log(z);
+      const cd ln_z = lp_log(z);
       if (!(abs(z) <= T(6) && abs(ln_z) < T(6.2) && ln_z != cd(T(0)) && abs(s) <= T(60) && a >= T(0.1) && a <= T(30)))
       {
          return lp_fail();
