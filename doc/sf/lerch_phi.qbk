@@ -22,7 +22,8 @@
 
    }} // namespaces
 
-`T` is `float`, `double` or a `long double` of at most 64 bits of mantissa. The arguments are not promoted by default; a policy with `promote_float<true>` or `promote_double<true>`
+`T` is `float`, `double` or a `long double` of at most 64 bits of mantissa or in IEEE quadruple precision (113 bits); the
+double-double `long double` of PowerPC is not supported. The arguments are not promoted by default; a policy with `promote_float<true>` or `promote_double<true>`
 evaluates in the wider type. The header requires C++17.
 
 [optional_policy]
@@ -41,7 +42,7 @@ A domain error is raised for arguments that are not finite, for `a <= 0` and for
 the range of `T`.
 
 The function does not answer everywhere: it raises an evaluation error at a point where none of its methods reaches
-the relative tolerance 0.25 [epsilon][super 0.6] (about 1e-10 for `double`, 1e-12 for an 80-bit `long double`).
+the relative tolerance 0.25 [epsilon][super 0.6] (about 1e-10 for `double`, 1e-12 for an 80-bit `long double`, 1.5e-21 in quadruple precision).
 The contour integral refuses `abs(s) > 40`, `15 < abs(s) <= 40` unless `Re s > 0` and `abs(z) <= 1.2`, and points close
 to the branch cut, `abs(arg z) < 0.05`. Such a point is answered only where another method applies: the series for
 `abs(z) < 1`, the expansion for `z` near 1, or the Euler-Maclaurin formula for `abs(z) <= 6`, `abs(s) <= 60` and

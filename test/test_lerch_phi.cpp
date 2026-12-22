@@ -161,7 +161,7 @@ int main()
    test_identities<double>();
    test_errors<float>();
    test_errors<double>();
-#if LDBL_MANT_DIG <= 64
+#if LDBL_MANT_DIG <= 64 || LDBL_MANT_DIG == 113
    test_table<long double>("long double", 105);
    test_identities<long double>();
    test_errors<long double>();
