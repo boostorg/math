@@ -20,14 +20,17 @@
 #ifndef BOOST_MATH_SPECIAL_FUNCTIONS_DETAIL_LERCH_MELLIN_BARNES_HPP
 #define BOOST_MATH_SPECIAL_FUNCTIONS_DETAIL_LERCH_MELLIN_BARNES_HPP
 
+#ifndef BOOST_MATH_BUILD_MODULE
 #include <cmath>
 #include <complex>
 #include <cstddef>
 #include <limits>
 #include <type_traits>
+#endif
 
 #include <boost/math/constants/constants.hpp>
 #include <boost/math/quadrature/gauss.hpp>
+#include <boost/math/special_functions/fpclassify.hpp>
 #include <boost/math/tools/config.hpp>
 
 BOOST_MATH_NAMESPACE_BEGIN namespace detail {
@@ -40,27 +43,27 @@ template <class T> inline T mb_pi()
 }
 template <class T> inline const T& mb_exp_lo()
 {
-   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
    static const T v = T(0.4235) * log((std::numeric_limits<T>::min)()); return v;
 }  // -300 for double
 template <class T> inline const T& mb_exp_hi()
 {
-   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
    static const T v = T(0.9158) * log((std::numeric_limits<T>::max)()); return v;
 }  //  650 for double
 template <class T> inline const T& mb_digits_ratio()
 {
-   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
    static const T v = log(std::numeric_limits<T>::epsilon()) / log(static_cast<T>(2.220446049250313e-16L)); return v;
 } // 1 for double
 template <class T> inline const T& mb_tail_switch()
 {
-   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
    static const T v = T(0.97) * (-log(std::numeric_limits<T>::epsilon())); return v;
 }  // 35 for double
 template <class T> inline const T& mb_cut()
 {
-   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
    static const T v = T(55) * mb_digits_ratio<T>(); return v;
 }  // the 55 of y_lim: exp(-55) ~ eps^1.5
 // The default tolerance: 0.25 eps^0.6 (1.03e-10 for double, which was 1e-10 before it depended on T).
@@ -73,7 +76,7 @@ template <class T> inline T lerch_default_tol()
 template <class C>
 inline C mb_integrand(const C& u, const C& s, const C& a, const C& ln_neg_z, const typename C::value_type& c)
 {
-   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
    using cd = C;
    using T = typename C::value_type;
    const T pi_y = mb_pi<T>() * u.imag();
@@ -105,7 +108,7 @@ struct mb_gl64
 template <class T>
 inline const mb_gl64<T>& mb_gauss_legendre_64()
 {
-   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
    static const mb_gl64<T> g = [] {
       mb_gl64<T> r;
       using G = quadrature::gauss<T, 64>;
@@ -137,7 +140,7 @@ using mb_result = mb_result_t<std::complex<double>>;
 template <class T>
 inline T mb_logcosh(T x)
 {
-   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
    const T ax = fabs(x);
    return ax + log1p(exp(-T(2.0) * ax)) - log(T(2));
 }
@@ -147,7 +150,7 @@ inline T mb_logcosh(T x)
 template <class C>
 inline C mb_integrand_shifted(const C& u, const C& s, const C& a, const C& ln_neg_z, const typename C::value_type& sign)
 {
-   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
    using cd = C;
    using T = typename C::value_type;
    const cd e = u * ln_neg_z - s * log(a + u) - mb_logcosh(mb_pi<T>() * u.imag());
@@ -158,7 +161,7 @@ inline C mb_integrand_shifted(const C& u, const C& s, const C& a, const C& ln_ne
 template <class C>
 inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
 {
-   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
+   using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
    using cd = C;
    using T = typename C::value_type;
    if (!(a.real() > T(0.0)))
@@ -234,7 +237,7 @@ inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
             const cd u(c, mid + half * gx[k]);
             const cd f = lever ? mb_integrand_shifted(u, s, a, ln_neg_z, lever_sign) : mb_integrand(u, s, a, ln_neg_z, c);
             const cd val = -T(0.5) * f * (gw[k] * half);
-            if (isfinite(val.real()) && isfinite(val.imag()))
+            if ((BOOST_MATH_NAMESPACE::isfinite)(val.real()) && (BOOST_MATH_NAMESPACE::isfinite)(val.imag()))
             {
                total += val;
                abs_sum += abs(val);
@@ -247,7 +250,7 @@ inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
    const auto [integral, integral_abs] = integrate(n_panels);
    const cd total = head + integral;
    const T abs_sum = head_abs + integral_abs;
-   if (!isfinite(total.real()) || !isfinite(total.imag()) || total == cd(T(0.0), T(0.0)))
+   if (!(BOOST_MATH_NAMESPACE::isfinite)(total.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(total.imag()) || total == cd(T(0.0), T(0.0)))
    {
       return {cd(0, 0), T(0.0), T(0.0), false};
    }
@@ -264,7 +267,7 @@ inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
    {
       const auto [cur_integral, abs_sum_cur] = integrate(mult * n_panels);
       const cd cur = head + cur_integral;
-      if (!isfinite(cur.real()) || !isfinite(cur.imag()) || cur == cd(T(0.0), T(0.0)))
+      if (!(BOOST_MATH_NAMESPACE::isfinite)(cur.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(cur.imag()) || cur == cd(T(0.0), T(0.0)))
       {
          return {cd(0, 0), kappa, std::numeric_limits<T>::infinity(), false};
       }
