@@ -12,9 +12,12 @@ for plots and tests.
 
 ## Hard rules
 
-1. **Provide an ULPs plot for all special function fixes.** Make it with `boost/math/tools/ulps_plot.hpp`
-   (or `ulps_heatmap.hpp`, `ulps_volume.hpp`), not with an external plotting package. Show `develop` and the
-   branch on the same axes, over every branch of the code that changed.
+1. **Provide an ULPs plot for all special function fixes, made with Boost.Math's own tools.** Use
+   `boost/math/tools/ulps_plot.hpp` (or `ulps_heatmap.hpp`, `ulps_volume.hpp`). Never generate your own plot:
+   no matplotlib, no gnuplot, no hand-written SVG, and no script that computes the errors itself. (Only the
+   output of `ulps_volume.hpp` needs a separate renderer.) Start from the recipe in
+   [CONTRIBUTING.md](CONTRIBUTING.md). Show `develop` and the branch on the same axes, over every branch of
+   the code that changed.
 2. **No double-word arithmetic unless a literature review finds no methods that can achieve the requisite
    precision in single word.** When you meet cancellation, look for a better conditioned method first. Do not
    reach for `double_word` in `boost/math/tools/compensated_arithmetic.hpp` because other headers use it. If

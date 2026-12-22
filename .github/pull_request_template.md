@@ -16,9 +16,10 @@ Fixes #
 ## Accuracy
 
 <!--
-Required for all special function fixes: an ULPs plot made with boost/math/tools/ulps_plot.hpp
-(or ulps_heatmap.hpp, ulps_volume.hpp), with develop and this branch on the same axes.
-Attach the image, and the program that made it.
+Required for all special function fixes: an ULPs plot with develop and this branch on the same axes.
+It must be made with boost/math/tools/ulps_plot.hpp (or ulps_heatmap.hpp, ulps_volume.hpp).
+Plots from matplotlib, gnuplot, or your own plotting code are not accepted.
+Attach the image, and the C++ program that made it.
 -->
 
 ULPs plot:
@@ -43,7 +44,7 @@ Write "none added", or give that review here: the methods, their references, and
 
 - [ ] I understand this change, including any part written with AI, and can explain and defend it in review.
 - [ ] No other open pull request already does this.
-- [ ] An ULPs plot is attached, or this change cannot alter the result of a special function.
+- [ ] An ULPs plot made with Boost.Math's own tools is attached, or this change cannot alter the result of a special function.
 - [ ] There is no new double-word arithmetic, or the literature review is above.
 - [ ] I opened every reference that I cite, and measured every number that I report.
 - [ ] New tests fail before this change, pass after it, and are listed in `test/Jamfile.v2`.

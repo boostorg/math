@@ -30,7 +30,7 @@ expected value.
 
 ### 1. Provide an ULPs plot for all special function fixes
 
-Use the library's own tools, so that reviewers can read and reproduce every plot the same way:
+The plot must be made with Boost.Math's own ULPs plot tools:
 
 | Arguments that vary | Header | Example |
 | --- | --- | --- |
@@ -38,7 +38,13 @@ Use the library's own tools, so that reviewers can read and reproduce every plot
 | Two | `boost/math/tools/ulps_heatmap.hpp` | [ligamma_ulps_heatmap.cpp](reporting/accuracy/ligamma_ulps_heatmap.cpp) |
 | Three | `boost/math/tools/ulps_volume.hpp` (C++23) | [hurwitz_zeta_ulps_volume.cpp](reporting/accuracy/hurwitz_zeta_ulps_volume.cpp) |
 
-The plot must:
+Do not write your own plotting code, and do not use another package such as matplotlib or gnuplot, even if the
+errors come from Boost.Math. The library's tools choose the samples, compute the errors, and draw the
+condition number envelope in one known way, so reviewers can compare and reproduce every plot. If they cannot
+show what you need, say so in the pull request instead of replacing them. The one exception is
+`ulps_volume.hpp`: it computes the errors but does not draw them, so its output needs a volume renderer.
+
+The plot must also:
 
 * show `develop` and your branch together, on the same axes and with the same samples;
 * cover the inputs that were wrong, and every branch of the implementation that you changed. Use several
