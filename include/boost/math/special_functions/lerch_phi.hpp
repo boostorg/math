@@ -3,52 +3,21 @@
 //  Boost Software License, Version 1.0. (See accompanying file
 //  LICENSE_1_0.txt or copy at http://www.boost.org/LICENSE_1_0.txt)
 
-// The Lerch transcendent Phi(z, s, a) = sum_{k >= 0} z^k (a + k)^(-s), for complex z and s and Re(a) > 0 (complex
-// a, 17 December 2026: the selector tries direct, erdelyi, uniform_ml, mellin_barnes and inversion_general for it,
-// checked against Arb - lerch_phi_native_complex_a_arb_result.txt and lerch_phi_native_complex_a_large_result.txt;
-// only inversion (a = 1) is real-a by nature), and the polylogarithm Li_s(z) = z Phi(z, s, 1), in C++17, with no
-// double-word arithmetic anywhere, following Boost.Math PR #1722 removing it from hurwitz_zeta.
+// The Lerch transcendent Phi(z, s, a) = sum_{k >= 0} z^k (a + k)^(-s), continued analytically off the unit disc, and the
+// polylogarithm Li_s(z) = z Phi(z, s, 1), in C++17, in the arithmetic of the type itself. A selector chooses between:
 //
-// The engine (lerch_impl<C>, with lerch_mellin_barnes.hpp) is generic on the complex type C, with T = C::value_type: every
-// tuned constant is the one found for double or is scaled with the epsilon of T (the default tolerance is 0.25 eps^0.6,
-// 1.03e-10 for double), the nodes of the quadrature come from boost::math::quadrature::gauss<T, 64>, and the mathematical
-// functions are called unqualified (found by argument-dependent lookup, so that cpp_complex_N works). Measured against Arb
-// (lerch_phi_native_typed_result.txt): double, an x87 long double, and float (evaluated in double and rounded by lerch_phi<float>)
-// on 360 points each, none above the tolerance; cpp_complex_50 on 36 points, none above, and cpp_complex_100 on 18, none above
-// but mellin_barnes is not calibrated for it and refuses. The comments below describe the double version, where the
-// numbers quoted were measured. A selector chooses between:
+//    direct              the defining series, abs(z) < 1
+//    erdelyi             the expansion in ln z with Hurwitz zeta coefficients, abs(z - 1) <= 0.45 and abs(a ln z) <= 2
+//                        (Erdelyi et al., Higher Transcendental Functions, vol. 1, 1953, section 1.11)
+//    uniform_ml          a uniform expansion for large a, abs(a) >= 250 and abs(s) <= 0.25 abs(a), with an
+//                        Euler-Maclaurin correction of its tail
+//    mellin_barnes       a contour integral (detail/lerch_mellin_barnes.hpp)
+//    inversion           the polylogarithm for abs(z) > 1, from Li_s(1/z) and the Hurwitz zeta function
+//    inversion_general   Phi for a != 1 and abs(z) > 1: a is reduced to 0 < Re(a) <= 1 by the recurrence, then two contour
+//                        integrals with arguments on the unit circle (for real a) are multiplied by Gamma(1 - s)
 //
-//   direct             the defining series, abs(z) < 1 (17 December 2026: raised from 0.72, an engineering       (plain double)
-//                      limit, not this series's true convergence radius - see lp_direct below; complex a
-//                      needed no change beyond the signature, (a+k)^(-s) was already std::complex)
-//   erdelyi            an expansion in ln z, abs(z - 1) <= 0.45 and abs(a ln z) <= 2, with the        (plain double,
-//                      native complex hurwitz_zeta, lgamma and digamma of #1722 for its coefficients   #1722's native
-//                      (replacing this file's own double-word complex gamma and the old hz_zeta);      hurwitz_zeta)
-//                      complex a needed no change beyond the signature either, for the same reason
-//   uniform_ml         a uniform expansion for large a, abs(a) >= 250, abs(s) <= 0.25 abs(a) (from        (plain double)
-//                      lerch_phi.hpp - this branch was already plain double, with its tail closed by
-//                      an Euler-Maclaurin correction instead of a cruder truncated sum)
-//   mellin_barnes      a Mellin-Barnes contour integral (lerch_mellin_barnes.hpp), replacing hasse_dd  (plain double)
-//                      - complex a is supported, also for abs(z) > 1.05 (a guard there rested on a wrong
-//                      mpmath reference and was removed after a C++ run against Arb)
-//   inversion          the polylogarithm (a = 1) for abs(z) > 1, Li_s(z) from Li_s(1/z) and the        (plain double,
-//                      native complex hurwitz_zeta and tgamma of a complex second argument              #1722's native
-//                                                                                                       hurwitz_zeta
-//                                                                                                       + complex_gamma)
-//   inversion_general  Phi(z, s, a) for a != 1, abs(z) > 1 (lerch_inversion_general.py): reduces a to   (plain double,
-//                      (0, 1] by the recurrence, then two mellin_barnes evaluations on abs(z) = 1 with  mellin_barnes +
-//                      a complex second argument, times Gamma(1-s) (boost::math::lgamma of the complex   boost::math::lgamma)
-//                      gamma functions of Boost) - mellin_barnes answers exactly this case (abs(z) = 1)
-//
-// What this file still lacks against lerch_phi.hpp: the polylogarithm branches vepstas and euler_maclaurin, both
-// double-word (not yet rewritten in plain double here); erdelyi and the two inversion branches needed their own
-// Re(s) < 0 corner too, not checked here beyond what the blind benchmark happens to sample.
-//
-// The Hurwitz zeta function, tgamma, lgamma and digamma of complex arguments are those of Boost.Math
-// (hurwitz_zeta.hpp and complex_gamma.hpp, boostorg/math#1722), called through lp_hzeta, lp_tgamma, lp_lgamma and lp_digamma
-// with a policy that returns NaN instead of throwing; there is no copy of them in this file. The constants pi and Euler's
-// constant are those of boost::math::constants, and the nodes of the quadrature of lerch_mellin_barnes.hpp those of
-// boost::math::quadrature::gauss<T, 64>. The header does not compile without Boost.Math.
+// Each branch returns a value with an estimate of its relative error, or refuses. A value is returned only when the estimate is
+// within the tolerance, 0.25 eps^0.6 (1.0e-10 for double). float is evaluated in double and rounded.
 
 #ifndef BOOST_MATH_SPECIAL_FUNCTIONS_LERCH_PHI_HPP
 #define BOOST_MATH_SPECIAL_FUNCTIONS_LERCH_PHI_HPP
@@ -91,7 +60,7 @@ struct lerch_impl
    using cd = C;
    using T = typename C::value_type;
    using lp_result = lp_result_t<C>;
-   // pi and Euler's constant to the precision of T (Boost.Math constants when Boost is there)
+   // pi and Euler's constant to the precision of T
    static T lp_pi_f()
    {
       using std::abs; using std::ceil; using std::exp; using std::fabs; using std::floor; using std::isfinite; using std::lround; using std::log; using std::log1p; using std::pow; using std::round; using std::sin; using std::sqrt;
@@ -111,12 +80,8 @@ struct lerch_impl
       return {cd(std::numeric_limits<T>::quiet_NaN(), std::numeric_limits<T>::quiet_NaN()), std::numeric_limits<T>::infinity(), std::numeric_limits<T>::infinity(), 0, 0, false};
    }
 
-   // Boost's default policy throws (evaluation_error) when a function cannot converge, a pole is hit,
-   // or a domain check fails, instead of returning NaN - this crashed test_lerch_phi_native_near_one.cpp partway
-   // through its 18,648 points (17 December 2026: boost::math::hurwitz_zeta<T> threw "did not converge" on one
-   // of them, killing the whole run after only 5,435 lines). All four calls below use an ignore_error policy
-   // instead, as Nick Thompson's own reporting/accuracy tools do, plus a try/catch as a second line of defence (a
-   // stray throw from anywhere else in these should become a failed branch here, not a crashed benchmark).
+   // The functions of Boost.Math are called with a policy that ignores errors, so that a failure gives a NaN and the branch
+   // refuses instead of throwing; the try block catches what is left.
    using lp_policy = policies::policy<
        policies::evaluation_error<policies::ignore_error>,
        policies::domain_error<policies::ignore_error>,
@@ -176,13 +141,7 @@ struct lerch_impl
    }
 
    // ---------------------------------------------------------------------------
-   // direct: the defining series. lerch_phi.hpp tried this only for abs(z) <= 0.72 and 600 terms; the series itself
-   // converges for any abs(z) < 1 (any s, a), just more slowly as abs(z) -> 1, so the limit was an engineering
-   // choice, not a convergence radius. Checked (17 December 2026) on the near-|z|=1 map's hardest points, real z
-   // close to 1 (where mellin_barnes refuses outright: arg(-z) = pi exactly there, margin = 0, for any real z > 0,
-   // not just the true branch cut z >= 1): all converge, at machine precision, in at most ~1,650 terms (a
-   // millisecond or less). The real branch cut (z real, z >= 1) is excluded earlier in lp_phi, unconditionally -
-   // this does not change the convergence domain, only how many terms it costs to reach it.
+   // direct: the defining series. It converges for every abs(z) < 1, more slowly as abs(z) -> 1.
    // ---------------------------------------------------------------------------
    static lp_result lp_direct(cd z, cd s, cd a)
    {
@@ -221,8 +180,7 @@ struct lerch_impl
    }
 
    // ---------------------------------------------------------------------------
-   // erdelyi: an expansion in ln z, abs(z - 1) <= 0.45 and abs(a ln z) <= 2. Ported from lerch_phi.hpp's lp_erdelyi,
-   // replacing its own T-word hz_zeta/hz_cgamma with lp_hzeta/lp_tgamma/lp_digamma above.
+   // erdelyi: the expansion in ln z, for abs(z - 1) <= 0.45 and abs(a ln z) <= 2.
    // ---------------------------------------------------------------------------
    static lp_result lp_erdelyi(cd z, cd s, cd a)
    {
@@ -295,10 +253,8 @@ struct lerch_impl
    }
 
    // ---------------------------------------------------------------------------
-   // uniform_ml: a uniform expansion for large a (abs(a) >= 250, abs(s) <= 0.25 abs(a)), with its tail closed by an
-   // Euler-Maclaurin correction. From lerch_phi.hpp's lp_eulerian_scaled_ml and lp_uniform_ml - already plain T.
-   // a is complex (Re a > 0) since 17 December 2026: the expansion is in powers of 1/a with mu = s/a, and every use of a
-   // below is an analytic function of a. The domain is abs(a) >= 250, abs(s) <= 0.25 abs(a) (it was a >= 250 for real a).
+   // uniform_ml: a uniform expansion in powers of 1/a with mu = s/a, its tail closed by an Euler-Maclaurin correction, for
+   // abs(a) >= 250 and abs(s) <= 0.25 abs(a).
    // ---------------------------------------------------------------------------
    static cd lp_eulerian_scaled_ml(int k, cd w, int jmax)
    {
@@ -381,8 +337,7 @@ struct lerch_impl
    }
 
    // ---------------------------------------------------------------------------
-   // mellin_barnes wrapper: branch 3, replacing hasse_dd. Complex a is supported by lerch_mellin_barnes itself (with
-   // its own abs(z) <= 1.05 guard for complex a - see lerch_mellin_barnes.hpp).
+   // mellin_barnes: the contour integral of detail/lerch_mellin_barnes.hpp.
    // ---------------------------------------------------------------------------
    static lp_result lp_mellin_barnes(cd z, cd s, cd a)
    {
@@ -396,8 +351,7 @@ struct lerch_impl
    }
 
    // ---------------------------------------------------------------------------
-   // inversion: the polylogarithm (a = 1), abs(z) > 1, from Li_s(1/z) and the native Hurwitz zeta of a complex
-   // second argument. Ported from lerch_phi.hpp's lp_inversion, replacing hz_zeta/hz_cgamma with lp_hzeta/lp_tgamma.
+   // inversion: the polylogarithm (a = 1) for abs(z) > 1, from Li_s(1/z) and the Hurwitz zeta of a complex second argument.
    // ---------------------------------------------------------------------------
    static lp_result lp_inversion(cd s, cd z, T tol)
    {
@@ -433,17 +387,13 @@ struct lerch_impl
          return lp_fail();
       }
       const T kappa = (abs(big_a) + abs(big_b)) / abs(total);
-      // the old hz_zeta returned its own error estimate (zt.error, used here before); boost::math::hurwitz_zeta does
-      // not - it refuses (NaN) once its own estimate is above its internal 1e-10 tolerance, already checked above,
-      // so 1e-10 here stands in for that bound rather than a tighter, point-specific estimate.
+      // hurwitz_zeta returns a value only when its own estimate is within 1e-10, so that 1e-10 is used here as the bound.
       const T est = lp_eps_f() * kappa * (T(6.0) + T(3.0) * abs(s)) + sub.est * abs(big_a) / abs(total) + tol * abs(big_b) / abs(total);
       return {total, est, kappa, sub.terms, 5, true};
    }
 
    // ---------------------------------------------------------------------------
-   // inversion_general: Phi(z, s, a) for a != 1 (Re a > 0, complex since 17 December 2026), abs(z) > 1. Ported from lerch_inversion_general.py
-   // (itself a port of lerch_inversion_check.py, verified against Arb there), using lp_mellin_barnes in place of
-   // Arb/scipy for the two abs(z) = 1, complex-a-argument evaluations and lp_tgamma for Gamma(1 - s).
+   // inversion_general: Phi(z, s, a) for abs(z) > 1, from two contour integrals and Gamma(1 - s).
    // ---------------------------------------------------------------------------
    static lp_result lp_inversion_general(cd z, cd s, cd a, T tol)
    {
@@ -471,13 +421,8 @@ struct lerch_impl
       {
          return lp_fail();
       }
-      // pref = Gamma(1-s) / (2 pi)^(1-s) * z^(-a_red), combined in log space: computing Gamma(1-s) and (2 pi)^(1-s)
-      // separately (as this did before 17 December 2026) can overflow or underflow either one on its own even when
-      // their ratio is a perfectly ordinary number - found on 3 of the blind benchmark's large_a points (Re(s) up
-      // to 99, a up to 330), where Gamma(1-s) and (2 pi)^(1-s) are both far outside T's range individually
-      // (Re(1-s) down to -98), giving a confidently wrong answer (kappa and est both looked fine) instead of the
-      // ~1e-211 to 1e-250 true value. lp_lgamma is exp(lgamma(z)) = tgamma(z) exactly (same magnitude and a
-      // consistent phase - a multiple of 2 pi i in the log does not survive the exponential).
+      // pref = Gamma(1 - s) / (2 pi)^(1 - s) * z^(-a_red) is formed in log space: the factors can overflow or underflow on their
+      // own when the product is an ordinary number.
       const cd log_pref = lp_lgamma(one_minus_s) - one_minus_s * log(T(2.0) * lp_pi_f()) - a_red * ln_z;
       if (!isfinite(log_pref.real()) || !isfinite(log_pref.imag()))
       {
@@ -528,9 +473,7 @@ struct lerch_impl
       }
       const cd phi_red = t1 + t2;
       const cd value = inv_z_pow * phi_red - shift_sub;
-      // value itself must be checked before kappa: if an intermediate overflowed (seen 17 December 2026 on 3 of the
-      // blind benchmark's large_a points, where a needs hundreds of reduction steps), abs(value) can be inf, making
-      // tot_abs / abs(value) look like a small, finite (wrong) kappa instead of flagging the real problem.
+      // The value is checked before kappa: after an overflow abs(value) is infinite and kappa would look small.
       if (!isfinite(value.real()) || !isfinite(value.imag()))
       {
          return lp_fail();
@@ -541,22 +484,15 @@ struct lerch_impl
       {
          return lp_fail();
       }
-      // Complex a (17 December 2026): the formula holds (40 of 40 against Arb with Arb for the two sub-evaluations, worst
-      // 1.5e-12), but there the two sub-evaluations are at abs(z_m) = exp(2 pi Im a) and its inverse, not on abs(z) = 1,
-      // and the answer inherits their error times kappa. On two seeds of 300 points (a: Re in [0.15, 12], Im in [-3, 3],
-      // Arb at 300 bits) every answer above 1e-10 had kappa > 30 or a sub-evaluation whose own kappa was above 7.7e4;
-      // these two limits (30 and 1e4) were chosen on the first seed and gave 0 above 1e-10 on the second as well (158
-      // answered, worst 1.9e-11). Real a keeps its own limit above, unchanged.
+      // For complex a the two integrals are at abs(z_m) = exp(2 pi Im a) and its inverse, off the unit circle, and the result
+      // inherits their error times kappa: the limits kappa <= 30 and sub-call kappa <= 1e4 were set by measurement.
       const bool complex_a = a.imag() != T(0.0);
       if (complex_a && (kappa > T(30.0) || sub_kappa > T(1e4)))
       {
          return lp_fail();
       }
-      // est: a flat lp_eps_f() * kappa * 8 (8 has no derivation - a round safety factor, not fit to data), and it does not
-      // separately account for the error of the two lp_mellin_barnes evaluations above (R1.est, R2.est, dropped here)
-      // the way lp_inversion's est does for its own sub-call. lerch_inversion_general.py itself returns no est at
-      // all (just value and kappa); this is only what the lp_result struct needs for the selector's own tol
-      // comparison, not yet checked against the blind benchmark for whether it is a safe bound - a gap to close.
+      // The estimate is a multiple of epsilon times the cancellation index; the factor 8 is a safety margin, and the errors of
+      // the two integrals are not added to it.
       T est = lp_eps_f() * kappa * T(8.0);
       if (complex_a)
       {
@@ -570,10 +506,7 @@ struct lerch_impl
    }
 
    // ---------------------------------------------------------------------------
-   // the selector: Phi(z, s, a), Re(a) > 0. a complex (17 December 2026): direct and erdelyi generalize with no
-   // change beyond their own signature (see their own comments above), and mellin_barnes already did; uniform_ml and
-   // inversion_general were rewritten for a complex a (their own comments above) and are tried after them. inversion
-   // (a = 1) is real by nature and is not tried for a complex a.
+   // The selector: Phi(z, s, a) with Re(a) > 0. inversion (a = 1) is tried for a real a only.
    // ---------------------------------------------------------------------------
    static lp_result lp_phi(cd z, cd s, cd a, T tol)
    {
@@ -600,15 +533,6 @@ struct lerch_impl
       };
       if (a.imag() != T(0.0))
       {
-         // uniform_ml (abs(a) >= 250) is tried before mellin_barnes, as for real a below: lp_uniform_ml takes a complex a since
-         // 17 December 2026 (Python prototype against Arb at 800 bits: 235 of 235 answered, worst 6.2e-13).
-         // direct generalizes to complex a with no change beyond its own signature (17 December 2026) - checked
-         // clean against mpmath, 60/60, worst 7.3e-13.
-         //
-         // lp_erdelyi was extended the same way (signature only; it already used the PR's native complex
-         // hurwitz_zeta, lgamma and digamma). It was held back for a few hours on 17 December 2026 because 4 of 60
-         // points disagreed with mpmath.lerchphi - a reference error, mpmath is wrong for abs(z) > 1 with complex a;
-         // checked against Arb in Python and in C++, see lerch_phi_native_complex_a_arb_result.txt.
          if (abs(z) < T(1.0) && consider(lp_direct(z, s, a)))
          {
             return best;
@@ -647,17 +571,12 @@ struct lerch_impl
       {
          return best;
       }
-      // uniform_ml first when a >= 250: it is this branch's own tested ground (clean on the blind benchmark's
-      // large_a domain, worst 6.66e-14), whereas mellin_barnes was never tested past a = 20 and was found wrong
-      // there (17 December 2026: 9 of 388 large_a points above tol, worst 7.74e-8) - not just imprecise, outside
-      // where its own kappa/nested-grid check can be trusted.
+      // uniform_ml comes first for large a: the contour integral is not reliable there.
       if (a.real() >= T(250.0) && abs(s) <= T(0.25) * a.real() && consider(lp_uniform_ml(z, s, a)))
       {
          return best;
       }
-      // no pre-filter here otherwise: lerch_mellin_barnes already refuses (NaN) outside the ranges it is checked
-      // for, including its own abs(z) > 1.05 + a.imag() != 0 guard - letting it try for any abs(z) is what gives it
-      // the abs(z) in [1.01, 3.0], real-a coverage already measured (58/60), not just abs(z) <= 1.05.
+      // No filter here: lerch_mellin_barnes refuses the arguments that it is not accurate for.
       if (consider(lp_mellin_barnes(z, s, a)))
       {
          return best;
@@ -777,9 +696,8 @@ bool lerch_domain(const std::complex<T>& z, const std::complex<T>& s, const T& a
    return true;
 }
 
-// Phi(z, s, a) for a complex type with Re(a) > 0: the function of the pull request that takes a real a calls it with a zero imaginary
-// part, and a later one will take a complex a through it. T is float, double or an x87 long double (more digits than that, and the
-// Boost.Multiprecision types, are not measured: see the comments above); float is evaluated in double.
+// Phi(z, s, a) for a complex type with Re(a) > 0; the public function, with a real a, calls it with a zero imaginary part.
+// T is float, double or an x87 long double; float is evaluated in double.
 template <class T, class Policy>
 std::complex<T> lerch_phi_c(const std::complex<T>& z, const std::complex<T>& s, const std::complex<T>& a, const Policy& pol)
 {
@@ -844,11 +762,11 @@ std::complex<T> lerch_polylog_c(const std::complex<T>& s, const std::complex<T>&
 } // namespace detail
 
 // ---------------------------------------------------------------------------
-// The Lerch transcendent Phi(z, s, a) = sum_{k >= 0} z^k (a + k)^(-s) for complex z and s and a real a > 0 (the function continued
-// analytically off the unit disc, with the branch cut on the real z >= 1), and the polylogarithm Li_s(z) = z Phi(z, s, 1). T is float,
-// double or long double. The errors are those of the policy: a domain error for z or s that are not finite, a <= 0 and z a real number
-// >= 1; an evaluation error where no method of the function reaches its tolerance (0.25 eps^0.6, 1.0e-10 for double; the points that
-// are refused are listed in the documentation of the project); an overflow or underflow error where the value is beyond the range of T.
+// The Lerch transcendent Phi(z, s, a) = sum_{k >= 0} z^k (a + k)^(-s) for complex z and s and a real a > 0, continued
+// analytically off the unit disc with the branch cut on the real z >= 1, and the polylogarithm Li_s(z) = z Phi(z, s, 1).
+// T is float, double or long double. The errors are those of the policy: a domain error for z or s that are not finite,
+// a <= 0 and a real z >= 1; an evaluation error where no method reaches the tolerance 0.25 eps^0.6 (1.0e-10 for double);
+// an overflow or underflow error where the value is beyond the range of T.
 // ---------------------------------------------------------------------------
 BOOST_MATH_EXPORT template <class T, class Policy>
 std::complex<T> lerch_phi(const std::complex<T>& z, const std::complex<T>& s, const T& a, const Policy& pol)
