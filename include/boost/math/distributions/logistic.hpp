@@ -205,13 +205,14 @@ BOOST_MATH_NAMESPACE_BEGIN
        }
        BOOST_MATH_STD_USING
        RealType power = (location - x) / scale;
+       // Past here exp(power) overflows, and log1p(exp(power)) rounds to power:
        if(power > tools::log_max_value<RealType>())
        {
-          return 0;
-       }
-       if(power < -tools::log_max_value<RealType>())
-       {
-          return 1;
+          if(power > tools::max_value<RealType>())
+          {
+             return -policies::raise_overflow_error<RealType>(function, nullptr, Policy());
+          }
+          return -power;
        }
 
        return -log1p(exp(power));
@@ -305,10 +306,15 @@ BOOST_MATH_NAMESPACE_BEGIN
           return result;
        }
        RealType power = (x - location) / scale;
+       // Past here exp(power) overflows, and log1p(exp(power)) rounds to power:
        if(power > tools::log_max_value<RealType>())
-          return 0;
-       if(power < -tools::log_max_value<RealType>())
-          return 1;
+       {
+          if(power > tools::max_value<RealType>())
+          {
+             return -policies::raise_overflow_error<RealType>(function, nullptr, Policy());
+          }
+          return -power;
+       }
        
        return -log1p(exp(power));
     }  
