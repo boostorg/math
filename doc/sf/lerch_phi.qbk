@@ -83,7 +83,7 @@ below the tolerance.
 
 With Multiprecision, on 260 points (`abs(s)` up to 100, near `z = 1` and the polylogarithm included): 260 are answered with
 50 digits and 259 in quadruple precision, none above the tolerance. The time grows quickly with the precision: the median
-is some milliseconds, and a point that needs the contour integral takes up to a minute with 50 digits.
+is some milliseconds, and a point that needs the contour integral takes up to 6 s with 50 digits and 35 s with 100.
 
 [h4 Implementation]
 
