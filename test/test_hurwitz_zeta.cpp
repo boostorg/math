@@ -23,6 +23,10 @@
 #include <boost/multiprecision/cpp_bin_float.hpp>
 #include <boost/multiprecision/cpp_complex.hpp>
 
+#if __has_include(<stdfloat>)
+#  include <stdfloat>
+#endif
+
 #include "hurwitz_zeta_mp_data.ipp"
 
 using boost::math::hurwitz_zeta;
@@ -448,6 +452,46 @@ void test_single_precision_false_convergence()
    std::cout << "single precision false convergence: answered " << answered << " of " << sizeof(data) / sizeof(data[0]) << "\n";
 }
 
+// std::float32_t (C++23): the function works for the single precision types of <stdfloat>, with real and with complex arguments, and a value
+// that is returned is within the refusal threshold sqrt(eps). The values are from Arb. The last-but-one row is a point of the test above.
+void test_float32_t()
+{
+#ifdef __STDCPP_FLOAT32_T__
+   using T = std::float32_t;
+   using C = std::complex<T>;
+   struct row { T re_s, im_s, re_a, im_a; double re, im; };
+   static const row data[] = {
+      {-3.5f, 0.0f, 0.7f, 0.0f, -0.0053117853278071636, 0},
+      {-28.2f, 0.0f, 1.006f, 0.0f, -1605766.1332745303, 0},
+      {-5.0f, 0.0f, 1.2f, 0.0f, -0.0014722539682539689, 0},
+      {-28.20272445678711f, 8.079463958740234f, 1.0059887170791626f, 0.0f, -141142540953.70663, 278605713947.42767},
+      {-5.0f, 3.0f, 1.2f, 0.5f, -1.4726605941000468, 1.3817674203668178},
+   };
+   const double threshold = std::sqrt(static_cast<double>(std::numeric_limits<T>::epsilon()));
+   int answered = 0;
+   for (const row& r : data)
+   {
+      const C v = hurwitz_zeta(C(r.re_s, r.im_s), C(r.re_a, r.im_a), ignore_all());
+      if ((boost::math::isnan)(v.real()) || (boost::math::isnan)(v.imag()))
+      {
+         continue;
+      }
+      ++answered;
+      const std::complex<double> ref(r.re, r.im);
+      CHECK_LE(std::abs(std::complex<double>(static_cast<double>(v.real()), static_cast<double>(v.imag())) - ref) / std::abs(ref), threshold);
+      if (r.im_s == 0 && r.im_a == 0)
+      {
+         const T x = hurwitz_zeta(r.re_s, r.re_a, ignore_all());
+         if (!(boost::math::isnan)(x))
+         {
+            CHECK_LE(std::fabs(static_cast<double>(x) - r.re) / std::fabs(r.re), threshold);
+         }
+      }
+   }
+   CHECK_GE(answered, 3);
+#endif
+}
+
 // the plain complex struct used where a real multiprecision type has no complex type of Multiprecision (#1732): an infinite part gives an
 // infinite modulus and the logarithm of an infinite number is infinite, as for std::complex (inf / inf would give a NaN)
 void test_plain_complex_infinities()
@@ -493,6 +537,7 @@ int main()
    test_plain_complex_infinities();
    test_hurwitz_formula_all();
    test_single_precision_false_convergence();
+   test_float32_t();
    test_identities<double>();
    test_identities<boost::multiprecision::cpp_bin_float_50>();
    test_errors();
