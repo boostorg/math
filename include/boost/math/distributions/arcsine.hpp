@@ -226,42 +226,30 @@ BOOST_MATH_NAMESPACE_BEGIN
       BOOST_MATH_GPU_ENABLED inline RealType arcsine_quantile( const RealType p, const RealType x_min, const RealType x_max)
       {
         BOOST_MATH_STD_USING
-        // Special cases:
-        if (p == 0)
-        {
-          return 0;
-        }
-        if (p == 1)
-        {
-          return 1;
-        }
         using BOOST_MATH_NAMESPACE::constants::half_pi;
-        RealType sin2hpip = sin(half_pi<RealType>() * p);
-        RealType sin2hpip2 = sin2hpip * sin2hpip;
-        return -x_min * sin2hpip2 + x_min + x_max * sin2hpip2;
+        // Work from the nearer end of the support, so that the result does not cancel when that end is
+        // at or near zero, and p = 0 and p = 1 give exactly x_min and x_max. 1 - p is exact for p > 1/2.
+        if (p <= RealType(0.5f))
+        {
+          const RealType s = sin(half_pi<RealType>() * p);
+          return x_min + (x_max - x_min) * s * s;
+        }
+        const RealType s = sin(half_pi<RealType>() * (1 - p));
+        return x_max - (x_max - x_min) * s * s;
       }
       template <class RealType>
       BOOST_MATH_GPU_ENABLED inline RealType arcsine_cquantile(const RealType q, const RealType x_min, const RealType x_max)
       {
         BOOST_MATH_STD_USING
-        // Special cases:
-        if (q == 1)
-        {
-          return 0;
-        }
-        if (q == 0)
-        {
-          return 1;
-        }
-        // Naive RealType p = 1 - q; result = sin(half_pi<RealType>() * p); loses accuracy, so use a cos alternative instead.
-        //result = cos(half_pi<RealType>() * q); // for arcsine(0,1)
-        //result = result * result;
-        // For generalized arcsine:
         using BOOST_MATH_NAMESPACE::constants::half_pi;
-        // cos(pi q / 2) = sin(pi (1 - q) / 2), and 1 - q is exact for q > 1/2, where the cosine would cancel:
-        RealType cos2hpip = q > RealType(0.5f) ? RealType(sin(half_pi<RealType>() * (1 - q))) : RealType(cos(half_pi<RealType>() * q));
-        RealType cos2hpip2 = cos2hpip * cos2hpip;
-        return -x_min * cos2hpip2 + x_min + x_max * cos2hpip2;
+        // As arcsine_quantile with the two ends swapped: small q is near x_max.
+        if (q <= RealType(0.5f))
+        {
+          const RealType s = sin(half_pi<RealType>() * q);
+          return x_max - (x_max - x_min) * s * s;
+        }
+        const RealType s = sin(half_pi<RealType>() * (1 - q));
+        return x_min + (x_max - x_min) * s * s;
       }
     } // namespace arcsine_detail
 
