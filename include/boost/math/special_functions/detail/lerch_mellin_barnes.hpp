@@ -247,6 +247,57 @@ inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
    const T step = lever ? T(4.0) * pow(abs(s) / T(10.0), T(2.0) / T(3.0)) : T(4.0);
    const int n_panels = (std::max)(16, (std::min)(256 * lerch_limit_scale<T>(), static_cast<int>(ceil((T(2.0) * y_lim) / step))));
 
+   // Above 64 bits: the trapezoidal rule, which converges exponentially on a line where the integrand is analytic and decays. A
+   // halving of the step keeps the nodes already summed, while a finer grid of Gauss panels computes all of them again.
+   if (std::numeric_limits<T>::digits > 64)
+   {
+      T node_abs = T(0.0);
+      const auto value_at = [&](const T& y) {
+         const cd u(c, y);
+         const cd f = lever ? mb_integrand_shifted(u, s, a, ln_neg_z, lever_sign) : mb_integrand(u, s, a, ln_neg_z, c);
+         const cd val = -T(0.5) * f;
+         if (!((BOOST_MATH_NAMESPACE::isfinite)(val.real()) && (BOOST_MATH_NAMESPACE::isfinite)(val.imag())))
+         {
+            return cd(T(0.0), T(0.0));
+         }
+         node_abs += abs(val);
+         return val;
+      };
+      int n = (std::max)(64, static_cast<int>(ceil(T(4.0) * y_lim)));
+      T h = T(2.0) * y_lim / n;
+      cd sum(T(0.0), T(0.0));
+      for (int k = 0; k <= n; ++k)
+      {
+         sum += value_at(-y_lim + k * h);
+      }
+      cd prev = head + h * sum;
+      T disagree = std::numeric_limits<T>::infinity(), kappa_t = T(0.0);
+      for (int level = 0; level < 7; ++level)
+      {
+         for (int k = 0; k < n; ++k)
+         {
+            sum += value_at(-y_lim + (k + T(0.5)) * h);
+         }
+         n *= 2;
+         h /= T(2.0);
+         const cd cur = head + h * sum;
+         if (!(BOOST_MATH_NAMESPACE::isfinite)(cur.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(cur.imag()) || cur == cd(T(0.0), T(0.0)))
+         {
+            return {cd(0, 0), T(0.0), T(0.0), false};
+         }
+         kappa_t = (head_abs + h * node_abs) / abs(cur);
+         disagree = abs(prev - cur) / abs(cur);
+         if (disagree <= lerch_default_tol<T>())
+         {
+            const cd f_hi = lever ? mb_integrand_shifted(cd(c, y_lim), s, a, ln_neg_z, lever_sign) : mb_integrand(cd(c, y_lim), s, a, ln_neg_z, c);
+            const cd f_lo = lever ? mb_integrand_shifted(cd(c, -y_lim), s, a, ln_neg_z, lever_sign) : mb_integrand(cd(c, -y_lim), s, a, ln_neg_z, c);
+            return {cur, kappa_t, (abs(f_hi) + abs(f_lo)) * (T(2.0) * y_lim / n_panels) / abs(cur), true};
+         }
+         prev = cur;
+      }
+      return {cd(0, 0), kappa_t, disagree, false};
+   }
+
    const mb_gl64<T>& gl = mb_gauss_legendre_64<T>();
    const T* gx = gl.x;
    const T* gw = gl.w;
