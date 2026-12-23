@@ -102,6 +102,11 @@ and /s/ is its standard deviation.
 [[logpdf][log(pdf) = -log(s) - log(2*[pi])/2 - (x-mean)[super 2]/(2*s[super 2]) ]]
 [[cdf][Using the relation: p = 0.5 * __erfc(-(x-m)/(s*sqrt(2))) ]]
 [[cdf complement][Using the relation: q = 0.5 * __erfc((x-m)/(s*sqrt(2))) ]]
+[[logcdf][With z = (m-x)/s:
+log1p(-0.5 * __erfc(-z/sqrt(2))) for z < 0,
+log(0.5 * __erfc(z/sqrt(2))) for z >= 0,
+and once z[super 2]/2 >= log(max_value)/2, well before __erfc underflows, [link math_toolkit.sf_gamma.igamma lgamma_q](0.5, z[super 2]/2) - log(2) ]]
+[[logcdf complement][As logcdf, but with z = (x-m)/s ]]
 [[quantile][Using the relation: x = m - s * sqrt(2) * __erfc_inv(2*p)]]
 [[quantile from the complement][Using the relation: x = m + s * sqrt(2) * __erfc_inv(2*p)]]
 [[mean and standard deviation][The same as `dist.mean()` and `dist.standard_deviation()`]]

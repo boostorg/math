@@ -139,6 +139,8 @@ void test_spots(RealType)
     BOOST_MATH_CHECK_THROW(pdf(N01, +std::numeric_limits<RealType>::quiet_NaN()), std::domain_error); // x = NaN
     BOOST_MATH_CHECK_THROW(logpdf(N01, +std::numeric_limits<RealType>::quiet_NaN()), std::domain_error); // x = NaN
     BOOST_MATH_CHECK_THROW(cdf(N01, +std::numeric_limits<RealType>::quiet_NaN()), std::domain_error); // x = NaN
+    BOOST_MATH_CHECK_THROW(logcdf(N01, +std::numeric_limits<RealType>::quiet_NaN()), std::domain_error); // x = NaN
+    BOOST_MATH_CHECK_THROW(logcdf(complement(N01, +std::numeric_limits<RealType>::quiet_NaN())), std::domain_error); // x = NaN
     BOOST_MATH_CHECK_THROW(cdf(complement(N01, +std::numeric_limits<RealType>::quiet_NaN())), std::domain_error); // x = + infinity
     BOOST_MATH_CHECK_THROW(quantile(N01, +std::numeric_limits<RealType>::quiet_NaN()), std::domain_error); // p = + infinity
     BOOST_MATH_CHECK_THROW(quantile(complement(N01, +std::numeric_limits<RealType>::quiet_NaN())), std::domain_error); // p = + infinity
@@ -253,6 +255,26 @@ void test_spots(RealType)
    tolerance = temp_tol;
 
    //
+   // Tests for logcdf, where cdf underflows and where it doesn't. References: mpmath at 80 digits
+   //
+   const RealType log_tails[][2] = {
+      { static_cast<RealType>(1), static_cast<RealType>(-1.841021645009263505770783073232529021548L) },
+      { static_cast<RealType>(9), static_cast<RealType>(-43.62814911333211549678905201341288360964L) },
+      { static_cast<RealType>(10), static_cast<RealType>(-53.23128515051247057834702735413120987892L) },
+      { static_cast<RealType>(38.5), static_cast<RealType>(-745.695270290411081329610250352042399256L) },
+      { static_cast<RealType>(100), static_cast<RealType>(-5005.52420869420508862630245733002553134L) },
+   };
+   for (const auto& row : log_tails)
+   {
+      BOOST_CHECK_CLOSE(logcdf(normal_distribution<RealType>(), static_cast<RealType>(-row[0])), row[1], tolerance);
+      BOOST_CHECK_CLOSE(logcdf(complement(normal_distribution<RealType>(), row[0])), row[1], tolerance);
+   }
+   BOOST_CHECK_CLOSE(
+      logcdf(normal_distribution<RealType>(), static_cast<RealType>(1)),
+      static_cast<RealType>(-0.1727537790234498895264831735208007300094L),
+      tolerance);
+
+   //
    // Spot checks for mean = -5, sd = 6:
    //
    for(RealType x = -15; x < 5; x += 0.125)
@@ -346,6 +368,8 @@ void test_spots(RealType)
     BOOST_MATH_CHECK_THROW(pdf(normal_distribution<RealType>(0, -1), 0), std::domain_error);
     BOOST_MATH_CHECK_THROW(logpdf(normal_distribution<RealType>(0, 0), 0), std::domain_error);
     BOOST_MATH_CHECK_THROW(logpdf(normal_distribution<RealType>(0, -1), 0), std::domain_error);
+    BOOST_MATH_CHECK_THROW(logcdf(normal_distribution<RealType>(0, -1), static_cast<RealType>(0)), std::domain_error);
+    BOOST_MATH_CHECK_THROW(logcdf(complement(normal_distribution<RealType>(0, -1), static_cast<RealType>(0))), std::domain_error);
     BOOST_MATH_CHECK_THROW(quantile(normal_distribution<RealType>(0, 1), -1), std::domain_error);
     BOOST_MATH_CHECK_THROW(quantile(normal_distribution<RealType>(0, 1), 2), std::domain_error);
 } // template <class RealType>void test_spots(RealType)

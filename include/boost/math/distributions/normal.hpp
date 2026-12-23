@@ -19,12 +19,16 @@
 #include <boost/math/tools/tuple.hpp>
 #include <boost/math/tools/numeric_limits.hpp>
 #include <boost/math/tools/promotion.hpp>
+#include <boost/math/tools/precision.hpp>
 #include <boost/math/distributions/fwd.hpp>
 #include <boost/math/special_functions/erf.hpp> // for erf/erfc.
+#include <boost/math/special_functions/gamma.hpp> // for lgamma_q.
+#include <boost/math/special_functions/log1p.hpp>
 #include <boost/math/distributions/complement.hpp>
 #include <boost/math/distributions/detail/common_error_handling.hpp>
 #include <boost/math/constants/constants.hpp>
 #include <boost/math/policies/policy.hpp>
+#include <boost/math/policies/error_handling.hpp>
 
 BOOST_MATH_NAMESPACE_BEGIN
 
@@ -255,6 +259,61 @@ BOOST_MATH_GPU_ENABLED inline RealType cdf(const normal_distribution<RealType, P
    return result;
 } // cdf
 
+namespace detail {
+
+//
+// Log of the upper tail of the standard normal distribution, log(erfc(z / sqrt(2)) / 2):
+//
+template <class RealType, class Policy>
+BOOST_MATH_GPU_ENABLED RealType normal_log_upper_tail(const RealType& z, const Policy& pol)
+{
+   BOOST_MATH_STD_USING  // for ADL of std functions
+
+   if(z < 0)
+   {
+      // The upper tail is above 1/2, so use the lower one:
+      return BOOST_MATH_NAMESPACE::log1p(-BOOST_MATH_NAMESPACE::erfc(-z / constants::root_two<RealType>(), pol) / 2, pol);
+   }
+   const RealType y = z * (z / 2); // Overflows only if the result does.
+   if(y < tools::log_max_value<RealType>() / 2)
+   {
+      return log(BOOST_MATH_NAMESPACE::erfc(z / constants::root_two<RealType>(), pol) / 2);
+   }
+   // Before erfc underflows, use erfc(x) = Q(1/2, x^2), https://dlmf.nist.gov/7.11.E2, whose log does not.
+   // Not for smaller y: lgamma_q uses an asymptotic series from y = 1000, which is too soon beyond 430 digits.
+   return BOOST_MATH_NAMESPACE::lgamma_q(constants::half<RealType>(), y, pol) - constants::ln_two<RealType>();
+}
+
+} // namespace detail
+
+BOOST_MATH_EXPORT template <class RealType, class Policy>
+BOOST_MATH_GPU_ENABLED inline RealType logcdf(const normal_distribution<RealType, Policy>& dist, const RealType& x)
+{
+   const RealType sd = dist.standard_deviation();
+   const RealType mean = dist.mean();
+   constexpr auto function = "boost::math::logcdf(const normal_distribution<%1%>&, %1%)";
+
+   RealType result = 0;
+   if(false == detail::check_scale(function, sd, &result, Policy()))
+   {
+      return result;
+   }
+   if(false == detail::check_location(function, mean, &result, Policy()))
+   {
+      return result;
+   }
+   if((BOOST_MATH_NAMESPACE::isinf)(x))
+   {
+      // The log of the cdf at -infinity is an exact -infinity, which goes to the overflow policy:
+      return x < 0 ? -policies::raise_overflow_error<RealType>(function, nullptr, Policy()) : RealType(0);
+   }
+   if(false == detail::check_x(function, x, &result, Policy()))
+   {
+      return result;
+   }
+   return detail::normal_log_upper_tail(static_cast<RealType>((mean - x) / sd), Policy());
+} // logcdf
+
 BOOST_MATH_EXPORT template <class RealType, class Policy>
 BOOST_MATH_GPU_ENABLED inline RealType quantile(const normal_distribution<RealType, Policy>& dist, const RealType& p)
 {
@@ -306,6 +365,35 @@ BOOST_MATH_GPU_ENABLED inline RealType cdf(const complemented2_type<normal_distr
    result = BOOST_MATH_NAMESPACE::erfc(diff, Policy()) / 2;
    return result;
 } // cdf complement
+
+BOOST_MATH_EXPORT template <class RealType, class Policy>
+BOOST_MATH_GPU_ENABLED inline RealType logcdf(const complemented2_type<normal_distribution<RealType, Policy>, RealType>& c)
+{
+   const RealType sd = c.dist.standard_deviation();
+   const RealType mean = c.dist.mean();
+   const RealType x = c.param;
+   constexpr auto function = "boost::math::logcdf(const complement(normal_distribution<%1%>&), %1%)";
+
+   RealType result = 0;
+   if(false == detail::check_scale(function, sd, &result, Policy()))
+   {
+      return result;
+   }
+   if(false == detail::check_location(function, mean, &result, Policy()))
+   {
+      return result;
+   }
+   if((BOOST_MATH_NAMESPACE::isinf)(x))
+   {
+      // The log of the complement at +infinity is an exact -infinity, which goes to the overflow policy:
+      return x < 0 ? RealType(0) : -policies::raise_overflow_error<RealType>(function, nullptr, Policy());
+   }
+   if(false == detail::check_x(function, x, &result, Policy()))
+   {
+      return result;
+   }
+   return detail::normal_log_upper_tail(static_cast<RealType>((x - mean) / sd), Policy());
+} // logcdf complement
 
 BOOST_MATH_EXPORT template <class RealType, class Policy>
 BOOST_MATH_GPU_ENABLED inline RealType quantile(const complemented2_type<normal_distribution<RealType, Policy>, RealType>& c)
