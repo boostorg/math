@@ -287,6 +287,20 @@ void test_spots(RealType)
 
     BOOST_MATH_CHECK_THROW(quantile(pareto_distribution<RealType>(1, 1), -1), std::domain_error);
     BOOST_MATH_CHECK_THROW(quantile(pareto_distribution<RealType>(1, 1), 2), std::domain_error);
+
+    // logcdf of the complement is -shape * log(x / scale), even where the cdf complement underflows.
+    RealType ln2 = boost::math::constants::ln_two<RealType>();
+    RealType big = ldexp(RealType(1), 100);
+    BOOST_CHECK_CLOSE_FRACTION(
+      logcdf(complement(pareto_distribution<RealType>(1, 200), big)), -20000 * ln2, tol5eps);
+    // x / scale overflows:
+    RealType max_x = boost::math::tools::max_value<RealType>();
+    BOOST_CHECK_CLOSE_FRACTION(
+      logcdf(complement(pareto_distribution<RealType>(RealType(0.5), 3), max_x)), -3 * (log(max_x) + ln2), tol5eps);
+    // x close to scale, reference is -3 * log1p(2^-10) at 60 digits from Python's decimal module:
+    BOOST_CHECK_CLOSE_FRACTION(
+      logcdf(complement(pareto_distribution<RealType>(3, 3), 3 + 3 * ldexp(RealType(1), -10))),
+      static_cast<RealType>(-0.00292825791916637668788247472405156001783550300135360871327579L), tol5eps);
 } // template <class RealType>void test_spots(RealType)
 
 BOOST_AUTO_TEST_CASE( test_main )
