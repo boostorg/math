@@ -10,7 +10,7 @@ Recent issues on GitHub [@https://github.com/boostorg/math/issues?utf8=%E2%9C%93
 
 [h4 Unreleased]
 
-* Add `lerch_phi` and `lerch_polylog`: the Lerch transcendent and the polylogarithm for complex `z` and `s`, see [@https://github.com/boostorg/math/issues/1731 1731].
+* Add `lerch_phi` and `lerch_polylog`: the Lerch transcendent and the polylogarithm for complex `z` and `s`, and a real or complex `a` with `Re a > 0`, see [@https://github.com/boostorg/math/issues/1731 1731].
 * [*Breaking change:] `double` arguments are no longer promoted to `long double` internally by default
 (`BOOST_MATH_PROMOTE_DOUBLE_POLICY` now defaults to `false` on all platforms), see
 [@https://github.com/boostorg/math/issues/1211 1211].  `long double` is x87 on x86 and software emulated on

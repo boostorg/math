@@ -21,6 +21,7 @@
 #include <boost/multiprecision/cpp_complex.hpp>
 
 #include "lerch_phi_data.ipp"
+#include "lerch_phi_complex_a_data.ipp"
 
 using boost::math::lerch_phi;
 using boost::math::lerch_polylog;
@@ -60,6 +61,53 @@ void test_table(const char* name, int min_answered)
    }
    CHECK_GE(answered, min_answered);
    std::cout << name << ": answered " << answered << " of " << sizeof(lerch_data) / sizeof(lerch_data[0]) << ", worst " << worst << "\n";
+}
+
+// every value that is returned for a complex a is within the tolerance
+template <class T>
+void test_complex_a_table(const char* name, int min_answered)
+{
+   int answered = 0;
+   double worst = 0;
+   for (const auto& row : lerch_complex_a_data)
+   {
+      const std::complex<T> z(row.z_re, row.z_im), s(row.s_re, row.s_im), a(row.a_re, row.a_im);
+      const std::complex<T> ref(static_cast<T>(std::strtold(row.v_re, nullptr)), static_cast<T>(std::strtold(row.v_im, nullptr)));
+      const std::complex<T> v = lerch_phi(z, s, a, ignore_all());
+      if (std::isnan(v.real()))
+      {
+         continue;
+      }
+      ++answered;
+      const double err = static_cast<double>(std::abs(v - ref) / std::abs(ref));
+      worst = (std::max)(worst, err);
+      CHECK_LE(err, tolerance<T>());
+   }
+   CHECK_GE(answered, min_answered);
+   std::cout << name << ": answered " << answered << " of " << sizeof(lerch_complex_a_data) / sizeof(lerch_complex_a_data[0]) << ", worst " << worst << "\n";
+}
+
+// the overloads with a complex a: a real a is Im(a) = 0, the recurrence in a, the policy and the domain
+template <class T>
+void test_complex_a_interface()
+{
+   using C = std::complex<T>;
+   const C z(T(0.5), T(0.25)), s(T(2.5), T(-1));
+   CHECK_EQUAL(lerch_phi(z, s, T(1.25)), lerch_phi(z, s, C(T(1.25), T(0))));
+   // Phi(z, s, a) = a^(-s) + z Phi(z, s, a + 1)
+   for (const C& b : {C(T(0.75), T(0.5)), C(T(2.5), T(-1.5)), C(T(1.5), T(3))})
+   {
+      const C lhs = lerch_phi(z, s, b);
+      const C rhs = std::exp(-s * std::log(b)) + z * lerch_phi(z, s, b + T(1));
+      CHECK_LE(static_cast<double>(std::abs(lhs - rhs) / std::abs(lhs)), 4 * tolerance<T>());
+   }
+   CHECK_EQUAL(lerch_phi(z, s, C(T(0.75), T(0.5))), lerch_phi(z, s, C(T(0.75), T(0.5)), ignore_all()));
+   CHECK_THROW(lerch_phi(z, s, C(T(0), T(1))), std::domain_error);
+   CHECK_THROW(lerch_phi(z, s, C(T(-0.5), T(2))), std::domain_error);
+   CHECK_THROW(lerch_phi(z, s, C(T(1), std::numeric_limits<T>::infinity())), std::domain_error);
+   CHECK_THROW(lerch_phi(z, s, C(std::numeric_limits<T>::quiet_NaN(), T(1))), std::domain_error);
+   CHECK_THROW(lerch_phi(C(T(2), T(0)), s, C(T(1), T(1))), std::domain_error);
+   CHECK_NAN(lerch_phi(z, s, C(T(-1), T(1)), ignore_all()).real());
 }
 
 // with a policy that promotes float, a float result is the rounded double one
@@ -193,6 +241,31 @@ void test_multiprecision()
    CHECK_LE(static_cast<double>(T(abs(li - C(-pi * pi / 12, T(0))) / abs(li)) / tol), 4.0);
 }
 
+// a complex a with Multiprecision: every stride-th row of the table, the values that are returned are within the tolerance
+template <class C>
+void test_complex_a_multiprecision(int stride, int min_answered)
+{
+   using T = typename C::value_type;
+   const T tol = boost::math::detail::lerch_default_tol<T>();
+   int answered = 0, index = 0;
+   for (const auto& r : lerch_complex_a_data)
+   {
+      if (index++ % stride != 0)
+      {
+         continue;
+      }
+      const C v = lerch_phi(C(T(r.z_re), T(r.z_im)), C(T(r.s_re), T(r.s_im)), C(T(r.a_re), T(r.a_im)), ignore_all());
+      if (isnan(v.real()))
+      {
+         continue;
+      }
+      ++answered;
+      const C ref(T(r.v_re), T(r.v_im));
+      CHECK_LE(static_cast<double>(T(abs(v - ref) / abs(ref)) / tol), 1.01);
+   }
+   CHECK_GE(answered, min_answered);
+}
+
 template <class T>
 void test_identities()
 {
@@ -232,7 +305,11 @@ void test_errors()
 int main()
 {
    test_table<float>("float", 105);
+   test_complex_a_table<float>("float, complex a", 100);
+   test_complex_a_interface<float>();
    test_table<double>("double", 110);
+   test_complex_a_table<double>("double, complex a", 118);
+   test_complex_a_interface<double>();
    test_promoted_float();
    test_float_regressions();
    test_euler_maclaurin<double>();
@@ -244,12 +321,16 @@ int main()
    test_errors<double>();
 #if LDBL_MANT_DIG <= 64 || LDBL_MANT_DIG == 113
    test_table<long double>("long double", 110);
+   test_complex_a_table<long double>("long double, complex a", 118);
+   test_complex_a_interface<long double>();
    test_identities<long double>();
    test_errors<long double>();
    test_large_s<long double>();
 #endif
    test_multiprecision<boost::multiprecision::cpp_complex_quad>();
+   test_complex_a_multiprecision<boost::multiprecision::cpp_complex_quad>(5, 20);
    test_multiprecision<boost::multiprecision::cpp_complex_50>();
+   test_complex_a_multiprecision<boost::multiprecision::cpp_complex_50>(10, 10);
    test_multiprecision<boost::multiprecision::cpp_complex_100>();
    return boost::math::test::report_errors();
 }
