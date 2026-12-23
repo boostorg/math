@@ -143,7 +143,7 @@ struct lerch_impl
    static lp_result lp_direct(cd z, cd s, cd a)
    {
       BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
-      constexpr int max_k = 5000;
+      const int max_k = 5000 * lerch_limit_scale<T>();
       cd total(T(0.0), T(0.0)), zk(T(1.0), T(0.0)), big(T(0.0), T(0.0));
       T abs_sum = 0;
       int streak = 0, k = 0;
@@ -182,7 +182,7 @@ struct lerch_impl
    static lp_result lp_erdelyi(cd z, cd s, cd a)
    {
       BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
-      constexpr int max_k = 120;
+      const int max_k = 120 * lerch_limit_scale<T>();
       const cd ln_z = lp_log(z);
       if (abs(a * ln_z) > T(2.0) || abs(z - T(1.0)) > T(0.45))
       {
@@ -536,7 +536,7 @@ struct lerch_impl
    static bool lp_gamma_upper(cd a, cd x, cd& out, T& kappa)
    {
       BOOST_MATH_STD_USING
-      constexpr int max_k = 500;
+      const int max_k = 500 * lerch_limit_scale<T>();
       const T eps = lp_eps_f();
       const cd pref = exp(a * log(x) - x);
       // Near the negative real axis the continued fraction settles on the value of another sheet, off by
@@ -678,11 +678,15 @@ struct lerch_impl
          return lp_fail();
       }
       // A truncation that is wrong with one N differs with another: two of them have to agree
-      static constexpr int steps[] = {10, 15, 20, 30, 40, 60};
-      lp_result found[6];
+      static constexpr int steps[] = {10, 15, 20, 30, 40, 60, 90, 120, 180, 240};
+      lp_result found[10];
       int count = 0;
       for (const int N : steps)
       {
+         if (N > 60 && lerch_limit_scale<T>() == 1)
+         {
+            break;
+         }
          lp_result r = lp_fail();
          if (!lp_euler_maclaurin_n(z, s, a, ln_z, N, tol, r))
          {
@@ -722,7 +726,7 @@ struct lerch_impl
       const T log_factor = lp_lgamma(cd(sigma)).real() - lp_lgamma(s).real() - log(d), log_az = log(az);
       cd sum(T(0.0), T(0.0)), zk(T(1.0), T(0.0));
       T abs_sum = T(0.0);
-      for (int k = 0; k < 2000; ++k)
+      for (int k = 0; k < 2000 * lerch_limit_scale<T>(); ++k)
       {
          const T ak = a + static_cast<T>(k);
          if (k > 0 && sum != cd(T(0.0), T(0.0)))
@@ -783,7 +787,7 @@ struct lerch_impl
       const cd half_turn = unit * lp_pi_f() * t * T(0.5);
       const cd pre[2] = {upper ? cd(log_pref + half_turn) : cd(log_pref + half_turn + log(z_m)),
                          upper ? cd(log_pref - half_turn + log(z_p)) : cd(log_pref - half_turn)};
-      const int max_terms = 20000;
+      const int max_terms = 20000 * lerch_limit_scale<T>();
       cd sum(T(0.0), T(0.0));
       T abs_sum = T(0.0);
       int terms = 0;
@@ -909,6 +913,11 @@ struct lerch_impl
       {
          return best;
       }
+      // Above 64 bits the transformation formula is hundreds of times faster than the contour integral, and comes before it.
+      if (std::numeric_limits<T>::digits > 64 && s.real() < T(0.0) && consider(lp_reflection(z, s, a.real(), tol)))
+      {
+         return best;
+      }
       // No filter here: lerch_mellin_barnes refuses the arguments that it is not accurate for.
       if (consider(lp_mellin_barnes(z, s, a)))
       {
@@ -978,9 +987,15 @@ inline const char* lp_branch_name(int b)
    return (b >= 0 && b <= 9) ? names[b] : "?";
 }
 
-// The mantissas that are measured: up to the 64 bits of the x87 format, and the 113 bits of IEEE quadruple precision. The
-// double-double long double of PowerPC (106 bits) is not one of them.
-constexpr bool lerch_supported_digits(int digits) { return digits <= 64 || digits == 113; }
+// The types that are measured: a binary mantissa of up to the 64 bits of the x87 format, the 113 bits of IEEE quadruple
+// precision, and the Multiprecision types up to 50 decimal digits (168 bits). The double-double long double of PowerPC (106
+// bits) is not one of them.
+template <class T>
+constexpr bool lerch_supported_type()
+{
+   return std::numeric_limits<T>::is_specialized && std::numeric_limits<T>::radix == 2
+          && (std::numeric_limits<T>::digits <= 64 || std::numeric_limits<T>::digits == 113 || (!std::is_floating_point<T>::value && std::numeric_limits<T>::digits <= 168));
+}
 
 // The type of the evaluation is the one of the policy (promote_float, promote_double); where that type is not a supported
 // one, the argument type is used in its place.
@@ -988,7 +1003,7 @@ template <class T, class Policy>
 struct lerch_evaluation
 {
    using promoted = typename policies::evaluation<T, Policy>::type;
-   using type = typename std::conditional<lerch_supported_digits(std::numeric_limits<promoted>::digits), promoted, T>::type;
+   using type = typename std::conditional<lerch_supported_type<promoted>(), promoted, T>::type;
 };
 
 // The policy of the functions without one: no promotion of the arguments
@@ -996,9 +1011,10 @@ using lerch_default_policy = policies::policy<policies::promote_float<false>, po
 
 // The evaluation errors of the policy, for a point where no branch answers (3), or whose value is beyond the range of T (4, 5). The
 // value that comes back with a policy that ignores the error is a NaN, or an infinity for an overflow.
-template <class T, class Policy>
-std::complex<T> lerch_raise(int status, const char* function, const Policy& pol)
+template <class C, class Policy>
+C lerch_raise(int status, const char* function, const Policy& pol)
 {
+   using T = typename C::value_type;
    T bad = std::numeric_limits<T>::quiet_NaN();
    if (status == 4)
    {
@@ -1013,17 +1029,18 @@ std::complex<T> lerch_raise(int status, const char* function, const Policy& pol)
       // with a policy that ignores the error, raise_evaluation_error returns the value it is given: give it a NaN
       bad = policies::raise_evaluation_error<T>(function, "No branch of the evaluation reaches the tolerance, got %1%.", std::numeric_limits<T>::quiet_NaN(), pol);
    }
-   return std::complex<T>(bad, bad);
+   return C(bad, bad);
 }
 
 // The domain of the function: finite arguments, Re(a) > 0, and z not a real number >= 1 (the branch cut). A domain error is raised and
 // its value returned through *bad where the arguments are outside it; the function returns true when they are inside.
-template <class T, class Policy>
-bool lerch_domain(const std::complex<T>& z, const std::complex<T>& s, const T& a_re, const T& a_im, const char* function, const Policy& pol, std::complex<T>* bad)
+template <class C, class Policy>
+bool lerch_domain(const C& z, const C& s, const typename C::value_type& a_re, const typename C::value_type& a_im, const char* function, const Policy& pol, C* bad)
 {
+   using T = typename C::value_type;
    const auto domain = [&](const char* message, const T& value) {
       const T v = policies::raise_domain_error<T>(function, message, value, pol);
-      *bad = std::complex<T>(v, v);
+      *bad = C(v, v);
       return false;
    };
    if (!(BOOST_MATH_NAMESPACE::isfinite)(z.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(z.imag()))
@@ -1046,16 +1063,17 @@ bool lerch_domain(const std::complex<T>& z, const std::complex<T>& s, const T& a
 }
 
 // Phi(z, s, a) for a complex type with Re(a) > 0; the public function, with a real a, calls it with a zero imaginary part.
-// T is float, double or long double.
-template <class T, class Policy>
-std::complex<T> lerch_phi_c(const std::complex<T>& z, const std::complex<T>& s, const std::complex<T>& a, const Policy& pol)
+// C is std::complex<T> for T float, double or long double, or a complex type of Multiprecision.
+template <class C, class Policy>
+C lerch_phi_c(const C& z, const C& s, const C& a, const Policy& pol)
 {
+   using T = typename C::value_type;
    using E = typename lerch_evaluation<T, Policy>::type;
-   using CE = std::complex<E>;
-   static_assert(std::is_floating_point<T>::value && lerch_supported_digits(std::numeric_limits<T>::digits), "boost::math::lerch_phi supports float, double and a long double of at most 64 or of 113 bits");
+   using CE = typename std::conditional<std::is_same<E, T>::value, C, std::complex<E>>::type;
+   static_assert(lerch_supported_type<T>(), "boost::math::lerch_phi supports float, double, long double and the Multiprecision types up to 50 digits");
    constexpr const char* function = "boost::math::lerch_phi<%1%>(%1%, %1%, %1%)";
-   std::complex<T> bad;
-   if (!lerch_domain<T>(z, s, a.real(), a.imag(), function, pol, &bad))
+   C bad;
+   if (!lerch_domain<C>(z, s, a.real(), a.imag(), function, pol, &bad))
    {
       return bad;
    }
@@ -1063,49 +1081,50 @@ std::complex<T> lerch_phi_c(const std::complex<T>& z, const std::complex<T>& s, 
                                                     CE(static_cast<E>(a.real()), static_cast<E>(a.imag())), lerch_default_tol<E>());
    if (!r.ok)
    {
-      return lerch_raise<T>(3, function, pol);
+      return lerch_raise<C>(3, function, pol);
    }
    const E m = abs(r.value);
    if (!(BOOST_MATH_NAMESPACE::isfinite)(m) || m > static_cast<E>((std::numeric_limits<T>::max)()))
    {
-      return lerch_raise<T>(4, function, pol);
+      return lerch_raise<C>(4, function, pol);
    }
    if (m < static_cast<E>((std::numeric_limits<T>::min)()))
    {
       // not zero but below the smallest normal number of T (for float, 1e-38): a result of 1e-68 must not come back as 0
-      return lerch_raise<T>(5, function, pol);
+      return lerch_raise<C>(5, function, pol);
    }
-   return std::complex<T>(static_cast<T>(r.value.real()), static_cast<T>(r.value.imag()));
+   return C(static_cast<T>(r.value.real()), static_cast<T>(r.value.imag()));
 }
 
 // Li_s(z) = z Phi(z, s, 1)
-template <class T, class Policy>
-std::complex<T> lerch_polylog_c(const std::complex<T>& s, const std::complex<T>& z, const Policy& pol)
+template <class C, class Policy>
+C lerch_polylog_c(const C& s, const C& z, const Policy& pol)
 {
+   using T = typename C::value_type;
    using E = typename lerch_evaluation<T, Policy>::type;
-   using CE = std::complex<E>;
-   static_assert(std::is_floating_point<T>::value && lerch_supported_digits(std::numeric_limits<T>::digits), "boost::math::lerch_polylog supports float, double and a long double of at most 64 or of 113 bits");
+   using CE = typename std::conditional<std::is_same<E, T>::value, C, std::complex<E>>::type;
+   static_assert(lerch_supported_type<T>(), "boost::math::lerch_polylog supports float, double, long double and the Multiprecision types up to 50 digits");
    constexpr const char* function = "boost::math::lerch_polylog<%1%>(%1%, %1%)";
-   std::complex<T> bad;
-   if (!lerch_domain<T>(z, s, T(1), T(0), function, pol, &bad))
+   C bad;
+   if (!lerch_domain<C>(z, s, T(1), T(0), function, pol, &bad))
    {
       return bad;
    }
    const lp_result_t<CE> r = lerch_impl<CE, Policy>::lp_polylog(CE(static_cast<E>(s.real()), static_cast<E>(s.imag())), CE(static_cast<E>(z.real()), static_cast<E>(z.imag())), lerch_default_tol<E>());
    if (!r.ok)
    {
-      return lerch_raise<T>(3, function, pol);
+      return lerch_raise<C>(3, function, pol);
    }
    const E m = abs(r.value);
    if (!(BOOST_MATH_NAMESPACE::isfinite)(m) || m > static_cast<E>((std::numeric_limits<T>::max)()))
    {
-      return lerch_raise<T>(4, function, pol);
+      return lerch_raise<C>(4, function, pol);
    }
    if (m < static_cast<E>((std::numeric_limits<T>::min)()))
    {
-      return lerch_raise<T>(5, function, pol);
+      return lerch_raise<C>(5, function, pol);
    }
-   return std::complex<T>(static_cast<T>(r.value.real()), static_cast<T>(r.value.imag()));
+   return C(static_cast<T>(r.value.real()), static_cast<T>(r.value.imag()));
 }
 
 } // namespace detail
@@ -1113,30 +1132,31 @@ std::complex<T> lerch_polylog_c(const std::complex<T>& s, const std::complex<T>&
 // ---------------------------------------------------------------------------
 // The Lerch transcendent Phi(z, s, a) = sum_{k >= 0} z^k (a + k)^(-s) for complex z and s and a real a > 0, continued
 // analytically off the unit disc with the branch cut on the real z >= 1, and the polylogarithm Li_s(z) = z Phi(z, s, 1).
-// T is float, double or long double. The errors are those of the policy: a domain error for z or s that are not finite,
+// C is std::complex<float>, std::complex<double>, std::complex<long double> or a complex type of Multiprecision up to 50
+// digits, and a has the type of its parts. The errors are those of the policy: a domain error for z or s that are not finite,
 // a <= 0 and a real z >= 1; an evaluation error where no method reaches the tolerance 0.25 eps^0.6 (1.0e-10 for double);
 // an overflow or underflow error where the value is beyond the range of T.
 // ---------------------------------------------------------------------------
-BOOST_MATH_EXPORT template <class T, class Policy>
-std::complex<T> lerch_phi(const std::complex<T>& z, const std::complex<T>& s, const T& a, const Policy& pol)
+BOOST_MATH_EXPORT template <class C, class Policy>
+C lerch_phi(const C& z, const C& s, const typename C::value_type& a, const Policy& pol)
 {
-   return detail::lerch_phi_c(z, s, std::complex<T>(a, T(0)), pol);
+   return detail::lerch_phi_c(z, s, C(a, typename C::value_type(0)), pol);
 }
 
-BOOST_MATH_EXPORT template <class T>
-std::complex<T> lerch_phi(const std::complex<T>& z, const std::complex<T>& s, const T& a)
+BOOST_MATH_EXPORT template <class C>
+C lerch_phi(const C& z, const C& s, const typename C::value_type& a)
 {
    return lerch_phi(z, s, a, detail::lerch_default_policy());
 }
 
-BOOST_MATH_EXPORT template <class T, class Policy>
-std::complex<T> lerch_polylog(const std::complex<T>& s, const std::complex<T>& z, const Policy& pol)
+BOOST_MATH_EXPORT template <class C, class Policy>
+C lerch_polylog(const C& s, const C& z, const Policy& pol)
 {
    return detail::lerch_polylog_c(s, z, pol);
 }
 
-BOOST_MATH_EXPORT template <class T>
-std::complex<T> lerch_polylog(const std::complex<T>& s, const std::complex<T>& z)
+BOOST_MATH_EXPORT template <class C>
+C lerch_polylog(const C& s, const C& z)
 {
    return lerch_polylog(s, z, detail::lerch_default_policy());
 }

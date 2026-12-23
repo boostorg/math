@@ -8,22 +8,24 @@
 
    namespace boost{ namespace math{
 
-   template <class T>
-   std::complex<T> lerch_phi(const std::complex<T>& z, const std::complex<T>& s, const T& a);
+   template <class C>
+   C lerch_phi(const C& z, const C& s, const typename C::value_type& a);
 
-   template <class T, class ``__Policy``>
-   std::complex<T> lerch_phi(const std::complex<T>& z, const std::complex<T>& s, const T& a, const ``__Policy``&);
+   template <class C, class ``__Policy``>
+   C lerch_phi(const C& z, const C& s, const typename C::value_type& a, const ``__Policy``&);
 
-   template <class T>
-   std::complex<T> lerch_polylog(const std::complex<T>& s, const std::complex<T>& z);
+   template <class C>
+   C lerch_polylog(const C& s, const C& z);
 
-   template <class T, class ``__Policy``>
-   std::complex<T> lerch_polylog(const std::complex<T>& s, const std::complex<T>& z, const ``__Policy``&);
+   template <class C, class ``__Policy``>
+   C lerch_polylog(const C& s, const C& z, const ``__Policy``&);
 
    }} // namespaces
 
-`T` is `float`, `double` or a `long double` of at most 64 bits of mantissa or in IEEE quadruple precision (113 bits); the
-double-double `long double` of PowerPC is not supported. The arguments are not promoted by default; a policy with `promote_float<true>` or `promote_double<true>`
+`z` and `s` are of a complex type `C` and `a` of the type `T` of its parts. `C` is `std::complex<float>`,
+`std::complex<double>`, `std::complex<long double>` (a mantissa of at most 64 bits, or IEEE quadruple precision) or a binary
+complex type of Boost.Multiprecision of up to 50 decimal digits, such as `cpp_complex_50`; the double-double `long double` of
+PowerPC is not supported. The arguments are not promoted by default; a policy with `promote_float<true>` or `promote_double<true>`
 evaluates in the wider type. The header requires C++17.
 
 [optional_policy]
@@ -42,13 +44,17 @@ A domain error is raised for arguments that are not finite, for `a <= 0` and for
 the range of `T`.
 
 The function does not answer everywhere: it raises an evaluation error at a point where none of its methods reaches
-the relative tolerance 0.25 [epsilon][super 0.6] (about 1e-10 for `double`, 1e-12 for an 80-bit `long double`, 1.5e-21 in quadruple precision).
+the relative tolerance 0.25 [epsilon][super 0.6] (about 1e-10 for `double`, 1e-12 for an 80-bit `long double`, 1.5e-21 in quadruple precision, 1.7e-31 with 50 digits).
 The contour integral refuses `abs(s) > 40`, `15 < abs(s) <= 40` unless `Re s > 0` and `abs(z) <= 1.2` (and, in `float`,
 `a < 10`), and points close to the branch cut, `abs(arg z) < 0.05`. Such a point is answered only where another method
 applies: the series for `abs(z) < 1`, the expansion for `z` near 1, the Euler-Maclaurin formula for `abs(z) <= 6`,
 `abs(s) <= 60` and `0.1 <= a <= 30`, the truncated series for `Re s > 1`, or the transformation formula for `Re s < -0.5`,
 `a <= 100` and a type other than `float`; otherwise an evaluation error is raised. The gaps that remain are mostly in
 `float`, and for large `abs(s)` with `Re s > 0` and `abs(z) > 1`.
+
+Above 64 bits of mantissa these limits of the contour integral do not apply: the extra digits absorb its cancellation. The
+numbers of terms and of panels grow with the precision, and for `Re s < -0.5` the transformation formula is tried before the
+contour integral.
 
 [h4 Accuracy]
 
@@ -74,6 +80,10 @@ none above it; in `float`, 3088 of the 4700 values in the range of the type, 7 a
 
 For `float` and `abs(s) > 20` a method listed below before the Euler-Maclaurin formula is accepted only when its estimate is 16 times
 below the tolerance.
+
+With Multiprecision, on 260 points (`abs(s)` up to 100, near `z = 1` and the polylogarithm included): 260 are answered with
+50 digits and 259 in quadruple precision, none above the tolerance. The time grows quickly with the precision: the median
+is some milliseconds, and a point that needs the contour integral takes up to a minute with 50 digits.
 
 [h4 Implementation]
 
