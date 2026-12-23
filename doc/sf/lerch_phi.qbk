@@ -15,6 +15,12 @@
    C lerch_phi(const C& z, const C& s, const typename C::value_type& a, const ``__Policy``&);
 
    template <class C>
+   C lerch_phi(const C& z, const C& s, const C& a);
+
+   template <class C, class ``__Policy``>
+   C lerch_phi(const C& z, const C& s, const C& a, const ``__Policy``&);
+
+   template <class C>
    C lerch_polylog(const C& s, const C& z);
 
    template <class C, class ``__Policy``>
@@ -22,7 +28,7 @@
 
    }} // namespaces
 
-`z` and `s` are of a complex type `C` and `a` of the type `T` of its parts. `C` is `std::complex<float>`,
+`z` and `s` are of a complex type `C`; `a` is of the type `T` of its parts, or of the type `C` with `Re a > 0`. `C` is `std::complex<float>`,
 `std::complex<double>`, `std::complex<long double>` (a mantissa of at most 64 bits, or IEEE quadruple precision) or a binary
 complex type of Boost.Multiprecision of up to 100 decimal digits, such as `cpp_complex_50` or `cpp_complex_100`; the double-double `long double` of
 PowerPC is not supported. The arguments are not promoted by default; a policy with `promote_float<true>` or `promote_double<true>`
@@ -36,10 +42,10 @@ The Lerch transcendent
 
 [expression Phi(z, s, a) = sum_{k >= 0} z^k (a + k)^(-s)]
 
-for complex `z` and `s` and real `a > 0`, continued analytically off the unit disc with a branch cut on the real `z >= 1`,
+for complex `z` and `s` and `a` with `Re a > 0`, continued analytically off the unit disc with a branch cut on the real `z >= 1`,
 and the polylogarithm `Li_s(z) = z Phi(z, s, 1)`.
 
-A domain error is raised for arguments that are not finite, for `a <= 0` and for a real `z >= 1`; this includes
+A domain error is raised for arguments that are not finite, for `Re a <= 0` and for a real `z >= 1`; this includes
 `Li_s(1)` for `Re s > 1`, which is `zeta(s)`. An overflow or underflow error is raised when the value is outside
 the range of `T`.
 
@@ -57,6 +63,12 @@ numbers of terms and of panels grow with the precision, and for `Re s < -0.5` th
 contour integral.
 
 [h4 Accuracy]
+
+With a complex `a` the function answers fewer points than with a real one. On seven samples of 1500 random points
+(`abs(s)` up to 40, `Re a` in [0.1, 30], `abs(Im a)` in [0.05, 20], `abs(z)` in [0.05, 20]), against Arb: 1423 to 1445 are answered in `double`
+and 1428 to 1451 in 80-bit `long double`, none above the tolerance; in `float`, 1159 to 1216 of about 1490 in its range, none above it.
+The points that are refused are mostly those with `abs(z) > 1`. The transformation formula sums series in `exp(-+2 pi i a)`, and the inversion formula integrals at the same arguments: for a complex `a`
+one of them has the modulus `exp(2 pi abs(Im a))`, above 1, where the series diverge and the integrals lose all digits, so they are not used.
 
 Against [@https://arblib.org Arb] on 300 points with real `a`:
 
@@ -85,6 +97,9 @@ With Multiprecision, on 260 points (`abs(s)` up to 100, near `z = 1` and the pol
 50 digits and 259 in quadruple precision, none above the tolerance. The time grows quickly with the precision: the median
 is some milliseconds, and a point that needs the contour integral takes up to 6 s with 50 digits and 35 s with 100.
 
+With a complex `a`, on 125 points (`abs(s)` up to 40): 124 are answered in quadruple precision, all 100 that were run with 50 digits and 63 of 64 with 100 digits,
+none above the tolerance, the slowest in 8 s.
+
 [h4 Implementation]
 
 The function chooses between:
@@ -98,6 +113,7 @@ out on the tails, the step is a power of two, so the nodes are the same in every
 kept, per thread and type, and a halving of the step keeps the values already computed;
 * for `abs(z) > 1`, the inversion formula that maps the point to two evaluations on the unit circle;
 * where all of these refuse, the Euler-Maclaurin formula with an incomplete gamma function, checked with two numbers of terms;
+* for a complex `a`, a small `Re a` shifted by one, `Phi(z, s, a) = a^(-s) + z Phi(z, s, a + 1)`;
 * then, for `Re s > 1`, the series stopped at the term where its remainder is bounded below the tolerance. From the integral
 representation of `Phi(z, s, a + N)`, the remainder after `N` terms is at most
 `abs(z)^N (a + N)^(-Re s) Gamma(Re s) / (abs(Gamma(s)) d)`, with `d` the distance from 1 to the segment from 0 to `z`;
@@ -105,9 +121,8 @@ representation of `Phi(z, s, a + N)`, the remainder after `N` terms is at most
 `Phi` at `1 - s` with arguments on the unit circle, summed by their series.
 * the expansion in `ln z` again, without the limits that it has for `z` near 1, for `abs(ln z) < 2 pi`;
 
-A result is returned when its error estimate is within the tolerance. The estimate of the contour integral is multiplied by 16 in `float`,
-where errors up to 33 times the estimate were measured; the estimate of the expansion in `ln z` is multiplied by 16 where it is used without its
-limits, where it was up to 4 times too low.
+A result is returned when its error estimate is within the tolerance. The estimate of the contour integral is multiplied by 16 in `float` and for a complex `a`, where errors up to 33 and 2.9 times the estimate were
+measured; the estimate of the expansion in `ln z` is multiplied by 16 where it is used without its limits, where it was up to 4 times too low.
 
 [h4 References]
 

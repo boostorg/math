@@ -189,7 +189,7 @@ template <class T> inline const mb_node<T>& mb_node_at(long j)
 }
 
 template <class C>
-inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
+inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a, bool shift_small_a = false)
 {
    BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
    using cd = C;
@@ -198,11 +198,11 @@ inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
    {
       return {cd(0, 0), T(0.0), T(0.0), false};
    }
-   // In single precision a small a is shifted first, Phi(z, s, a) = a^(-s) + z Phi(z, s, a + 1): the contour at c = -a/2 passes
+   // In single precision, or when the caller asks for it (a complex a), a small Re a is shifted first, Phi(z, s, a) = a^(-s) + z Phi(z, s, a + 1): the contour at c = -a/2 passes
    // close to the singularity of (a + u)^(-s) at u = -a, and the quadrature loses digits there.
-   if (std::numeric_limits<T>::digits <= 24 && a.real() < T(1.5))
+   if ((std::numeric_limits<T>::digits <= 24 || shift_small_a) && a.real() < T(1.5))
    {
-      const mb_result_t<C> r = lerch_mellin_barnes(z, s, C(a + T(1)));
+      const mb_result_t<C> r = lerch_mellin_barnes(z, s, C(a + T(1)), shift_small_a);
       if (!r.ok)
       {
          return r;

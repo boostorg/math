@@ -339,16 +339,18 @@ struct lerch_impl
    // ---------------------------------------------------------------------------
    // mellin_barnes: the contour integral of detail/lerch_mellin_barnes.hpp.
    // ---------------------------------------------------------------------------
-   static lp_result lp_mellin_barnes(cd z, cd s, cd a)
+   static lp_result lp_mellin_barnes(cd z, cd s, cd a, bool shift_small_a = false)
    {
       BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
-      const mb_result_t<C> r = lerch_mellin_barnes(z, s, a);
+      const mb_result_t<C> r = lerch_mellin_barnes(z, s, a, shift_small_a);
       if (!r.ok)
       {
          return lp_fail();
       }
       // in single precision the error of the integral reaches 33 times this estimate (measured on 4 samples, 39 answers above the tolerance); 16 leaves none above it
-      const T margin = std::numeric_limits<T>::digits <= 24 ? T(16.0) : T(1.0);
+      // for a complex a (shift_small_a), in the other precisions, up to 2.9 times the tolerance was measured on 15000 answers, with or without the
+      // shift of a small Re a; 16 leaves none on 8 samples
+      const T margin = (std::numeric_limits<T>::digits <= 24 || shift_small_a) ? T(16.0) : T(1.0);
       return {r.value, margin * (r.trunc_est + lp_eps_f() * r.kappa), r.kappa, 0, 3, true};
    }
 
@@ -443,7 +445,7 @@ struct lerch_impl
       const auto integral = [&](cd u, cd t, cd w) {
          if (std::numeric_limits<T>::digits <= 24 || a.imag() != T(0.0) || !(w.real() < T(0.5)))
          {
-            return lp_mellin_barnes(u, t, w);
+            return lp_mellin_barnes(u, t, w, a.imag() != T(0.0));
          }
          lp_result r = lp_mellin_barnes(u, t, w + T(1.0));
          if (r.ok)
@@ -529,10 +531,10 @@ struct lerch_impl
    }
 
    // ---------------------------------------------------------------------------
-   // euler_maclaurin: Navas-Palencia, arXiv:2302.05928, Proposition 2.1, for abs(ln z) < 2 pi and real a. With w = a + N,
+   // euler_maclaurin: Navas-Palencia, arXiv:2302.05928, Proposition 2.1, for abs(ln z) < 2 pi. With w = a + N,
    //   Phi = sum_{k<N} z^k (a+k)^(-s) + (-ln z)^(s-1) z^(-a) Gamma(1-s, -w ln z)
    //         + z^N w^(-s) (1/2 + sum_k B_2k/(2k)! U(-2k+1, 2-2k-s, -w ln z) w^(1-2k)).
-   // Tried last. The region abs(z) <= 6, abs(s) <= 60, 0.1 <= a <= 30 is the measured one.
+   // Tried last. The region abs(z) <= 6, abs(s) <= 60, 0.1 <= Re a <= 30, abs(Im a) <= 30 is the measured one.
    // ---------------------------------------------------------------------------
 
    // Gamma(a, x) by the series of the lower function or by Legendre's continued fraction; kappa of the subtraction.
@@ -595,7 +597,7 @@ struct lerch_impl
    }
 
    // The value with N terms summed: true when two corrections in a row and the estimate reach the tolerance.
-   static bool lp_euler_maclaurin_n(cd z, cd s, T a, cd ln_z, int N, T tol, lp_result& out)
+   static bool lp_euler_maclaurin_n(cd z, cd s, cd a, cd ln_z, int N, T tol, lp_result& out)
    {
       BOOST_MATH_STD_USING
       // B_2k / (2k)! is formed in double for float, where (2k)! overflows
@@ -606,17 +608,32 @@ struct lerch_impl
       T abs_sum = 0;
       for (int k = 0; k < N; ++k)
       {
-         const cd term = zk * exp(-s * log(a + T(k)));
+         const cd term = zk * (a.imag() == T(0.0) ? cd(exp(-s * log(a.real() + T(k)))) : cd(exp(-s * log(a + T(k)))));
          head += term;
          abs_sum += abs(term);
          zk *= z;
       }
-      const T w = a + T(N);
+      const cd w = a + T(N);
       cd g;
       T gk = 1;
       if (!lp_gamma_upper(cd(T(1)) - s, -w * ln_z, g, gk))
       {
          return false;
+      }
+      // For complex a the argument of -w ln z can pass pi: Gamma(alpha, x e^(2 pi i m)) = e^(2 pi i m alpha) Gamma(alpha, x)
+      // + (1 - e^(2 pi i m alpha)) Gamma(alpha) takes the principal value back to the sheet of the integral
+      if (a.imag() != T(0.0))
+      {
+         const T angle = arg(w) + arg(-ln_z);
+         if (fabs(angle) > lp_pi_f())
+         {
+            const cd alpha = cd(T(1)) - s;
+            const cd turn = exp(cd(T(0), angle > T(0) ? T(2) * lp_pi_f() : T(-2) * lp_pi_f()) * alpha);
+            const cd rest = (cd(T(1)) - turn) * lp_tgamma(alpha);
+            const cd moved = turn * g + rest;
+            gk = (abs(turn * g) * (std::max)(T(1), gk) + abs(rest) * T(4)) / abs(moved);
+            g = moved;
+         }
       }
       const cd integral = exp((s - T(1)) * log(-ln_z) - a * ln_z) * g;
       abs_sum += abs(integral) * (std::max)(T(1), gk);
@@ -672,11 +689,11 @@ struct lerch_impl
       return false;
    }
 
-   static lp_result lp_euler_maclaurin(cd z, cd s, T a, T tol)
+   static lp_result lp_euler_maclaurin(cd z, cd s, cd a, T tol)
    {
       BOOST_MATH_STD_USING
       const cd ln_z = lp_log(z);
-      if (!(abs(z) <= T(6) && abs(ln_z) < T(6.2) && ln_z != cd(T(0)) && abs(s) <= T(60) && a >= T(0.1) && a <= T(30)))
+      if (!(abs(z) <= T(6) && abs(ln_z) < T(6.2) && ln_z != cd(T(0)) && abs(s) <= T(60) && a.real() >= T(0.1) && a.real() <= T(30) && fabs(a.imag()) <= T(30)))
       {
          return lp_fail();
       }
@@ -713,7 +730,7 @@ struct lerch_impl
    // abs(remainder) <= abs(z)^N (a + N)^(-sigma) Gamma(sigma) / (abs(Gamma(s)) d), sigma = Re s, d the distance from 1 to the
    // segment [0, z].
    // ---------------------------------------------------------------------------
-   static lp_result lp_truncated(cd z, cd s, T a, T tol)
+   static lp_result lp_truncated(cd z, cd s, cd a, T tol)
    {
       BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
       const T sigma = s.real(), az = abs(z);
@@ -731,7 +748,8 @@ struct lerch_impl
       T abs_sum = T(0.0);
       for (int k = 0; k < 2000 * lerch_limit_scale<T>(); ++k)
       {
-         const T ak = a + static_cast<T>(k);
+         // for complex a the bound holds with Re a: abs(exp(-(a + N) t)) = exp(-(Re a + N) t) under the integral
+         const T ak = a.real() + static_cast<T>(k);
          if (k > 0 && sum != cd(T(0.0), T(0.0)))
          {
             const T size = abs(sum), kappa = abs_sum / size;
@@ -749,7 +767,7 @@ struct lerch_impl
                break; // the bound grows from here on
             }
          }
-         const cd term = zk * exp(-s * log(ak));
+         const cd term = zk * (a.imag() == T(0.0) ? cd(exp(-s * log(ak))) : cd(exp(-s * log(a + static_cast<T>(k)))));
          sum += term;
          abs_sum += abs(term);
          zk *= z;
@@ -885,7 +903,7 @@ struct lerch_impl
          {
             return best;
          }
-         if (consider(lp_mellin_barnes(z, s, a)))
+         if (consider(lp_mellin_barnes(z, s, a, true)))
          {
             return best;
          }
@@ -896,6 +914,23 @@ struct lerch_impl
             {
                return best;
             }
+         }
+         const lp_result em = lp_euler_maclaurin(z, s, a, tol);
+         if (em.ok && em.est <= tol)
+         {
+            return em;
+         }
+         // the expansion in ln z, valid for abs(ln z) < 2 pi, without the limits that a real a needs
+         lp_result ex = lp_erdelyi(z, s, a);
+         ex.est *= T(16.0); // measured: the estimate of the expansion is up to 4 times too low where it is below the tolerance
+         if (consider(ex))
+         {
+            return best;
+         }
+         const lp_result series = lp_truncated(z, s, a, tol);
+         if (series.ok)
+         {
+            return series;
          }
          lp_result none = lp_fail();
          none.est = best.est;
@@ -945,13 +980,13 @@ struct lerch_impl
             }
          }
       }
-      const lp_result em = lp_euler_maclaurin(z, s, a.real(), tol);
+      const lp_result em = lp_euler_maclaurin(z, s, cd(a.real()), tol);
       if (em.ok && em.est <= tol)
       {
          return em;
       }
       // for large abs(s), where the methods above refuse
-      const lp_result tail = s.real() > T(0.0) ? lp_truncated(z, s, a.real(), tol) : lp_reflection(z, s, a.real(), tol);
+      const lp_result tail = s.real() > T(0.0) ? lp_truncated(z, s, a, tol) : lp_reflection(z, s, a.real(), tol);
       if (tail.ok)
       {
          return tail;
@@ -1143,7 +1178,7 @@ C lerch_polylog_c(const C& s, const C& z, const Policy& pol)
 // The Lerch transcendent Phi(z, s, a) = sum_{k >= 0} z^k (a + k)^(-s) for complex z and s and a real a > 0, continued
 // analytically off the unit disc with the branch cut on the real z >= 1, and the polylogarithm Li_s(z) = z Phi(z, s, 1).
 // C is std::complex<float>, std::complex<double>, std::complex<long double> or a complex type of Multiprecision up to 100
-// digits, and a has the type of its parts. The errors are those of the policy: a domain error for z or s that are not finite,
+// digits, and a has the type of its parts or the type C, with Re(a) > 0. The errors are those of the policy: a domain error for z or s that are not finite,
 // a <= 0 and a real z >= 1; an evaluation error where no method reaches the tolerance 0.25 eps^0.6 (1.0e-10 for double);
 // an overflow or underflow error where the value is beyond the range of T.
 // ---------------------------------------------------------------------------
@@ -1155,6 +1190,19 @@ C lerch_phi(const C& z, const C& s, const typename C::value_type& a, const Polic
 
 BOOST_MATH_EXPORT template <class C>
 C lerch_phi(const C& z, const C& s, const typename C::value_type& a)
+{
+   return lerch_phi(z, s, a, detail::lerch_default_policy());
+}
+
+// a complex a with Re(a) > 0: a real a above is the case Im(a) = 0
+BOOST_MATH_EXPORT template <class C, class Policy>
+C lerch_phi(const C& z, const C& s, const C& a, const Policy& pol)
+{
+   return detail::lerch_phi_c(z, s, a, pol);
+}
+
+BOOST_MATH_EXPORT template <class C>
+C lerch_phi(const C& z, const C& s, const C& a)
 {
    return lerch_phi(z, s, a, detail::lerch_default_policy());
 }
