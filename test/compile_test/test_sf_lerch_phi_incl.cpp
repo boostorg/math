@@ -15,10 +15,10 @@
 
 void compile_and_link_test()
 {
-   const std::complex<double> v = boost::math::lerch_phi(std::complex<double>(0.5, 0.25), std::complex<double>(2.0, 1.0), 1.5);
-   check_result<double>(v.real());
-   const std::complex<float> f = boost::math::lerch_phi(std::complex<float>(0.5f, 0.25f), std::complex<float>(2.0f, 1.0f), 1.5f);
-   check_result<float>(f.real());
-   const std::complex<double> p = boost::math::lerch_polylog(std::complex<double>(2.0, 0.0), std::complex<double>(0.5, 0.0));
-   check_result<double>(p.real());
+   const std::complex<double> phi_d = boost::math::lerch_phi(std::complex<double>(0.5, 0.25), std::complex<double>(2.0, 1.0), 1.5);
+   check_result<double>(phi_d.real());
+   const std::complex<float> phi_f = boost::math::lerch_phi(std::complex<float>(0.5f, 0.25f), std::complex<float>(2.0f, 1.0f), 1.5f);
+   check_result<float>(phi_f.real());
+   const std::complex<double> li_d = boost::math::lerch_polylog(std::complex<double>(2.0, 0.0), std::complex<double>(0.5, 0.0));
+   check_result<double>(li_d.real());
 }

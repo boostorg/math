@@ -305,31 +305,31 @@ inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
       };
       // the step is a power of two, 2 v_lim / step >= 128, so that the nodes are the same in every call
       const long limit = static_cast<long>(ceil(v_lim * T(4096)));
-      long step = 4096;
-      while (step > 1 && (2 * limit) / step < 128)
+      long stride = 4096;
+      while (stride > 1 && (2 * limit) / stride < 128)
       {
-         step /= 2;
+         stride /= 2;
       }
-      const long m = (limit + step - 1) / step;
-      T h = static_cast<T>(step) / T(4096);
+      const long m = (limit + stride - 1) / stride;
+      T h = static_cast<T>(stride) / T(4096);
       cd sum(T(0.0), T(0.0));
       for (long k = -m; k <= m; ++k)
       {
-         sum += value_at(k * step);
+         sum += value_at(k * stride);
       }
       long n = 2 * m;
       cd prev = head + h * sum;
       T disagree = std::numeric_limits<T>::infinity(), kappa_t = T(0.0);
       for (int level = 0; level < 10; ++level)
       {
-         if (step == 1)
+         if (stride == 1)
          {
             break;
          }
-         step /= 2;
+         stride /= 2;
          for (long k = 0; k < n; ++k)
          {
-            sum += value_at((2 * (k - n / 2) + 1) * step);
+            sum += value_at((2 * (k - n / 2) + 1) * stride);
          }
          n *= 2;
          h /= T(2.0);
