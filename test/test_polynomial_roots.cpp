@@ -187,9 +187,9 @@ void test_compensated_radii()
    // At the roots p is zero, so the compensated radii are far the smaller.
    std::vector<C> const zs{4, C(0, 1), 1 + gap, -3, 3.8, C(0, -1), 1};
    std::vector<double> radii(zs.size()), horner_radii(zs.size());
-   auto const end = compensated_polish().radii(p.cbegin(), p.cend(), zs.cbegin(), zs.cend(), radii.begin());
+   auto const end = compensated_polish().radii(p, zs.cbegin(), zs.cend(), radii.begin());
    CHECK_EQUAL(end - radii.begin(), std::ptrdiff_t(zs.size()));
-   plain_polish().radii(p.cbegin(), p.cend(), zs.cbegin(), zs.cend(), horner_radii.begin());
+   plain_polish().radii(p, zs.cbegin(), zs.cend(), horner_radii.begin());
    for(std::size_t overlapping : {0, 2, 6})
       CHECK_LE(radii[overlapping], 1e-6 * horner_radii[overlapping]);
    for(std::size_t isolated : {1, 3, 5})
@@ -198,7 +198,7 @@ void test_compensated_radii()
    CHECK_LE(gap, horner_radii[2] + horner_radii[6]);
    CHECK_LE(radii[2] + radii[6], 0.5 * gap);
    std::vector<C> const none;
-   auto const none_end = compensated_polish().radii(p.cbegin(), p.cend(), none.cbegin(), none.cend(), radii.begin());
+   auto const none_end = compensated_polish().radii(p, none.cbegin(), none.cend(), radii.begin());
    CHECK_EQUAL(none_end - radii.begin(), std::ptrdiff_t(0));
 }
 
@@ -215,32 +215,32 @@ class counting_polish
 public:
    explicit counting_polish(callback_counts& counts) : counts_(&counts) {}
 
-   template <class RandomIt, class Complex>
-   auto correction(RandomIt first, RandomIt last, Complex const& z) const
+   template <class Real, class Complex>
+   auto correction(std::vector<Real> const& a, Complex const& z) const
    {
       ++counts_->correction;
-      return boost::math::tools::plain_polish().correction(first, last, z);
+      return boost::math::tools::plain_polish().correction(a, z);
    }
 
-   template <class RandomIt, class Complex>
-   auto residual(RandomIt first, RandomIt last, Complex const& z) const
+   template <class Real, class Complex>
+   auto residual(std::vector<Real> const& a, Complex const& z) const
    {
       ++counts_->residual;
-      return boost::math::tools::plain_polish().residual(first, last, z);
+      return boost::math::tools::plain_polish().residual(a, z);
    }
 
-   template <class RandomIt, class Complex>
-   auto acceptable(RandomIt first, RandomIt last, Complex const& z) const
+   template <class Real, class Complex>
+   auto acceptable(std::vector<Real> const& a, Complex const& z) const
    {
       ++counts_->acceptable;
-      return boost::math::tools::plain_polish().acceptable(first, last, z);
+      return boost::math::tools::plain_polish().acceptable(a, z);
    }
 
-   template <class RandomIt, class RootIt, class OutputIt>
-   auto radii(RandomIt first, RandomIt last, RootIt roots_first, RootIt roots_last, OutputIt out) const
+   template <class Real, class RootIt, class OutputIt>
+   auto radii(std::vector<Real> const& a, RootIt roots_first, RootIt roots_last, OutputIt out) const
    {
       ++counts_->radii;
-      return boost::math::tools::plain_polish().radii(first, last, roots_first, roots_last, out);
+      return boost::math::tools::plain_polish().radii(a, roots_first, roots_last, out);
    }
 
 private:
@@ -274,9 +274,10 @@ void test_prepare_coefficients()
    // highest.
    auto check_trimmed = [](std::vector<double> const& p, std::ptrdiff_t lowest, std::ptrdiff_t highest)
    {
-      auto const trimmed = prepare_coefficients(p.begin(), p.end(), "test");
-      CHECK_EQUAL(trimmed.first - p.begin(), lowest);
-      CHECK_EQUAL(p.end() - trimmed.last, highest);
+      auto const trimmed = prepare_coefficients(p, "test");
+      std::vector<double> const kept(p.cbegin() + lowest, p.cend() - highest);
+      CHECK_EQUAL(trimmed.coefficients.size(), kept.size());
+      CHECK_EQUAL(std::equal(kept.cbegin(), kept.cend(), trimmed.coefficients.cbegin()), true);
       CHECK_EQUAL(trimmed.zero_roots, std::size_t(lowest));
    };
    check_trimmed({1, 2}, 0, 0);
@@ -289,10 +290,10 @@ void test_prepare_coefficients()
 
    std::vector<double> const zero_polynomials[] = {{}, {0}, {0, 0}};
    for(auto const& p : zero_polynomials)
-      CHECK_THROW(prepare_coefficients(p.begin(), p.end(), "test"), std::domain_error);
+      CHECK_THROW(prepare_coefficients(p, "test"), std::domain_error);
    std::vector<double> const non_finite[] = {{nan}, {1, nan}, {nan, 1}, {0, infinity, 1}, {1, -infinity, 0}};
    for(auto const& p : non_finite)
-      CHECK_THROW(prepare_coefficients(p.begin(), p.end(), "test"), std::domain_error);
+      CHECK_THROW(prepare_coefficients(p, "test"), std::domain_error);
 
    // The same through polynomial_roots: no roots for a constant, k at zero for x^k.
    CHECK_EQUAL(polynomial_roots(std::vector<double>{3}).size(), std::size_t(0));

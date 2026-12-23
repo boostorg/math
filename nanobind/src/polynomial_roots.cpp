@@ -46,8 +46,8 @@ std::vector<C> piecewise(std::vector<double> const& a)
 template <class Polish>
 std::vector<C> aberth(std::vector<double> const& a)
 {
-   auto const trimmed = prd::prepare_coefficients(a.begin(), a.end(), "polynomial_roots_aberth");
-   auto roots = prd::global_aberth(trimmed.first, trimmed.last, Polish());
+   auto const trimmed = prd::prepare_coefficients(a, "polynomial_roots_aberth");
+   auto roots = prd::global_aberth(trimmed.coefficients, Polish());
    roots.insert(roots.end(), trimmed.zero_roots, C(0, 0));
    return roots;
 }

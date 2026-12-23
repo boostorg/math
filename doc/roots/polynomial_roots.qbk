@@ -7,17 +7,17 @@
    // Polishes: policies for evaluating the polynomial while the roots are polished.
    struct plain_polish
    {
-      template <class RandomIt, class Complex>
-      auto correction(RandomIt first, RandomIt last, Complex const& z) const;
+      template <class Real, class Complex>
+      auto correction(std::vector<Real> const& a, Complex const& z) const;
 
-      template <class RandomIt, class Complex>
-      auto residual(RandomIt first, RandomIt last, Complex const& z) const;
+      template <class Real, class Complex>
+      auto residual(std::vector<Real> const& a, Complex const& z) const;
 
-      template <class RandomIt, class Complex>
-      auto acceptable(RandomIt first, RandomIt last, Complex const& z) const;
+      template <class Real, class Complex>
+      auto acceptable(std::vector<Real> const& a, Complex const& z) const;
 
-      template <class RandomIt, class RootIt, class OutputIt>
-      auto radii(RandomIt first, RandomIt last, RootIt roots_first, RootIt roots_last, OutputIt out) const;
+      template <class Real, class RootIt, class OutputIt>
+      auto radii(std::vector<Real> const& a, RootIt roots_first, RootIt roots_last, OutputIt out) const;
    };
 
    class compensated_polish; // The same public members as plain_polish.
@@ -117,24 +117,24 @@ non-finite coefficients cause `std::domain_error` to be thrown.
 [heading Writing a polish]
 
 A polish of one's own is a class with the four `const` members of `plain_polish` above, which `polynomial_roots` calls
-back. Each is given the real coefficients of p, in ascending order, as the random access range `[first, last)`, after the
-exact leading and trailing zeros have been removed, so that there is at least one coefficient and the last is nonzero.
+back. Each is given the real coefficients of p, in ascending order, as the `std::vector` a, after the exact leading and
+trailing zeros have been removed, so that there is at least one coefficient and the last is nonzero.
 `Complex` is the complex type of the roots, and z is a point of it.
 
 [variablelist
-[[`correction(first, last, z)`]
+[[`correction(a, z)`]
  [The Newton correction p(z)/p'(z), of type `Complex`, or zero where p'(z) vanishes. It is the step of the polish and
   of the Aberth fallback.]]
-[[`residual(first, last, z)`]
+[[`residual(a, z)`]
  [A backward error of z as a root, of the real type: smaller is closer to a root. After the Aberth fallback, a polished
   root replaces the point it started from only if it is acceptable or its residual is no larger, and an isolated root
   near the real axis is made real only if that makes its residual no larger. `plain_polish` gives
   |p(z)| / [sum] |a[sub i]| |z|[super i].]]
-[[`acceptable(first, last, z)`]
+[[`acceptable(a, z)`]
  [Whether z is as close to a root as the evaluation can tell, as a `bool`: the Aberth fallback stops at such points,
   and keeps a polished root that passes it whatever its residual. `plain_polish` accepts a residual of at most
   16n[epsilon].]]
-[[`radii(first, last, roots_first, roots_last, out)`]
+[[`radii(a, roots_first, roots_last, out)`]
  [For each root in the random access range `[roots_first, roots_last)`, the radius of a disc about it that contains a root of p,
   written to the output iterator `out`, which is returned. Roots whose discs overlap are merged as copies of one root,
   and a root whose disc reaches the real axis, and overlaps no other's, is made real. `plain_polish` gives the Newton
@@ -152,11 +152,11 @@ Horner's scheme, of at most 16n[epsilon]. For example, a polish that counts the 
    public:
       explicit counting_polish(std::size_t& steps) : steps_(&steps) {}
 
-      template <class RandomIt, class Complex>
-      auto correction(RandomIt first, RandomIt last, Complex const& z) const
+      template <class Real, class Complex>
+      auto correction(std::vector<Real> const& a, Complex const& z) const
       {
          ++*steps_;
-         return plain_polish::correction(first, last, z);
+         return plain_polish::correction(a, z);
       }
 
    private:
