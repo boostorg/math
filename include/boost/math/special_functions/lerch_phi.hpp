@@ -293,7 +293,8 @@ struct lerch_impl
    {
       BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
       constexpr int k_max = 40;
-      if (!(a.real() > T(0.0)) || abs(a) < T(250.0) || abs(s) > T(0.25) * abs(a))
+      // its error is limited to about 3e-11: below that tolerance its value would be computed and then discarded
+      if (!(a.real() > T(0.0)) || abs(a) < T(250.0) || abs(s) > T(0.25) * abs(a) || lerch_default_tol<T>() < T(3e-11))
       {
          return lp_fail();
       }
@@ -988,13 +989,13 @@ inline const char* lp_branch_name(int b)
 }
 
 // The types that are measured: a binary mantissa of up to the 64 bits of the x87 format, the 113 bits of IEEE quadruple
-// precision, and the Multiprecision types up to 50 decimal digits (168 bits). The double-double long double of PowerPC (106
+// precision, and the Multiprecision types up to 100 decimal digits (334 bits). The double-double long double of PowerPC (106
 // bits) is not one of them.
 template <class T>
 constexpr bool lerch_supported_type()
 {
    return std::numeric_limits<T>::is_specialized && std::numeric_limits<T>::radix == 2
-          && (std::numeric_limits<T>::digits <= 64 || std::numeric_limits<T>::digits == 113 || (!std::is_floating_point<T>::value && std::numeric_limits<T>::digits <= 168));
+          && (std::numeric_limits<T>::digits <= 64 || std::numeric_limits<T>::digits == 113 || (!std::is_floating_point<T>::value && std::numeric_limits<T>::digits <= 334));
 }
 
 // The type of the evaluation is the one of the policy (promote_float, promote_double); where that type is not a supported
@@ -1070,7 +1071,7 @@ C lerch_phi_c(const C& z, const C& s, const C& a, const Policy& pol)
    using T = typename C::value_type;
    using E = typename lerch_evaluation<T, Policy>::type;
    using CE = typename std::conditional<std::is_same<E, T>::value, C, std::complex<E>>::type;
-   static_assert(lerch_supported_type<T>(), "boost::math::lerch_phi supports float, double, long double and the Multiprecision types up to 50 digits");
+   static_assert(lerch_supported_type<T>(), "boost::math::lerch_phi supports float, double, long double and the Multiprecision types up to 100 digits");
    constexpr const char* function = "boost::math::lerch_phi<%1%>(%1%, %1%, %1%)";
    C bad;
    if (!lerch_domain<C>(z, s, a.real(), a.imag(), function, pol, &bad))
@@ -1103,7 +1104,7 @@ C lerch_polylog_c(const C& s, const C& z, const Policy& pol)
    using T = typename C::value_type;
    using E = typename lerch_evaluation<T, Policy>::type;
    using CE = typename std::conditional<std::is_same<E, T>::value, C, std::complex<E>>::type;
-   static_assert(lerch_supported_type<T>(), "boost::math::lerch_polylog supports float, double, long double and the Multiprecision types up to 50 digits");
+   static_assert(lerch_supported_type<T>(), "boost::math::lerch_polylog supports float, double, long double and the Multiprecision types up to 100 digits");
    constexpr const char* function = "boost::math::lerch_polylog<%1%>(%1%, %1%)";
    C bad;
    if (!lerch_domain<C>(z, s, T(1), T(0), function, pol, &bad))
@@ -1132,7 +1133,7 @@ C lerch_polylog_c(const C& s, const C& z, const Policy& pol)
 // ---------------------------------------------------------------------------
 // The Lerch transcendent Phi(z, s, a) = sum_{k >= 0} z^k (a + k)^(-s) for complex z and s and a real a > 0, continued
 // analytically off the unit disc with the branch cut on the real z >= 1, and the polylogarithm Li_s(z) = z Phi(z, s, 1).
-// C is std::complex<float>, std::complex<double>, std::complex<long double> or a complex type of Multiprecision up to 50
+// C is std::complex<float>, std::complex<double>, std::complex<long double> or a complex type of Multiprecision up to 100
 // digits, and a has the type of its parts. The errors are those of the policy: a domain error for z or s that are not finite,
 // a <= 0 and a real z >= 1; an evaluation error where no method reaches the tolerance 0.25 eps^0.6 (1.0e-10 for double);
 // an overflow or underflow error where the value is beyond the range of T.

@@ -24,7 +24,7 @@
 
 `z` and `s` are of a complex type `C` and `a` of the type `T` of its parts. `C` is `std::complex<float>`,
 `std::complex<double>`, `std::complex<long double>` (a mantissa of at most 64 bits, or IEEE quadruple precision) or a binary
-complex type of Boost.Multiprecision of up to 50 decimal digits, such as `cpp_complex_50`; the double-double `long double` of
+complex type of Boost.Multiprecision of up to 100 decimal digits, such as `cpp_complex_50` or `cpp_complex_100`; the double-double `long double` of
 PowerPC is not supported. The arguments are not promoted by default; a policy with `promote_float<true>` or `promote_double<true>`
 evaluates in the wider type. The header requires C++17.
 
@@ -44,7 +44,7 @@ A domain error is raised for arguments that are not finite, for `a <= 0` and for
 the range of `T`.
 
 The function does not answer everywhere: it raises an evaluation error at a point where none of its methods reaches
-the relative tolerance 0.25 [epsilon][super 0.6] (about 1e-10 for `double`, 1e-12 for an 80-bit `long double`, 1.5e-21 in quadruple precision, 1.7e-31 with 50 digits).
+the relative tolerance 0.25 [epsilon][super 0.6] (about 1e-10 for `double`, 1e-12 for an 80-bit `long double`, 1.5e-21 in quadruple precision, 1.7e-31 with 50 digits, 1.8e-61 with 100).
 The contour integral refuses `abs(s) > 40`, `15 < abs(s) <= 40` unless `Re s > 0` and `abs(z) <= 1.2` (and, in `float`,
 `a < 10`), and points close to the branch cut, `abs(arg z) < 0.05`. Such a point is answered only where another method
 applies: the series for `abs(z) < 1`, the expansion for `z` near 1, the Euler-Maclaurin formula for `abs(z) <= 6`,
@@ -93,7 +93,9 @@ The function chooses between:
 * an expansion in `ln z` with [link math_toolkit.zetas.hurwitz_zeta Hurwitz zeta] coefficients, for `z` near 1;
 * a uniform expansion for large `a` (`a >= 250` and `abs(s) <= a / 4`);
 * a Mellin-Barnes contour integral with 64-point Gauss-Legendre panels, checked on a finer grid; above 64 bits of mantissa,
-with the trapezoidal rule, where a halving of the step keeps the values already computed;
+with the trapezoidal rule in `v`, where `y = 2 sinh(v)` is the height on the line: the nodes gather next to the poles and spread
+out on the tails, the step is a power of two, so the nodes are the same in every call and their values that do not depend on the arguments are
+kept, per thread and type, and a halving of the step keeps the values already computed;
 * for `abs(z) > 1`, the inversion formula that maps the point to two evaluations on the unit circle;
 * where all of these refuse, the Euler-Maclaurin formula with an incomplete gamma function, checked with two numbers of terms;
 * then, for `Re s > 1`, the series stopped at the term where its remainder is bounded below the tolerance. From the integral
