@@ -149,7 +149,7 @@ BOOST_MATH_GPU_ENABLED inline RealType logpdf(const extreme_value_distribution<R
    if(0 == detail::check_finite(function, a, &result, Policy()))
       return result;
    if((BOOST_MATH_NAMESPACE::isinf)(x))
-      return 0.0f;
+      return result; // pdf + and - infinity is zero so logpdf is -infinity
    if(0 == detail::check_x(function, x, &result, Policy()))
       return result;
    RealType e = (a - x) / b;

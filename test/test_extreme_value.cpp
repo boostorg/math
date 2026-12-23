@@ -258,6 +258,9 @@ void test_spots(RealType)
       BOOST_CHECK_EQUAL(logcdf(complement(extreme_value_distribution<RealType>(), -inf)), 0);
       typedef boost::math::policies::policy<boost::math::policies::overflow_error<boost::math::policies::ignore_error> > ignore_overflow;
       BOOST_CHECK_EQUAL(logcdf(extreme_value_distribution<RealType, ignore_overflow>(), -inf), -inf);
+      // The pdf is zero at both ends, so its log is -infinity:
+      BOOST_CHECK_EQUAL(logpdf(extreme_value_distribution<RealType>(), inf), -inf);
+      BOOST_CHECK_EQUAL(logpdf(extreme_value_distribution<RealType>(), -inf), -inf);
 
       // Test NaN policy
       using boost::math::policies::policy;
