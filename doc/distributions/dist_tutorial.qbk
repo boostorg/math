@@ -159,6 +159,7 @@ implementations of the logcdf:
 * Laplace
 * Logistic
 * Negative Binomial
+* Normal
 * Pareto
 * Poisson
 * Rayleigh
@@ -170,7 +171,7 @@ chi squared, Fisher F, gamma, inverse chi squared, inverse gamma, negative binom
 use [link math_toolkit.sf_gamma.igamma lgamma_p and lgamma_q] and
 [link math_toolkit.sf_beta.ibeta_function libeta and libetac], so both `logcdf(dist, x)` and
 `logcdf(complement(dist, x))` stay finite and accurate far into the tails, where `log(cdf(dist, x))`
-underflows to -infinity.
+underflows to -infinity. The normal distribution uses `lgamma_q` in the same way, but only in the far tail, well before its cdf underflows.
 
 And the following distributions have specialized implementations of logpdf:
 
