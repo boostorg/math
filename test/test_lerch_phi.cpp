@@ -232,7 +232,7 @@ void test_errors()
 int main()
 {
    test_table<float>("float", 105);
-   test_table<double>("double", 105);
+   test_table<double>("double", 110);
    test_promoted_float();
    test_float_regressions();
    test_euler_maclaurin<double>();
@@ -243,7 +243,7 @@ int main()
    test_errors<float>();
    test_errors<double>();
 #if LDBL_MANT_DIG <= 64 || LDBL_MANT_DIG == 113
-   test_table<long double>("long double", 105);
+   test_table<long double>("long double", 110);
    test_identities<long double>();
    test_errors<long double>();
    test_large_s<long double>();

@@ -62,21 +62,21 @@ Against [@https://arblib.org Arb] on 300 points with real `a`:
 
 [table
 [[Type][Answered][Above the tolerance][Largest relative error]]
-[[`double`][297][0][2.7e-12]]
-[[80-bit `long double`][287][0][2.7e-14]]
+[[`double`][299][0][2.7e-12]]
+[[80-bit `long double`][289][0][2.7e-14]]
 ]
 
 `float` is computed in `float`, where the tolerance is about 1.7e-5. On 3000 random points with real `a` that were not used to
-set any limit, 2928 are answered in the range of `float`; 2 of them are above that tolerance, the largest relative error
-being 5.3e-5.
+set any limit, 2915 are answered in the range of `float`, none above that tolerance, the largest relative error
+being 1.1e-5.
 
 Close to the branch cut, on 2500 points with `abs(arg z) < 0.05`, `abs(z)` in [0.8, 6] and real `a`, not used to set any limit:
-2321 are answered in `double` and 2394 in 80-bit `long double`, none above the tolerance; 1748 are answered in `float`, 2 of them
+all 2500 are answered in `double` and in 80-bit `long double`, none above the tolerance; 1748 are answered in `float`, 2 of them
 above it.
 
 Over a wider range, 6000 random points with real `a`, `abs(s)` up to 100 with any sign of `Re s`, `abs(z)` up to 100
-and `a` up to 100: 5427 are answered in `double`, 1 of them above the tolerance (1.2e-10); 5425 in 80-bit `long double`,
-none above it; in `float`, 3088 of the 4700 values in the range of the type, 7 above it (2.9e-5 at most).
+and `a` up to 100: 5724 are answered in `double`, 1 of them above the tolerance (1.2e-10); 5709 in 80-bit `long double`,
+none above it; in `float`, 3056 of the 4700 values in the range of the type, 1 above it (1.9e-5).
 
 For `float` and `abs(s) > 20` a method listed below before the Euler-Maclaurin formula is accepted only when its estimate is 16 times
 below the tolerance.
@@ -103,8 +103,11 @@ representation of `Phi(z, s, a + N)`, the remainder after `N` terms is at most
 `abs(z)^N (a + N)^(-Re s) Gamma(Re s) / (abs(Gamma(s)) d)`, with `d` the distance from 1 to the segment from 0 to `z`;
 * for `Re s < -0.5` and a type other than `float`, Lerch's transformation formula, which gives `Phi` from two values of
 `Phi` at `1 - s` with arguments on the unit circle, summed by their series.
+* the expansion in `ln z` again, without the limits that it has for `z` near 1, for `abs(ln z) < 2 pi`;
 
-A result is returned when its error estimate is within the tolerance.
+A result is returned when its error estimate is within the tolerance. The estimate of the contour integral is multiplied by 16 in `float`,
+where errors up to 33 times the estimate were measured; the estimate of the expansion in `ln z` is multiplied by 16 where it is used without its
+limits, where it was up to 4 times too low.
 
 [h4 References]
 
