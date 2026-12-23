@@ -26,6 +26,7 @@
 #include <cstddef>
 #include <limits>
 #include <type_traits>
+#include <unordered_map>
 #endif
 
 #include <boost/math/constants/constants.hpp>
@@ -167,6 +168,26 @@ inline C mb_integrand_shifted(const C& u, const C& s, const C& a, const C& ln_ne
    return sign * exp(e);
 }
 
+// The nodes of the trapezoidal rule above 64 bits: v = j / 4096, the height y = 2 sinh(v) and the functions of y that do not
+// depend on the arguments. They are computed once per thread and type.
+template <class T> struct mb_node
+{
+   T y, dy, ch, sh, lc; // y, dy/dv, cosh(pi y), sinh(pi y), log(cosh(pi y))
+};
+template <class T> inline const mb_node<T>& mb_node_at(long j)
+{
+   BOOST_MATH_STD_USING using std::sinh; using std::cosh;
+   static BOOST_MATH_THREAD_LOCAL std::unordered_map<long, mb_node<T>> cache;
+   const auto it = cache.find(j);
+   if (it != cache.end())
+   {
+      return it->second;
+   }
+   const T v = static_cast<T>(j) / T(4096), y = T(2.0) * sinh(v), py = mb_pi<T>() * y;
+   const mb_node<T> n = {y, T(2.0) * cosh(v), cosh(py), sinh(py), mb_logcosh(py)};
+   return cache.emplace(j, n).first->second;
+}
+
 template <class C>
 inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
 {
@@ -252,10 +273,29 @@ inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
    if (std::numeric_limits<T>::digits > 64)
    {
       T node_abs = T(0.0);
-      const auto value_at = [&](const T& y) {
-         const cd u(c, y);
-         const cd f = lever ? mb_integrand_shifted(u, s, a, ln_neg_z, lever_sign) : mb_integrand(u, s, a, ln_neg_z, c);
-         const cd val = -T(0.5) * f;
+      // y = 2 sinh(v): the nodes gather where the integrand is close to the poles and spread out on the tails
+      using std::asinh; using std::sin; using std::cos;
+      const T v_lim = asinh(y_lim / T(2.0));
+      const T sin_c = lever ? T(0.0) : T(sin(mb_pi<T>() * c)), cos_c = lever ? T(0.0) : T(cos(mb_pi<T>() * c));
+      const auto value_at = [&](long j) {
+         const mb_node<T>& nd = mb_node_at<T>(j);
+         const cd u(c, nd.y);
+         const cd e = u * ln_neg_z - s * log(a + u);
+         cd f(T(0.0), T(0.0));
+         if (lever)
+         {
+            const T re = e.real() - nd.lc;
+            if (!(re < mb_exp_lo<T>() || re > mb_exp_hi<T>()))
+            {
+               f = lever_sign * exp(cd(re, e.imag()));
+            }
+         }
+         else if (!(e.real() < mb_exp_lo<T>() || e.real() > mb_exp_hi<T>()))
+         {
+            // sin(pi (c + i y)) = sin(pi c) cosh(pi y) + i cos(pi c) sinh(pi y)
+            f = exp(e) / cd(sin_c * nd.ch, cos_c * nd.sh);
+         }
+         const cd val = f * (-T(0.5) * nd.dy);
          if (!((BOOST_MATH_NAMESPACE::isfinite)(val.real()) && (BOOST_MATH_NAMESPACE::isfinite)(val.imag())))
          {
             return cd(T(0.0), T(0.0));
@@ -263,20 +303,33 @@ inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
          node_abs += abs(val);
          return val;
       };
-      int n = (std::max)(64, static_cast<int>(ceil(T(4.0) * y_lim)));
-      T h = T(2.0) * y_lim / n;
-      cd sum(T(0.0), T(0.0));
-      for (int k = 0; k <= n; ++k)
+      // the step is a power of two, 2 v_lim / step >= 128, so that the nodes are the same in every call
+      const long limit = static_cast<long>(ceil(v_lim * T(4096)));
+      long step = 4096;
+      while (step > 1 && (2 * limit) / step < 128)
       {
-         sum += value_at(-y_lim + k * h);
+         step /= 2;
       }
+      const long m = (limit + step - 1) / step;
+      T h = static_cast<T>(step) / T(4096);
+      cd sum(T(0.0), T(0.0));
+      for (long k = -m; k <= m; ++k)
+      {
+         sum += value_at(k * step);
+      }
+      long n = 2 * m;
       cd prev = head + h * sum;
       T disagree = std::numeric_limits<T>::infinity(), kappa_t = T(0.0);
-      for (int level = 0; level < 7; ++level)
+      for (int level = 0; level < 10; ++level)
       {
-         for (int k = 0; k < n; ++k)
+         if (step == 1)
          {
-            sum += value_at(-y_lim + (k + T(0.5)) * h);
+            break;
+         }
+         step /= 2;
+         for (long k = 0; k < n; ++k)
+         {
+            sum += value_at((2 * (k - n / 2) + 1) * step);
          }
          n *= 2;
          h /= T(2.0);
