@@ -63,6 +63,13 @@ template <class T> inline const T& mb_tail_switch()
    BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
    static const T v = T(0.97) * (-log(std::numeric_limits<T>::epsilon())); return v;
 }  // 35 for double
+// Above the 64 bits of the x87 format the fixed limits of the engine (numbers of terms, of panels and of residues) are
+// multiplied by this factor, and the shifted contour is not restricted to the arguments that are safe in double: the extra
+// digits absorb its cancellation.
+template <class T> inline int lerch_limit_scale()
+{
+   return std::numeric_limits<T>::digits > 64 ? std::numeric_limits<T>::digits / 53 + 1 : 1;
+}
 template <class T> inline const T& mb_cut()
 {
    BOOST_MATH_STD_USING using std::log1p; using std::lround; using std::round;
@@ -192,9 +199,9 @@ inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
    // N = min(60, round(2 abs(s) / 3)), and the residues passed on the way, the terms z^k (a + k)^(-s) with k < N, are added.
    // Other arguments with abs(s) > 15 are refused: the error there is not detected by the checks below. In single precision
    // the shifted contour is also refused for a >= 10, where values wrong in the first digit passed the checks.
-   const bool lever = s.real() > T(0.0) && abs(z) <= T(1.2) + T(8) * std::numeric_limits<T>::epsilon() && abs(s) > T(15.0) && abs(s) <= T(40.0)
+   const bool lever = s.real() > T(0.0) && abs(z) <= T(1.2) + T(8) * std::numeric_limits<T>::epsilon() && abs(s) > T(15.0) && (std::numeric_limits<T>::digits > 64 || abs(s) <= T(40.0))
       && (std::numeric_limits<T>::digits > 24 || a.real() < T(10.0));
-   if (abs(s) > T(15.0) && !lever)
+   if (std::numeric_limits<T>::digits <= 64 && abs(s) > T(15.0) && !lever)
    {
       return {cd(0, 0), T(0.0), T(0.0), false};
    }
@@ -211,7 +218,7 @@ inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
    }
    // For abs(s) <= 15 the contour stays in (-Re(a), 0): on u = c + iy the number a + u is real only at y = -Im(a), where its real
    // part Re(a) + c is positive, so that the branch cut of (a + u)^(-s) is not crossed.
-   const int lever_n = lever ? (std::min)(60, static_cast<int>(lround((T(2.0) / T(3.0)) * abs(s)))) : 0;
+   const int lever_n = lever ? (std::min)(60 * lerch_limit_scale<T>(), static_cast<int>(lround((T(2.0) / T(3.0)) * abs(s)))) : 0;
    const T c = lever ? lever_n - T(0.5) : -T(0.5) * (std::min)(T(T(1.0)), a.real());
    const T lever_sign = (lever_n % 2 == 1) ? T(1.0) : -T(1.0); // (-1)^(N-1)
    cd head(T(0.0), T(0.0)), zk(T(1.0), T(0.0));
@@ -233,12 +240,12 @@ inline mb_result_t<C> lerch_mellin_barnes(C z, C s, C a)
    {
       y_lim = (mb_cut<T>() + T(0.5) * mb_pi<T>() * fabs(s.imag()) + poly_pow * log((std::max)(T(2.0), y_lim + abs_a))) / margin;
    }
-   y_lim = (std::min)(T(600.0), (std::max)(T(25.0), y_lim));
+   y_lim = (std::min)(T(600 * lerch_limit_scale<T>()), (std::max)(T(25.0), y_lim));
 
    // The panel length: 4 units (with 10 units some panel counts alias with the integrand and lose up to 8 digits). On the
    // shifted contour the integrand is smoother and the length grows as (abs(s) / 10)^(2/3).
    const T step = lever ? T(4.0) * pow(abs(s) / T(10.0), T(2.0) / T(3.0)) : T(4.0);
-   const int n_panels = (std::max)(16, (std::min)(256, static_cast<int>(ceil((T(2.0) * y_lim) / step))));
+   const int n_panels = (std::max)(16, (std::min)(256 * lerch_limit_scale<T>(), static_cast<int>(ceil((T(2.0) * y_lim) / step))));
 
    const mb_gl64<T>& gl = mb_gauss_legendre_64<T>();
    const T* gx = gl.x;

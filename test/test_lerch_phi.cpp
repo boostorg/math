@@ -3,7 +3,7 @@
 //  Boost Software License, Version 1.0. (See accompanying file
 //  LICENSE_1_0.txt or copy at http://www.boost.org/LICENSE_1_0.txt)
 
-// The Lerch transcendent and the polylogarithm for float, double and long double: a table of arb, identities and the errors of the policy.
+// The Lerch transcendent and the polylogarithm for float, double, long double and Multiprecision: a table of arb, identities and the errors of the policy.
 
 #include "math_unit_test.hpp"
 #include <cfloat>
@@ -17,6 +17,8 @@
 #include <boost/math/policies/error_handling.hpp>
 #include <boost/math/policies/policy.hpp>
 #include <boost/math/special_functions/lerch_phi.hpp>
+#include <boost/multiprecision/cpp_bin_float.hpp>
+#include <boost/multiprecision/cpp_complex.hpp>
 
 #include "lerch_phi_data.ipp"
 
@@ -164,6 +166,33 @@ void test_float_large_a()
    }
 }
 
+// The Multiprecision types: points of the disc, near z = 1, of the polylogarithm and of large abs(s). References of Arb at 900 bits.
+template <class C>
+void test_multiprecision()
+{
+   using T = typename C::value_type;
+   struct row { double z_re, z_im, s_re, s_im, a; const char *v_re, *v_im; };
+   const row data[] = {
+      {-0x1.4d76920000000p-8, 0x1.2181260000000p-7, -0x1.19e7760000000p-1, -0x1.6bf56c0000000p-1, 0x1.515e1c0000000p+3, "-0.4080391576470696652139421757399040873500865851253609209", "3.613207802235399337109303254960264308080327471639251859"},
+      {0x1.00018e0000000p+0, -0x1.6702280000000p-12, 0x1.3aeca60000000p-4, -0x1.4d1a500000000p-2, 0x1.30df580000000p+0, "1666.060135374860782254521168557037619934165237906145020", "1960.128356104390597560887963882903508874836455318797511"},
+      {-0x1.2b4dd00000000p+0, 0x1.e19ac80000000p-2, 0x1.dc70b60000000p+3, -0x1.cfd0a80000000p+1, 0x1.5636840000000p+1, "-3.975474171268027017421237787587543366666057429359188428e-7", "-1.748613684830274598513732225182908638253570470346784155e-7"},
+      {-0x1.22a6120000000p+3, -0x1.7634280000000p+0, 0x1.3b41520000000p-5, -0x1.277be20000000p+1, 0x1.0000000000000p+0, "-0.1693161967504123949880415242370475838447163363220172424", "-0.4118330754682220410835030577975559486227227427112725941"},
+      {-0x1.24e0860000000p+0, 0x1.060c520000000p+0, -0x1.2ada420000000p+5, -0x1.1dfc1a0000000p+2, 0x1.f741100000000p-2, "-14143620599329241951001237.71722238905601576936420830787", "5982370121795404182649051.714352967070223105412297787930"},
+      {0x1.a632dc0000000p+1, 0x1.02d2640000000p-1, -0x1.05d96c0000000p+5, -0x1.3851160000000p+3, 0x1.ac02880000000p+0, "-9884315916209277338.373661257377665094266895086478986327", "23605416911814072119.52758778022385398599158564927203278"},
+   };
+   const T tol = boost::math::detail::lerch_default_tol<T>();
+   for (const auto& r : data)
+   {
+      const C v = lerch_phi(C(T(r.z_re), T(r.z_im)), C(T(r.s_re), T(r.s_im)), T(r.a));
+      const C ref(T(r.v_re), T(r.v_im));
+      CHECK_LE(static_cast<double>(T(abs(v - ref) / abs(ref)) / tol), 1.01);
+   }
+   // Li_2(-1) = -pi^2 / 12
+   const T pi = boost::math::constants::pi<T>();
+   const C li = lerch_polylog(C(T(2), T(0)), C(T(-1), T(0)));
+   CHECK_LE(static_cast<double>(T(abs(li - C(-pi * pi / 12, T(0))) / abs(li)) / tol), 4.0);
+}
+
 template <class T>
 void test_identities()
 {
@@ -219,5 +248,7 @@ int main()
    test_errors<long double>();
    test_large_s<long double>();
 #endif
+   test_multiprecision<boost::multiprecision::cpp_complex_quad>();
+   test_multiprecision<boost::multiprecision::cpp_complex_50>();
    return boost::math::test::report_errors();
 }
