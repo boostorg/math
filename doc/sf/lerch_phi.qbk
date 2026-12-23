@@ -92,7 +92,8 @@ The function chooses between:
 * the defining series, for `abs(z) < 1`;
 * an expansion in `ln z` with [link math_toolkit.zetas.hurwitz_zeta Hurwitz zeta] coefficients, for `z` near 1;
 * a uniform expansion for large `a` (`a >= 250` and `abs(s) <= a / 4`);
-* a Mellin-Barnes contour integral with 64-point Gauss-Legendre panels, checked on a finer grid;
+* a Mellin-Barnes contour integral with 64-point Gauss-Legendre panels, checked on a finer grid; above 64 bits of mantissa,
+with the trapezoidal rule, where a halving of the step keeps the values already computed;
 * for `abs(z) > 1`, the inversion formula that maps the point to two evaluations on the unit circle;
 * where all of these refuse, the Euler-Maclaurin formula with an incomplete gamma function, checked with two numbers of terms;
 * then, for `Re s > 1`, the series stopped at the term where its remainder is bounded below the tolerance. From the integral
