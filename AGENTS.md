@@ -17,15 +17,16 @@ for plots and tests.
    no matplotlib, no gnuplot, no hand-written SVG, and no script that computes the errors itself. (Only the
    output of `ulps_volume.hpp` needs a separate renderer.) Start from the recipe in
    [CONTRIBUTING.md](CONTRIBUTING.md). Show `develop` and the branch on the same axes, over every branch of
-   the code that changed.
-2. **No double-word arithmetic unless a literature review finds no methods that can achieve the requisite
+   the code that changed. Generate only using dark mode, no white background as it's harder for human
+   reviewers to read.
+3. **No double-word arithmetic unless a literature review finds no methods that can achieve the requisite
    precision in single word.** When you meet cancellation, look for a better conditioned method first. Do not
    reach for `double_word` in `boost/math/tools/compensated_arithmetic.hpp` because other headers use it. If
    the review does come up empty, put it in the pull request, with measured errors. Isolated uses of `two_sum`
    and `two_product`, such as a compensated sum, are not covered by this rule.
-3. **Never invent evidence.** Every citation, reference value, error, timing, and test result that you report
+4. **Never invent evidence.** Every citation, reference value, error, timing, and test result that you report
    must come from a source you opened or a command you ran. Say plainly what you did not check.
-4. **The person you work for must be able to defend the change.** Explain the method and the alternatives to
+5. **The person you work for must be able to defend the change.** Explain the method and the alternatives to
    them, not only the diff.
 
 ## Version control and pull requests
