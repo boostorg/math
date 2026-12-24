@@ -183,7 +183,7 @@ void test_errors()
    CHECK_NAN(hurwitz_zeta(1.0, 2.0, ignore_all()));
    CHECK_NAN(hurwitz_zeta(2.0L, -1.0L, ignore_all()));
    CHECK_NAN(hurwitz_zeta(1.0L, 2.0L, ignore_all()));
-   CHECK_NAN(hurwitz_zeta(std::complex<double>(-150.0, 20.0), std::complex<double>(40.0, 0.0), ignore_all()).real());
+   CHECK_NAN(hurwitz_zeta(std::complex<double>(-150.0, 20.0), std::complex<double>(40.0, 1.0), ignore_all()).real());
    CHECK_NAN(hurwitz_zeta(std::complex<float>(-150.0f, 20.0f), std::complex<float>(40.0f, 0.0f), ignore_all()).real());
    using R = boost::multiprecision::cpp_bin_float_50;
    CHECK_TRUE((boost::math::isnan)(hurwitz_zeta(R(2), R(-1), ignore_all())));
@@ -209,7 +209,7 @@ void test_error_classes()
    CHECK_EQUAL(hurwitz_zeta(50.0, 1e7), 0.0);
    // the evaluation error: the cancellation is too large
    CHECK_THROW(hurwitz_zeta(std::complex<float>(-150.0f, 20.0f), std::complex<float>(40.0f, 0.0f)), boost::math::evaluation_error);
-   CHECK_THROW(hurwitz_zeta(std::complex<double>(-150.0, 20.0), std::complex<double>(40.0, 0.0)), boost::math::evaluation_error);
+   CHECK_THROW(hurwitz_zeta(std::complex<double>(-150.0, 20.0), std::complex<double>(40.0, 1.0)), boost::math::evaluation_error);
    // the pole and the domain
    CHECK_THROW(hurwitz_zeta(1.0, 2.0), std::domain_error);
    CHECK_THROW(hurwitz_zeta(2.0, -1.0), std::domain_error);
@@ -333,6 +333,51 @@ void test_functional_equation()
 
 } // namespace
 
+// Hurwitz's formula (a real, Re s <= 1 - ceil(log(1/eps) / log(128))): the values are from Arb. The last three points of the first table are
+// ones that the Euler-Maclaurin formula and Hermite's integral refused in double (a large abs(Im s)).
+struct hf_row { double re_s, im_s, a; const char* re; const char* im; };
+
+template <class C, std::size_t N>
+void test_hurwitz_formula(const hf_row (&data)[N], double bound)
+{
+   using R = typename C::value_type;
+   for (const hf_row& r : data)
+   {
+      const C v = hurwitz_zeta(C(R(r.re_s), R(r.im_s)), C(R(r.a), R(0)));
+      const C ref(parse<R>(r.re), parse<R>(r.im));
+      CHECK_LE(static_cast<double>(abs(v - ref) / abs(ref)), bound);
+   }
+}
+
+void test_hurwitz_formula_all()
+{
+   static const hf_row data[] = {
+      {-12.5, 3.25, 0.3, "-1.0997693290559253586005875651533557560759089109166930684210831489232221918646080", "-2.9672452807116525687313922719178157750208906325146992012366813918813677056926828"},
+      {-20.25, 300.5, 7.3, "19913061538847337651349407928414745.341660615127594593334754663686062993544958146", "-69685612241744899553034614563236981.805205825178720971258587480122140931972134414"},
+      {-9.5, 390.0, 0.05, "751128964584834250.83747816911631490671274047329913980860734796667443511356962458", "-398722477250644872.83871539767890887468518985672427558946498755308538056988825477"},
+      {-8.0, 0.5, 1.0, "0.00068153846853793278628798015817752559618037403872678414775205252794169385028871680", "0.0044798151187189244303018669692781344705503353847334484399962894056477533601720682"},
+      {-30.0, -200.25, 60.0, "-82459003752556291901351643605533156962479970931343548.099959877535103216797602220", "15820325011425626542456450796674236303652380453272160.773460685548513813640227441"},
+      {-22.463002149182305, 363.07371292253197, 0.7860261187831985, "12609231017252154266094969068001787050658.769396763743134661473032248581570925745", "-26174609395257999377304024045148572420222.326444929755138791208454437922271152123"},
+      {-23.047848303438162, 378.2285450147589, 51.567075845763064, "215397590195668394354917153040366426358111.38812226807827883095549886339981670232", "787568700549538093288453989904223767993678.98760019886646333036343098040550830623"},
+      {-24.542516442960128, 289.2628549696792, 5.894434123730344, "289797476507251959250000910279510589761486.41624424953788857793295347449730493832", "356310919523653849215815496076973781129563.51461072847329802098915869306615804696"},
+   };
+   static const hf_row data50[] = {
+      {-30.5, 100.25, 2.5, "20314416670161205944376854104788062753.719296271487296910723924538927948129120236", "24107505779510186775698506821471507792.139607752504534439829296660755044788552692"},
+      {-25.0, 300.0, 0.1, "-4284421177155081590496351892619765832805749.8974292438112632892210838442506113376", "5155750742108410289594633476573678599919650.9687412474463019642942244024526335126"},
+      {-40.0, 2.0, 1.0, "-18673584274117131.802720593246697877211499929261298861936364947792801318983095031", "-28124945877679816.548572576288922039624159152278784612163755887699425848469726544"},
+      {-28.5, -250.0, 12.7, "22756805871945948687417330423971014431400349055.645377934401171132530771487606219", "13330023626823812576264670350728677250100604217.493912505397835501341269379190043"},
+   };
+   static const hf_row data100[] = {
+      {-60.5, 50.25, 1.5, "613169966120984999403062131028344108169396189904760194035560.14916203603933766190", "-273947262086026833933821830325625795676390782877512400307303.84258615159160283908"},
+      {-80.0, -100.0, 0.2, "-8.9937039855866870511777674473355445571877912745132624166967255021539748281254411e+99", "3.2972863527905601890074765776395877698481269888428974774291769521254511614959526e+98"},
+      {-55.0, 300.5, 5.5, "-5.8652768252414183046656210107013281406032660426989968183148330713644491548169604e+92", "2.1983415844963667818002355234460999020045664157540175236696253969395508680699073e+93"},
+   };
+   test_hurwitz_formula<std::complex<double>>(data, 1e-9);
+   test_hurwitz_formula<std::complex<long double>>(data, 1e-12);
+   test_hurwitz_formula<boost::multiprecision::cpp_complex_50>(data50, 1e-30);
+   test_hurwitz_formula<boost::multiprecision::cpp_complex_100>(data100, 1e-45);
+}
+
 // the plain complex struct used where a real multiprecision type has no complex type of Multiprecision (#1732): an infinite part gives an
 // infinite modulus and the logarithm of an infinite number is infinite, as for std::complex (inf / inf would give a NaN)
 void test_plain_complex_infinities()
@@ -353,6 +398,7 @@ int main()
    test_against_50_digits<float>(340);
    test_against_50_digits<double>(400);
    test_plain_complex_infinities();
+   test_hurwitz_formula_all();
    test_identities<double>();
    test_identities<boost::multiprecision::cpp_bin_float_50>();
    test_errors();
