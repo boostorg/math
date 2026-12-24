@@ -585,6 +585,60 @@ hzg_result<T> hzg_zeta(const detail::hzg_complex_t<T>& s, const detail::hzg_comp
    return {z, kappa, est, 0, terms};
 }
 
+// The type of the same kind with Extra decimal digits more, for the guard digits: the sum of Euler-Maclaurin cancels for a negative Re s (the terms grow like
+// N^(1 - Re s), and N of about 40 to 60 is needed for 100 digits), and the digits that it loses are recovered by working with more. The library of a real type
+// that has such a type specializes this trait (value = true, type = the wider one); this header names no type of Boost.Multiprecision, so that Boost.Math does
+// not depend on it. For any other type there is none, and the result is what the type gives.
+template <class T, int Extra>
+struct hzg_wider
+{
+   static constexpr bool value = false;
+   using type = T;
+};
+
+// hzg_zeta<T>, and, if the estimated error is above a hundred unit roundoffs, again with the guard digits: Extra more decimal digits (24, and 64 if that is not enough),
+// as the digits that the estimate says are lost, and three more. The result is rounded to T. A larger error than the type's own is the cancellation of the
+// terms, not a failure of the method; a result that the wider type cannot give either is returned as it was.
+template <class T, int Extra>
+bool hzg_try_wider(const hzg_complex_t<T>& s, const hzg_complex_t<T>& a, const hzg_complex_t<T>* eps, double tol, hzg_result<T>& r)
+{
+   using W = typename hzg_wider<T, Extra>::type;
+   using CW = hzg_complex_t<W>;
+   const CW sw(W(s.real()), W(s.imag())), aw(W(a.real()), W(a.imag()));
+   const CW epsw = eps ? CW(W(eps->real()), W(eps->imag())) : CW();
+   const hzg_result<W> rw = hzg_zeta<W>(sw, aw, eps ? &epsw : nullptr, tol);
+   if (rw.status != 0)
+   {
+      return false;
+   }
+   r.value = hzg_complex_t<T>(static_cast<T>(rw.value.real()), static_cast<T>(rw.value.imag()));
+   r.kappa = rw.kappa;
+   r.error = rw.error + 0.55 * static_cast<double>(std::numeric_limits<T>::epsilon());
+   r.status = 0;
+   r.terms = rw.terms;
+   return true;
+}
+
+template <class T>
+hzg_result<T> hzg_zeta_guarded(const hzg_complex_t<T>& s, const hzg_complex_t<T>& a, const hzg_complex_t<T>* eps, double tol)
+{
+   hzg_result<T> r = hzg_zeta<T>(s, a, eps, tol);
+   if constexpr (hzg_wider<T, 24>::value)
+   {
+      const double unit = static_cast<double>(std::numeric_limits<T>::epsilon());
+      if ((r.status == 0 || r.status == 3) && std::isfinite(r.kappa) && std::isfinite(r.error) && r.error > 100 * unit)
+      {
+         const double digits = std::ceil(std::log10(r.error / unit)) + 3.0;
+         if (digits <= 24.0 && hzg_try_wider<T, 24>(s, a, eps, tol, r))
+         {
+            return r;
+         }
+         hzg_try_wider<T, 64>(s, a, eps, tol, r);
+      }
+   }
+   return r;
+}
+
 template <class RealType, class Policy>
 detail::hzg_complex_t<RealType> hzg_finish(const hzg_result<RealType>& r, const char* function, const RealType& s, const Policy& pol)
 {
@@ -632,12 +686,12 @@ T hurwitz_zeta(const T& s, const T& a, const Policy& pol)
    if constexpr (tools::is_complex_type<T>::value)
    {
       using Real = tools::detail::real_from_complex_t<T>;
-      return detail::hzg_finish<Real>(detail::hzg_zeta<Real>(s, a, nullptr, detail::hzg_default_tolerance<Real>()), function, Real(s.real()), pol);
+      return detail::hzg_finish<Real>(detail::hzg_zeta_guarded<Real>(s, a, nullptr, detail::hzg_default_tolerance<Real>()), function, Real(s.real()), pol);
    }
    else
    {
       using C = detail::hzg_complex_t<T>;
-      return detail::hzg_finish<T>(detail::hzg_zeta<T>(C(s, T(0)), C(a, T(0)), nullptr, detail::hzg_default_tolerance<T>()), function, s, pol).real();
+      return detail::hzg_finish<T>(detail::hzg_zeta_guarded<T>(C(s, T(0)), C(a, T(0)), nullptr, detail::hzg_default_tolerance<T>()), function, s, pol).real();
    }
 }
 
@@ -654,7 +708,7 @@ Complex hurwitz_zeta_1p(const Complex& eps, const Complex& a, const Policy& pol)
 {
    constexpr const char* function = "boost::math::hurwitz_zeta_1p<%1%>(%1%, %1%)";
    using Real = tools::detail::real_from_complex_t<Complex>;
-   return detail::hzg_finish<Real>(detail::hzg_zeta<Real>(Complex(Real(1) + eps), a, &eps, detail::hzg_default_tolerance<Real>()), function, Real(1 + eps.real()), pol);
+   return detail::hzg_finish<Real>(detail::hzg_zeta_guarded<Real>(Complex(Real(1) + eps), a, &eps, detail::hzg_default_tolerance<Real>()), function, Real(1 + eps.real()), pol);
 }
 
 BOOST_MATH_EXPORT template <class Complex>
