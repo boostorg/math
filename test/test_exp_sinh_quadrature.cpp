@@ -605,6 +605,31 @@ void test_compensated()
    CHECK_ULP_CLOSE(root_pi<Real>(), integrator.integrate(g, tol), 2);
 }
 
+// Types of fewer digits than float (std::float16_t, std::bfloat16_t) compute the tables of the integrator when it is built instead of using
+// the tables of floats, some of whose entries are outside their range. Each value is within a few times the tolerance of the integrator.
+template <class Real>
+void test_low_precision()
+{
+   std::cout << "Testing low precision type " << boost::math::test::detail::demangle(typeid(Real).name()) << "\n";
+   const exp_sinh<Real> integrator;
+   const Real tolerance = get_convergence_tolerance<Real>();
+   const double bound = 8 * static_cast<double>(tolerance);
+   Real error;
+   Real L1;
+   const auto f1 = [](const Real& t)->Real { return static_cast<Real>(std::exp(-t)); };
+   const double q1 = static_cast<double>(integrator.integrate(f1, tolerance, &error, &L1));
+   CHECK_LE(std::fabs(q1 - 1.0), bound);
+   const auto f2 = [](const Real& t)->Real { return static_cast<Real>(std::exp(-t) * t); };
+   const double q2 = static_cast<double>(integrator.integrate(f2, tolerance, &error, &L1));
+   CHECK_LE(std::fabs(q2 - 1.0), bound);
+   const auto f3 = [](const Real& t)->Real { return static_cast<Real>(std::exp(-t) / std::sqrt(t)); };
+   const double q3 = static_cast<double>(integrator.integrate(f3, tolerance, &error, &L1));
+   CHECK_LE(std::fabs(q3 - 1.7724538509055159) / 1.7724538509055159, bound);
+   const auto f4 = [](const Real& t)->Real { return static_cast<Real>(1 / (1 + t * t)); };
+   const double q4 = static_cast<double>(integrator.integrate(f4, 1, std::numeric_limits<Real>::infinity(), tolerance, &error, &L1));
+   CHECK_LE(std::fabs(q4 - 0.7853981633974483) / 0.7853981633974483, bound);
+}
+
 void exp_sinh_quadrature_test()
 {
    //
@@ -634,6 +659,13 @@ void exp_sinh_quadrature_test()
     test_nr_examples<float>();
     test_crc<float>();
     //test_non_central_t<float>();
+#endif
+
+#ifdef __STDCPP_FLOAT16_T__
+    test_low_precision<std::float16_t>();
+#endif
+#ifdef __STDCPP_BFLOAT16_T__
+    test_low_precision<std::bfloat16_t>();
 #endif
 
 #endif

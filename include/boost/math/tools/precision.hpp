@@ -81,13 +81,13 @@ namespace detail{
 template <class T>
 BOOST_MATH_GPU_ENABLED constexpr T log_max_value(const BOOST_MATH_NAMESPACE::integral_constant<int, 128>& BOOST_MATH_APPEND_EXPLICIT_TEMPLATE_TYPE(T)) noexcept(BOOST_MATH_NAMESPACE::is_floating_point<T>::value)
 {
-   return 88.0f;
+   return static_cast<T>(88.0f);
 }
 
 template <class T>
 BOOST_MATH_GPU_ENABLED constexpr T log_min_value(const BOOST_MATH_NAMESPACE::integral_constant<int, 128>& BOOST_MATH_APPEND_EXPLICIT_TEMPLATE_TYPE(T)) noexcept(BOOST_MATH_NAMESPACE::is_floating_point<T>::value)
 {
-   return -87.0f;
+   return static_cast<T>(-87.0f);
 }
 //
 // Now double:
