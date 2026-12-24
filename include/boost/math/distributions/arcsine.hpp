@@ -198,7 +198,9 @@ BOOST_MATH_NAMESPACE_BEGIN
           return 1;
         }
         using BOOST_MATH_NAMESPACE::constants::pi;
-        return 2 * asin(sqrt((x - x_min) / (x_max - x_min))) / pi<RealType>();
+        // asin(sqrt(t)) as an angle of the two distances to the ends of the support, so that
+        // neither the rounding of t near 1 nor that of its square root is magnified:
+        return 2 * atan2(sqrt(x - x_min), sqrt(x_max - x)) / pi<RealType>();
       }
       
       template <class RealType>
@@ -215,51 +217,39 @@ BOOST_MATH_NAMESPACE_BEGIN
           return 0;
         }
         using BOOST_MATH_NAMESPACE::constants::pi;
-        // Naive version x = 1 - x;
-        // result = static_cast<RealType>(2) * asin(sqrt((x - x_min) / (x_max - x_min))) / pi<RealType>();
-        // is less accurate, so use acos instead of asin for complement.
-        return 2 * acos(sqrt((x - x_min) / (x_max - x_min))) / pi<RealType>();
+        // acos(sqrt(t)), from the distances to the ends of the support: near x_max it is
+        // asin(sqrt(1 - t)), which keeps the relative accuracy of x_max - x:
+        return 2 * atan2(sqrt(x_max - x), sqrt(x - x_min)) / pi<RealType>();
       }
       
       template <class RealType>
       BOOST_MATH_GPU_ENABLED inline RealType arcsine_quantile( const RealType p, const RealType x_min, const RealType x_max)
       {
         BOOST_MATH_STD_USING
-        // Special cases:
-        if (p == 0)
-        {
-          return 0;
-        }
-        if (p == 1)
-        {
-          return 1;
-        }
         using BOOST_MATH_NAMESPACE::constants::half_pi;
-        RealType sin2hpip = sin(half_pi<RealType>() * p);
-        RealType sin2hpip2 = sin2hpip * sin2hpip;
-        return -x_min * sin2hpip2 + x_min + x_max * sin2hpip2;
+        // Work from the nearer end of the support, so that the result does not cancel when that end is
+        // at or near zero, and p = 0 and p = 1 give exactly x_min and x_max. 1 - p is exact for p > 1/2.
+        if (p <= RealType(0.5f))
+        {
+          const RealType s = sin(half_pi<RealType>() * p);
+          return x_min + (x_max - x_min) * s * s;
+        }
+        const RealType s = sin(half_pi<RealType>() * (1 - p));
+        return x_max - (x_max - x_min) * s * s;
       }
       template <class RealType>
       BOOST_MATH_GPU_ENABLED inline RealType arcsine_cquantile(const RealType q, const RealType x_min, const RealType x_max)
       {
         BOOST_MATH_STD_USING
-        // Special cases:
-        if (q == 1)
-        {
-          return 0;
-        }
-        if (q == 0)
-        {
-          return 1;
-        }
-        // Naive RealType p = 1 - q; result = sin(half_pi<RealType>() * p); loses accuracy, so use a cos alternative instead.
-        //result = cos(half_pi<RealType>() * q); // for arcsine(0,1)
-        //result = result * result;
-        // For generalized arcsine:
         using BOOST_MATH_NAMESPACE::constants::half_pi;
-        RealType cos2hpip = cos(half_pi<RealType>() * q);
-        RealType cos2hpip2 = cos2hpip * cos2hpip;
-        return -x_min * cos2hpip2 + x_min + x_max * cos2hpip2;
+        // As arcsine_quantile with the two ends swapped: small q is near x_max.
+        if (q <= RealType(0.5f))
+        {
+          const RealType s = sin(half_pi<RealType>() * q);
+          return x_max - (x_max - x_min) * s * s;
+        }
+        const RealType s = sin(half_pi<RealType>() * (1 - q));
+        return x_min + (x_max - x_min) * s * s;
       }
     } // namespace arcsine_detail
 

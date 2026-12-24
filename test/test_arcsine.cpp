@@ -475,10 +475,10 @@ void test_spots(RealType)
     BOOST_CHECK_CLOSE_FRACTION(quantile(as_m2m1, static_cast<RealType>(0.85643370687129372924905811522494428117838480010259L)), -static_cast<RealType>(1.05L), 2 * tolerance); //
     BOOST_CHECK_CLOSE_FRACTION(quantile(as_m2m1, static_cast<RealType>(0.5L)), -static_cast<RealType>(1.5L), 2 * tolerance);                             //
     BOOST_CHECK_CLOSE_FRACTION(quantile(as_m2m1, static_cast<RealType>(0.14356629312870627075094188477505571882161519989741L)), -static_cast<RealType>(1.95L), 4 * tolerance);     //
-    BOOST_CHECK_EQUAL(quantile(as_m2m1, 1), 1);
-    BOOST_CHECK_EQUAL(quantile(as_m2m1, 0), 0); 
-    BOOST_CHECK_EQUAL(quantile(complement(as_m2m1, 1)), 0);
-    BOOST_CHECK_EQUAL(quantile(complement(as_m2m1, 0)), 1); 
+    BOOST_CHECK_EQUAL(quantile(as_m2m1, 1), as_m2m1.x_max());
+    BOOST_CHECK_EQUAL(quantile(as_m2m1, 0), as_m2m1.x_min());
+    BOOST_CHECK_EQUAL(quantile(complement(as_m2m1, 1)), as_m2m1.x_min());
+    BOOST_CHECK_EQUAL(quantile(complement(as_m2m1, 0)), as_m2m1.x_max());
 
     BOOST_CHECK_CLOSE_FRACTION(quantile(complement(as_m2m1, static_cast<RealType>(0.14356629312870627075094188477505571882161519989741L))), -static_cast<RealType>(1.05L), 2 * tolerance); //
     BOOST_CHECK_CLOSE_FRACTION(quantile(as_m2m1, static_cast<RealType>(0.5L)), -static_cast<RealType>(1.5L), 2 * tolerance);                             //
@@ -615,6 +615,29 @@ void test_spots(RealType)
       BOOST_CHECK_THROW(quantile(w, +inf), std::domain_error); // p = + inf
       BOOST_CHECK_THROW(quantile(complement(w, +inf)), std::domain_error); // p = + inf
     } // has_infinity
+
+    {
+      // Near x_max the complements keep their relative accuracy: with x = 1 - 2^-20 (exact),
+      // ccdf(x) = 2 asin(2^-10) / pi, and the complement quantile of 1 - 2^-20 is sin(pi 2^-21)^2.
+      BOOST_MATH_STD_USING
+      const RealType h = RealType(1) / 1048576; // 2^-20
+      const RealType upper = 2 * asin(RealType(1) / 1024) / boost::math::constants::pi<RealType>();
+      BOOST_CHECK_CLOSE_FRACTION(cdf(complement(arcsine_01, 1 - h)), upper, 8 * tolerance);
+      BOOST_CHECK_CLOSE_FRACTION(cdf(arcsine_01, 1 - h), 1 - upper, 8 * tolerance);
+      BOOST_CHECK_CLOSE_FRACTION(cdf(arcsine_01, h), upper, 8 * tolerance);
+      const RealType s = sin(boost::math::constants::half_pi<RealType>() * h);
+      BOOST_CHECK_CLOSE_FRACTION(quantile(complement(arcsine_01, 1 - h)), s * s, 8 * tolerance);
+      BOOST_CHECK_CLOSE_FRACTION(quantile(arcsine_01, h), s * s, 8 * tolerance);
+
+      // The quantiles do not cancel either when x_max is zero: on [-1, 0] the distance to x_max is s^2.
+      const arcsine_distribution<RealType> as_m10(-1, 0);
+      BOOST_CHECK_CLOSE_FRACTION(quantile(complement(as_m10, h)), -s * s, 8 * tolerance);
+      BOOST_CHECK_CLOSE_FRACTION(quantile(as_m10, 1 - h), -s * s, 8 * tolerance);
+      BOOST_CHECK_EQUAL(quantile(as_m10, 0), -1);
+      BOOST_CHECK_EQUAL(quantile(as_m10, 1), 0);
+      BOOST_CHECK_EQUAL(quantile(complement(as_m10, 0)), 0);
+      BOOST_CHECK_EQUAL(quantile(complement(as_m10, 1)), -1);
+    }
 
     // Error handling checks:
     check_out_of_range<boost::math::arcsine_distribution<RealType> >(-1, +1); // (All) valid constructor parameter values.
