@@ -36,8 +36,11 @@ BOOST_MATH_NAMESPACE_BEGIN namespace quadrature { namespace detail{
 template<class Real, class Policy>
 class exp_sinh_detail
 {
+   // The tables below are written for types of at least the precision of float (24 digits) and the range of float: some of their entries are
+   // outside the range of std::float16_t, and a list of floats is a narrowing conversion for std::bfloat16_t. Types of fewer digits have the
+   // tables computed when the integrator is built.
    static const int initializer_selector =
-      !std::numeric_limits<Real>::is_specialized || (std::numeric_limits<Real>::radix != 2) ?
+      !std::numeric_limits<Real>::is_specialized || (std::numeric_limits<Real>::radix != 2) || (std::numeric_limits<Real>::digits < std::numeric_limits<float>::digits) ?
       0 :
       (std::numeric_limits<Real>::digits < 30) && (std::numeric_limits<Real>::max_exponent <= 128) ?
       1 :
