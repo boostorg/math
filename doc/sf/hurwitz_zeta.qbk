@@ -79,6 +79,6 @@ after the shift `zeta(s, a) = zeta(s, a - m) - sum_{j < m} (a - m + j)^(-s)`, fo
 
 For a real negative `s` the function can be ill-conditioned: `zeta(s, a)` has zeros in the plane `(s, a)`, and near them a small change of the arguments is a large relative change of the value, so that the result loses relative precision.
 
-Multiprecision types use the Euler-Maclaurin formula alone and raise an evaluation error where it cancels.
+Multiprecision types use the Euler-Maclaurin formula alone. Where it cancels (a negative `Re s`: the terms grow like `N^(1 - Re s)`, and the cancellation index is 1e10 to 1e14 at 100 digits for `Re s` between -4 and -8) and the estimated error is above a hundred unit roundoffs, the function is evaluated again with a type that has 24 decimal digits more (64 if the estimate asks for more) and the result is rounded to the type. The type is given by the trait `boost::math::detail::hzg_wider<T, Extra>` (value `true` and the wider `type`), which the library of a real type specializes: Boost.Math itself names no type of Boost.Multiprecision, so that it does not depend on it, and without a specialization the sum of Euler-Maclaurin runs at the digits of the type. For any type without one, and where the estimate is still above the tolerance, it raises an evaluation error.
 
 [endsect]
