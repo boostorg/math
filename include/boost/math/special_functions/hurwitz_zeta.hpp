@@ -41,7 +41,9 @@
 #include <boost/math/policies/policy.hpp>
 #include <boost/math/quadrature/exp_sinh.hpp>
 #include <boost/math/special_functions/complex_gamma.hpp>
+#include <boost/math/special_functions/factorials.hpp>
 #include <boost/math/special_functions/fpclassify.hpp>
+#include <boost/math/special_functions/gamma.hpp>
 #include <boost/math/special_functions/sign.hpp>
 #include <boost/math/special_functions/zeta.hpp>
 #include <boost/math/tools/complex.hpp>
@@ -284,6 +286,86 @@ hzg_core<C> hzg_euler_maclaurin(const C& s, const C& a, const C& eps)
    return bad;
 }
 
+// Hurwitz's formula, for a real and Re s < 0:
+//
+//    zeta(s, a0) = 2 Gamma(1 - s) (2 pi)^(s - 1) sum_{n >= 1} sin(2 pi n a0 + pi s / 2) n^(s - 1),   0 < a0 <= 1,
+//
+// and zeta(s, a) = zeta(s, a0) - sum_{j < m} (a0 + j)^(-s) with a = a0 + m. The terms decrease like n^(Re s - 1), so that it is used only where
+// a few hundred terms are enough; for a complex a they grow like exp(2 pi n abs(Im a)). On the other side the sum does not cancel and the
+// formula has a cancellation index of about one, where the Euler-Maclaurin formula cancels and Hermite's integral cancels for a large abs(Im s).
+template <class T>
+double hzg_fourier_re_s_limit()
+{
+   // n^(Re s - 1) below the unit roundoff for n = 128
+   return 1.0 - std::ceil(-std::log(static_cast<double>(std::numeric_limits<T>::epsilon())) / std::log(128.0));
+}
+
+template <class C>
+hzg_core<C> hzg_fourier(const C& s, const tools::detail::real_from_complex_t<C>& a)
+{
+   using std::ceil;
+   using std::exp;
+   using std::log;
+   using std::pow;
+   using T = tools::detail::real_from_complex_t<C>;
+   const hzg_core<C> bad = {C(), T(0), 0, false};
+   const T pi = constants::pi<T>();
+   // sin(x + pi s / 2) is the difference of two exponentials, one of modulus exp(pi abs(Im s) / 2): it has to stay in the range of the type
+   if (!(pi * hzg_abs(C(T(0), s.imag())) / 2 < T(0.9) * tools::log_max_value<T>()))
+   {
+      return bad;
+   }
+   const T m = ceil(a) - 1;
+   const T a0 = a - m;
+   const C i_unit(T(0), T(1));
+   // exp(+-i pi s / 2): the phase from cos_pi and sin_pi, which reduce Re s / 2 exactly, while a product with a rounded pi loses digits as abs(s) grows
+   const T c = cos_pi(s.real() / 2), d = sin_pi(s.real() / 2), grow = exp(pi * s.imag() / 2);
+   const C e_plus(c / grow, d / grow), e_minus(c * grow, -d * grow);
+   const T stop = tools::epsilon<T>() / 10;
+   C sum(T(0));
+   T abs_terms(0);
+   bool converged = false;
+   int n = 1;
+   for (; n <= 512; ++n)
+   {
+      const T ln_n = log(static_cast<T>(n));
+      const T x = 2 * static_cast<T>(n) * a0;
+      const C u(cos_pi(x), sin_pi(x));
+      const C sine = (u * e_plus - C(u.real(), -u.imag()) * e_minus) / C(T(0), T(2));
+      const C term = sine * exp(C((s.real() - 1) * ln_n, s.imag() * ln_n));
+      const T m_term = hzg_abs(term);
+      sum += term;
+      abs_terms += m_term;
+      if (n > 3 && m_term <= stop * hzg_abs(sum))
+      {
+         converged = true;
+         break;
+      }
+   }
+   if (!converged || !hzg_finite(sum))
+   {
+      return bad;
+   }
+   // 2 Gamma(1 - s) (2 pi)^(s - 1). For a real s the two factors are computed apart: the logarithm of one and of the other are large, partly cancel,
+   // and their rounding errors are multiplied by the exponential
+   const C pref = s.imag() == T(0) && T(1) - s.real() < T(max_factorial<T>::value)
+      ? C(2 * BOOST_MATH_NAMESPACE::tgamma(T(1) - s.real()) * pow(2 * pi, s.real() - 1), T(0))
+      : C(exp(BOOST_MATH_NAMESPACE::lgamma(C(T(1) - s)) + (s - T(1)) * log(2 * pi)) * T(2));
+   C value = pref * sum;
+   T abs_sum = hzg_abs(pref) * abs_terms;
+   for (int j = 0; j < static_cast<int>(m); ++j)
+   {
+      const C shift = exp(-s * log(a0 + static_cast<T>(j)));
+      value -= shift;
+      abs_sum += hzg_abs(shift);
+   }
+   if (!hzg_finite(value) || !(abs_sum < (std::numeric_limits<T>::max)()))
+   {
+      return bad;
+   }
+   return {value, abs_sum, n, true};
+}
+
 // Hermite's integral
 //
 //    zeta(s, a) = a^(-s) / 2 + a^(1-s) / (s - 1) + 2 int_0^inf sin(s atan(t / a)) (a^2 + t^2)^(-s/2) / (exp(2 pi t) - 1) dt,
@@ -393,6 +475,27 @@ hzg_result<T> hzg_zeta(const detail::hzg_complex_t<T>& s, const detail::hzg_comp
       if (s.real() < T(0) && floor(s.real() / 2) == s.real() / 2 && (a.real() == T(1) || a.real() == T(1) / 2) && a.imag() == T(0))
       {
          return {C(T(0), T(0)), 1.0, 0.0, 0, 0};
+      }
+   }
+   if constexpr (std::is_floating_point<T>::value || tools::is_complex_type<C>::value)
+   {
+      // Hurwitz's formula for a real a and a negative Re s: a few terms where the other methods cancel or are slow, and no cancellation itself
+      if (eps == nullptr && a.imag() == T(0) && a.real() <= T(100) && static_cast<double>(s.real()) <= hzg_fourier_re_s_limit<T>())
+      {
+         const hzg_core<C> f = hzg_fourier(s, a.real());
+         if (f.ok)
+         {
+            const T fabs_z = hzg_abs(f.value);
+            if (fabs_z >= (std::numeric_limits<T>::min)())
+            {
+               const double fk = static_cast<double>(f.abs_sum / fabs_z);
+               const double fest = hzg_estimate(fk, s, a, f.terms) + 0.55 * static_cast<double>(std::numeric_limits<T>::epsilon());
+               if (fest <= tol)
+               {
+                  return {f.value, fk, fest, 0, f.terms};
+               }
+            }
+         }
       }
    }
    const hzg_core<C> core = hzg_euler_maclaurin(s, a, offset);

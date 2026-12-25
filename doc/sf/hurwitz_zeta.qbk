@@ -71,6 +71,14 @@ For other `a` it also evaluates Hermite's integral
 with [link math_toolkit.double_exponential.de_exp_sinh exp_sinh] along a ray turned towards the saddle point `t = -s/(2 pi)`
 and clear of the branch points `t = +-i a`, and keeps the result whose terms cancel less.
 
+For a real `a` and a negative `Re s` of at most `1 - ceil(log(1/epsilon) / log(128))` (-7 for `double`, -24 with 50 digits), the function first tries Hurwitz's formula
+
+[expression zeta(s, a) = 2 Gamma(1 - s) (2 pi)^(s - 1) sum_{n >= 1} sin(2 pi n a + pi s / 2) n^(s - 1)   (0 < a <= 1)]
+
+after the shift `zeta(s, a) = zeta(s, a - m) - sum_{j < m} (a - m + j)^(-s)`, for `a <= 100`: the sum has at most a few hundred terms, it does not cancel, and it is 40 to 100 times faster than Hermite's integral, which it also replaces where that one refuses for a large `abs(Im s)`. A complex `a` does not use it (its terms grow like `exp(2 pi n abs(Im a))`).
+
+For a real negative `s` the function can be ill-conditioned: `zeta(s, a)` has zeros in the plane `(s, a)`, and near them a small change of the arguments is a large relative change of the value, so that the result loses relative precision.
+
 Multiprecision types use the Euler-Maclaurin formula alone and raise an evaluation error where it cancels.
 
 [endsect]
