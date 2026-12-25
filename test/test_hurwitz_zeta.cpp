@@ -184,7 +184,10 @@ void test_errors()
    CHECK_NAN(hurwitz_zeta(2.0L, -1.0L, ignore_all()));
    CHECK_NAN(hurwitz_zeta(1.0L, 2.0L, ignore_all()));
    CHECK_NAN(hurwitz_zeta(std::complex<double>(-150.0, 20.0), std::complex<double>(40.0, 1.0), ignore_all()).real());
-   CHECK_NAN(hurwitz_zeta(std::complex<float>(-150.0f, 20.0f), std::complex<float>(40.0f, 0.0f), ignore_all()).real());
+   // in float (promote_float off) the point is refused; in double, the default, it is answered, and the value (about 5e238) overflows a float
+   using unpromoted = boost::math::policies::policy<boost::math::policies::promote_float<false>, boost::math::policies::evaluation_error<boost::math::policies::ignore_error>>;
+   CHECK_NAN(hurwitz_zeta(std::complex<float>(-150.0f, 20.0f), std::complex<float>(40.0f, 0.0f), unpromoted()).real());
+   CHECK_TRUE(std::isinf(hurwitz_zeta(std::complex<float>(-150.0f, 20.0f), std::complex<float>(40.0f, 0.0f), ignore_all()).real()));
    using R = boost::multiprecision::cpp_bin_float_50;
    CHECK_TRUE((boost::math::isnan)(hurwitz_zeta(R(2), R(-1), ignore_all())));
    CHECK_TRUE((boost::math::isnan)(hurwitz_zeta(boost::math::tools::detail::complex_from_real_t<R>(R(-300), R(300)), boost::math::tools::detail::complex_from_real_t<R>(R(1), R(0)), ignore_all()).real()));
@@ -208,7 +211,8 @@ void test_error_classes()
    CHECK_EQUAL(hurwitz_zeta(300.0, 0.01, ignore_all()), std::numeric_limits<double>::infinity());
    CHECK_EQUAL(hurwitz_zeta(50.0, 1e7), 0.0);
    // the evaluation error: the cancellation is too large
-   CHECK_THROW(hurwitz_zeta(std::complex<float>(-150.0f, 20.0f), std::complex<float>(40.0f, 0.0f)), boost::math::evaluation_error);
+   CHECK_THROW(hurwitz_zeta(std::complex<float>(-150.0f, 20.0f), std::complex<float>(40.0f, 0.0f), policy<boost::math::policies::promote_float<false>>()), boost::math::evaluation_error);
+   CHECK_THROW(hurwitz_zeta(std::complex<float>(-150.0f, 20.0f), std::complex<float>(40.0f, 0.0f)), std::overflow_error);
    CHECK_THROW(hurwitz_zeta(std::complex<double>(-150.0, 20.0), std::complex<double>(40.0, 1.0)), boost::math::evaluation_error);
    // the pole and the domain
    CHECK_THROW(hurwitz_zeta(1.0, 2.0), std::domain_error);
