@@ -1,0 +1,136 @@
+[section:lerch_phi Lerch Transcendent and Polylogarithm]
+
+[h4 Synopsis]
+
+``
+#include <boost/math/special_functions/lerch_phi.hpp>
+``
+
+   namespace boost{ namespace math{
+
+   template <class C>
+   C lerch_phi(const C& z, const C& s, const typename C::value_type& a);
+
+   template <class C, class ``__Policy``>
+   C lerch_phi(const C& z, const C& s, const typename C::value_type& a, const ``__Policy``&);
+
+   template <class C>
+   C lerch_phi(const C& z, const C& s, const C& a);
+
+   template <class C, class ``__Policy``>
+   C lerch_phi(const C& z, const C& s, const C& a, const ``__Policy``&);
+
+   template <class C>
+   C lerch_polylog(const C& s, const C& z);
+
+   template <class C, class ``__Policy``>
+   C lerch_polylog(const C& s, const C& z, const ``__Policy``&);
+
+   }} // namespaces
+
+`z` and `s` are of a complex type `C`; `a` is of the type `T` of its parts, or of the type `C` with `Re a > 0`. `C` is `std::complex<float>`,
+`std::complex<double>`, `std::complex<long double>` (a mantissa of at most 64 bits, or IEEE quadruple precision) or a binary
+complex type of Boost.Multiprecision of up to 100 decimal digits, such as `cpp_complex_50` or `cpp_complex_100`; the double-double `long double` of
+PowerPC is not supported. The arguments are not promoted by default; a policy with `promote_float<true>` or `promote_double<true>`
+evaluates in the wider type. The header requires C++17.
+
+[optional_policy]
+
+[h4 Description]
+
+The Lerch transcendent
+
+[expression Phi(z, s, a) = sum_{k >= 0} z^k (a + k)^(-s)]
+
+for complex `z` and `s` and `a` with `Re a > 0`, continued analytically off the unit disc with a branch cut on the real `z >= 1`,
+and the polylogarithm `Li_s(z) = z Phi(z, s, 1)`.
+
+A domain error is raised for arguments that are not finite, for `Re a <= 0` and for a real `z >= 1`; this includes
+`Li_s(1)` for `Re s > 1`, which is `zeta(s)`. An overflow or underflow error is raised when the value is outside
+the range of `T`.
+
+The function does not answer everywhere: it raises an evaluation error at a point where none of its methods reaches
+the relative tolerance 0.25 [epsilon][super 0.6] (about 1e-10 for `double`, 1e-12 for an 80-bit `long double`, 1.5e-21 in quadruple precision, 1.7e-31 with 50 digits, 1.8e-61 with 100).
+The contour integral refuses `abs(s) > 40`, `15 < abs(s) <= 40` unless `Re s > 0` and `abs(z) <= 1.2` (and, in `float`,
+`a < 10`), and points close to the branch cut, `abs(arg z) < 0.05`. Such a point is answered only where another method
+applies: the series for `abs(z) < 1`, the expansion for `z` near 1, the Euler-Maclaurin formula for `abs(z) <= 6`,
+`abs(s) <= 60` and `0.1 <= a <= 30`, the truncated series for `Re s > 1`, or the transformation formula for `Re s < -0.5`,
+`a <= 100` and a type other than `float`; otherwise an evaluation error is raised. The gaps that remain are mostly in
+`float`, and for large `abs(s)` with `Re s > 0` and `abs(z) > 1`.
+
+Above 64 bits of mantissa these limits of the contour integral do not apply: the extra digits absorb its cancellation. The
+numbers of terms and of panels grow with the precision, and for `Re s < -0.5` the transformation formula is tried before the
+contour integral.
+
+[h4 Accuracy]
+
+With a complex `a` the function answers fewer points than with a real one. On seven samples of 1500 random points
+(`abs(s)` up to 40, `Re a` in [0.1, 30], `abs(Im a)` in [0.05, 20], `abs(z)` in [0.05, 20]), against Arb: 1423 to 1445 are answered in `double`
+and 1428 to 1451 in 80-bit `long double`, none above the tolerance; in `float`, 1159 to 1216 of about 1490 in its range, none above it.
+The points that are refused are mostly those with `abs(z) > 1`. The transformation formula sums series in `exp(-+2 pi i a)`, and the inversion formula integrals at the same arguments: for a complex `a`
+one of them has the modulus `exp(2 pi abs(Im a))`, above 1, where the series diverge and the integrals lose all digits, so they are not used.
+
+Against [@https://arblib.org Arb] on 300 points with real `a`:
+
+[table
+[[Type][Answered][Above the tolerance][Largest relative error]]
+[[`double`][299][0][2.7e-12]]
+[[80-bit `long double`][289][0][2.7e-14]]
+]
+
+`float` is computed in `float`, where the tolerance is about 1.7e-5. On 3000 random points with real `a` that were not used to
+set any limit, 2915 are answered in the range of `float`, none above that tolerance, the largest relative error
+being 1.1e-5.
+
+Close to the branch cut, on 2500 points with `abs(arg z) < 0.05`, `abs(z)` in [0.8, 6] and real `a`, not used to set any limit:
+all 2500 are answered in `double` and in 80-bit `long double`, none above the tolerance; 1748 are answered in `float`, 2 of them
+above it.
+
+Over a wider range, 6000 random points with real `a`, `abs(s)` up to 100 with any sign of `Re s`, `abs(z)` up to 100
+and `a` up to 100: 5724 are answered in `double`, 1 of them above the tolerance (1.2e-10); 5709 in 80-bit `long double`,
+none above it; in `float`, 3056 of the 4700 values in the range of the type, 1 above it (1.9e-5).
+
+For `float` and `abs(s) > 20` a method listed below before the Euler-Maclaurin formula is accepted only when its estimate is 16 times
+below the tolerance.
+
+With Multiprecision, on 260 points (`abs(s)` up to 100, near `z = 1` and the polylogarithm included): 260 are answered with
+50 digits and 259 in quadruple precision, none above the tolerance. The time grows quickly with the precision: the median
+is some milliseconds, and a point that needs the contour integral takes up to 6 s with 50 digits and 35 s with 100.
+
+With a complex `a`, on 125 points (`abs(s)` up to 40): 124 are answered in quadruple precision, all 100 that were run with 50 digits and 63 of 64 with 100 digits,
+none above the tolerance, the slowest in 8 s.
+
+[h4 Implementation]
+
+The function chooses between:
+
+* the defining series, for `abs(z) < 1`;
+* an expansion in `ln z` with [link math_toolkit.zetas.hurwitz_zeta Hurwitz zeta] coefficients, for `z` near 1;
+* a uniform expansion for large `a` (`a >= 250` and `abs(s) <= a / 4`);
+* a Mellin-Barnes contour integral with 64-point Gauss-Legendre panels, checked on a finer grid; above 64 bits of mantissa,
+with the trapezoidal rule in `v`, where `y = 2 sinh(v)` is the height on the line: the nodes gather next to the poles and spread
+out on the tails, the step is a power of two, so the nodes are the same in every call and their values that do not depend on the arguments are
+kept, per thread and type, and a halving of the step keeps the values already computed;
+* for `abs(z) > 1`, the inversion formula that maps the point to two evaluations on the unit circle;
+* where all of these refuse, the Euler-Maclaurin formula with an incomplete gamma function, checked with two numbers of terms;
+* for a complex `a`, a small `Re a` shifted by one, `Phi(z, s, a) = a^(-s) + z Phi(z, s, a + 1)`;
+* then, for `Re s > 1`, the series stopped at the term where its remainder is bounded below the tolerance. From the integral
+representation of `Phi(z, s, a + N)`, the remainder after `N` terms is at most
+`abs(z)^N (a + N)^(-Re s) Gamma(Re s) / (abs(Gamma(s)) d)`, with `d` the distance from 1 to the segment from 0 to `z`;
+* for `Re s < -0.5` and a type other than `float`, Lerch's transformation formula, which gives `Phi` from two values of
+`Phi` at `1 - s` with arguments on the unit circle, summed by their series.
+* the expansion in `ln z` again, without the limits that it has for `z` near 1, for `abs(ln z) < 2 pi`;
+
+A result is returned when its error estimate is within the tolerance. The estimate of the contour integral is multiplied by 16 in `float` and for a complex `a`, where errors up to 33 and 2.9 times the estimate were
+measured; the estimate of the expansion in `ln z` is multiplied by 16 where it is used without its limits, where it was up to 4 times too low.
+
+[h4 References]
+
+* A. Erdelyi, W. Magnus, F. Oberhettinger and F. G. Tricomi, /Higher Transcendental Functions/, vol. 1, McGraw-Hill, 1953,
+section 1.11: the definition, the branch cut, the expansion in `ln z` and, equation (7), the transformation formula.
+* G. H. Hardy, /Ramanujan: Twelve Lectures on Subjects Suggested by His Life and Work/, Cambridge University Press, 1940,
+chapter XI: the residue device of the Mellin-Barnes integral.
+* G. Navas-Palencia, /Numerical methods and arbitrary-precision computation of the Lerch transcendent/,
+[@https://arxiv.org/abs/2302.05928 arXiv:2302.05928], Proposition 2.1: the Euler-Maclaurin formula.
+
+[endsect]
