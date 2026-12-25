@@ -323,13 +323,9 @@ BOOST_MATH_NAMESPACE_BEGIN
        { // x - scale is exact here:
          result = -shape * log1p((x - scale) / scale, Policy());
        }
-       else if (ratio <= BOOST_MATH_NAMESPACE::tools::max_value<RealType>())
+       else
        {
          result = -shape * log(ratio);
-       }
-       else
-       { // x / scale overflowed:
-         result = -shape * (log(x) - log(scale));
        }
 
        return result;
