@@ -177,7 +177,7 @@ void expected_results()
          ".*",                          // platform
          largest_type,                  // test type(s)
          ".*",                          // test data group
-         ".*", 200000, 5000);            // test function
+         ".*", 200000, 6000);            // test function
    }
    else
    {

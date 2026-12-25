@@ -103,17 +103,8 @@ BOOST_MATH_GPU_ENABLED T beta_imp(T a, T b, const Lanczos&, const Policy& pol)
    T bgh = static_cast<T>(b + Lanczos::g() - 0.5f);
    T cgh = static_cast<T>(c + Lanczos::g() - 0.5f);
    result = Lanczos::lanczos_sum_expG_scaled(a) * (Lanczos::lanczos_sum_expG_scaled(b) / Lanczos::lanczos_sum_expG_scaled(c));
-   T ambh = a - 0.5f - b;
-   if((fabs(b * ambh) < (cgh * 100)) && (a > 100))
-   {
-      // Special case where the base of the power term is close to 1
-      // compute (1+x)^y instead:
-      result *= exp(ambh * BOOST_MATH_NAMESPACE::log1p(-b / cgh, pol));
-   }
-   else
-   {
-      result *= pow(agh / cgh, a - T(0.5) - b);
-   }
+   // pow(agh / cgh, a - 0.5 - b), but the exponent would amplify the rounding error of the quotient:
+   result *= exp((a - T(0.5) - b) * BOOST_MATH_NAMESPACE::log1p(-b / cgh, pol));
    if(cgh > 1e10f)
       // this avoids possible overflow, but appears to be marginally less accurate:
       result *= pow((agh / cgh) * (bgh / cgh), b);
