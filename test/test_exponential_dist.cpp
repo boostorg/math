@@ -409,7 +409,7 @@ void test_spots(RealType T)
    BOOST_CHECK_CLOSE_FRACTION(logcdf(exponential_distribution<RealType>(1), static_cast<RealType>(1e-12L)), static_cast<RealType>(-27.63102111592904820821589741454570382455L), 100 * boost::math::tools::epsilon<RealType>());
    BOOST_CHECK_CLOSE_FRACTION(logcdf(exponential_distribution<RealType>(1), static_cast<RealType>(1e-20L)), static_cast<RealType>(-46.05170185988091368036482909368728415202L), 100 * boost::math::tools::epsilon<RealType>());
    // The log of the complement is -lambda * x, up to and including the largest finite x:
-   BOOST_CHECK_EQUAL(logcdf(complement(exponential_distribution<RealType>(0.5), boost::math::tools::max_value<RealType>())), -boost::math::tools::max_value<RealType>() / 2);
+   BOOST_CHECK_EQUAL(logcdf(complement(exponential_distribution<RealType>(static_cast<RealType>(0.5)), boost::math::tools::max_value<RealType>())), -boost::math::tools::max_value<RealType>() / 2);
    typedef boost::math::policies::policy<boost::math::policies::overflow_error<boost::math::policies::throw_on_error> > throw_overflow;
    BOOST_CHECK_THROW(logcdf(complement(exponential_distribution<RealType, throw_overflow>(2), boost::math::tools::max_value<RealType>())), std::overflow_error);
    BOOST_IF_CONSTEXPR (std::numeric_limits<RealType>::has_infinity)
