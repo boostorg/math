@@ -122,6 +122,20 @@ void test_spots(T, const char* type_name)
 #include "ellint_d_data.ipp"
 
     do_test_ellint_d1<T>(ellint_d_data, type_name, "Elliptic Integral D: Random Data");
+    //
+    // k near 1 and phi near pi/2, where c - k^2 lost digits.  Values from mpmath at 60 digits, as
+    // (F - E) / k^2 and checked by quadrature; the inputs are doubles so we only test double:
+    //
+    BOOST_IF_CONSTEXPR (std::is_same<T, double>::value)
+    {
+       T near_one_tol = boost::math::tools::epsilon<T>() * 20;
+       BOOST_CHECK_CLOSE_FRACTION(boost::math::ellint_d(T(1), T(1.5707963)), static_cast<T>(17.1282015740546328801371997947452568763769L), near_one_tol);
+       BOOST_CHECK_CLOSE_FRACTION(boost::math::ellint_d(T(0.9999999999), T(1.57079)), static_cast<T>(11.1189942900225570163581011424603336020098L), near_one_tol);
+       BOOST_CHECK_CLOSE_FRACTION(boost::math::ellint_d(T(-0.9999999999), T(1.57079)), static_cast<T>(11.1189942900225570163581011424603336020098L), near_one_tol);
+       BOOST_CHECK_CLOSE_FRACTION(boost::math::ellint_d(T(0.99999999), T(1.57079)), static_cast<T>(9.20533899034655247247403875599420302336436L), near_one_tol);
+       BOOST_CHECK_CLOSE_FRACTION(boost::math::ellint_d(T(0.9999), T(1.5707)), static_cast<T>(4.63875133225023308263942669593332749548884L), near_one_tol);
+       BOOST_CHECK_CLOSE_FRACTION(boost::math::ellint_d(T(0.99982354168451881), T(1.5324486420721517)), static_cast<T>(2.90045893828653571179712332193580590534509L), near_one_tol);
+    }
 
     #ifndef BOOST_MATH_NO_EXCEPTIONS
     BOOST_MATH_CHECK_THROW(boost::math::ellint_d(T(1)), std::domain_error);
