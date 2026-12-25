@@ -105,7 +105,12 @@ BOOST_MATH_GPU_ENABLED T ellint_d_imp(T phi, T k, const Policy& pol)
        else
        {
           // http://dlmf.nist.gov/19.25#E10
-          result = s * ellint_rd_imp(cm1, T(c - k2), c, pol) / 3;
+          //
+          // c - k^2 = (c - 1) + (1 - k^2) is calculated without cancellation
+          // as both are small when k is near 1 and phi near pi/2:
+          //
+          T cmk2 = cm1 + (1 - fabs(k)) * (1 + fabs(k));
+          result = s * ellint_rd_imp(cm1, cmk2, c, pol) / 3;
           BOOST_MATH_INSTRUMENT_VARIABLE(result);
        }
        if(m != 0)
