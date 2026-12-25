@@ -39,6 +39,7 @@
 #include <boost/test/unit_test.hpp> // Boost.Test
 #include <boost/test/tools/floating_point_comparison.hpp>
 
+#include <boost/math/constants/constants.hpp>
 #include <boost/math/distributions/pareto.hpp>
     using boost::math::pareto_distribution;
 #include "test_out_of_range.hpp"
@@ -47,6 +48,7 @@
    using std::cout;
    using std::endl;
    using std::setprecision;
+#include <cmath>
 #include <limits>
   using std::numeric_limits;
 #include <type_traits>
@@ -287,6 +289,16 @@ void test_spots(RealType)
 
     BOOST_MATH_CHECK_THROW(quantile(pareto_distribution<RealType>(1, 1), -1), std::domain_error);
     BOOST_MATH_CHECK_THROW(quantile(pareto_distribution<RealType>(1, 1), 2), std::domain_error);
+
+    // logcdf of the complement is -shape * log(x / scale), even where the cdf complement underflows.
+    RealType ln2 = boost::math::constants::ln_two<RealType>();
+    RealType big = ldexp(RealType(1), 100);
+    BOOST_CHECK_CLOSE_FRACTION(
+      logcdf(complement(pareto_distribution<RealType>(1, 200), big)), -20000 * ln2, tol5eps);
+    // x close to scale, reference is -3 * log1p(2^-10) at 60 digits from Python's decimal module:
+    BOOST_CHECK_CLOSE_FRACTION(
+      logcdf(complement(pareto_distribution<RealType>(3, 3), 3 + 3 * ldexp(RealType(1), -10))),
+      static_cast<RealType>(-0.00292825791916637668788247472405156001783550300135360871327579L), tol5eps);
 } // template <class RealType>void test_spots(RealType)
 
 BOOST_AUTO_TEST_CASE( test_main )

@@ -317,7 +317,16 @@ BOOST_MATH_NAMESPACE_BEGIN
        { // regardless of shape, cdf is zero, and complement is unity.
          return 0;
        }
-       result = log(pow((scale/x), shape));
+       // -shape * log(x / scale), without forming pow(scale / x, shape), which underflows.
+       const RealType ratio = x / scale;
+       if (ratio < 2)
+       { // x - scale is exact here:
+         result = -shape * log1p((x - scale) / scale, Policy());
+       }
+       else
+       {
+         result = -shape * log(ratio);
+       }
 
        return result;
     } // logcdf complement
