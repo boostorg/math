@@ -717,7 +717,16 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
       }
 
       if ((a == 1) && (b == 2))
+      {
+         if ((z > tools::log_max_value<T>() - 1) && (z < static_cast<T>((std::numeric_limits<long long>::max)())))
+         {
+            // expm1 would overflow, though the logarithm, or the division by z, does not:
+            const long long scale = lltrunc(z, pol);
+            log_scaling += scale;
+            return exp(z - scale) / z;
+         }
          return BOOST_MATH_NAMESPACE::expm1(z, pol) / z;
+      }
 
       if ((b - a == b) && (fabs(z / b) < policies::get_epsilon<T, Policy>()))
          return 1;
@@ -1108,6 +1117,8 @@ BOOST_MATH_NAMESPACE_BEGIN namespace detail {
    inline T hypergeometric_1F1_imp(const T& a, const T& b, const T& z, const Policy& pol)
    {
       BOOST_MATH_STD_USING // exp, fabs, sqrt
+      if ((a == b) && (b > 0) && (BOOST_MATH_NAMESPACE::isfinite)(b) && (BOOST_MATH_NAMESPACE::isfinite)(z))
+         return exp(z);
       long long log_scaling = 0;
       T result = hypergeometric_1F1_imp(a, b, z, pol, log_scaling);
       //

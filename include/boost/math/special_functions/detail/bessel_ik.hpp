@@ -309,6 +309,18 @@ BOOST_MATH_GPU_ENABLED T bessel_ik_ldexp_exp(T a, int e2, T z, bool* overflow)
    int e_rem = 0;
    T result = frexp(a, &e_rem);
    e_rem += e2;
+   // Far out of range, where the loop below would take O(|z|) steps:
+   *overflow = false;
+   const T log_result = z + e_rem * constants::ln_two<T>();
+   if ((a == 0) || (log_result < 2 * tools::log_min_value<T>()))
+   {
+      return 0;
+   }
+   if (log_result > 2 * tools::log_max_value<T>())
+   {
+      *overflow = true;
+      return result;
+   }
    T zr = z;
    int parts = 1;
    while (fabs(zr) > -tools::log_min_value<T>())
@@ -317,7 +329,6 @@ BOOST_MATH_GPU_ENABLED T bessel_ik_ldexp_exp(T a, int e2, T z, bool* overflow)
       parts *= 2;
    }
    const T factor = exp(zr);
-   *overflow = false;
    for (int i = 0; i < parts; ++i)
    {
       const int e_i = e_rem / (parts - i);
@@ -371,6 +382,15 @@ BOOST_MATH_GPU_ENABLED int bessel_ik(T v, T x, T* result_I, T* result_K, int kin
         reflect = true;
         v = -v;                             // v is non-negative from here
         kind |= need_k;
+    }
+
+    if (!(kind & need_i) && (v > static_cast<T>((BOOST_MATH_NAMESPACE::numeric_limits<int>::max)())) && (x < v)
+       && (v * (1 + log((x / v) / 2)) + x < 2 * tools::log_min_value<T>()))
+    {
+       // K_v(x) ~ 1 / (2 v I_v(x)), and I_v(x) < (x/2)^v e^x / Gamma(v+1):
+       *result_I = 0;
+       *result_K = policies::raise_overflow_error<T>(function, nullptr, pol);
+       return 0;
     }
 
     T scale = 1;

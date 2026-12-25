@@ -268,6 +268,8 @@ void test_bessel(T, const char* name)
     BOOST_CHECK_EQUAL(boost::math::sph_bessel(0, T(0)), T(1));
     BOOST_CHECK_EQUAL(boost::math::sph_bessel(1, T(0)), T(0));
     BOOST_CHECK_EQUAL(boost::math::sph_bessel(100000, T(0)), T(0));
+    // The limit for orders that don't fit in an int:
+    BOOST_CHECK_EQUAL(boost::math::cyl_bessel_j(T(1e30), T(1)), T(0));
 
     //
     // Special cases that are errors:

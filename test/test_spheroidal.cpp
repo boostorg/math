@@ -239,7 +239,7 @@ void test_identities()
             {
                continue;
             }
-            for (Real xi : { Real(1.0001), Real(1.01), Real(1.1), Real(2), Real(10) })
+            for (Real xi : { Real(1.0001), Real(1.01), Real(1.1), Real(2), Real(10), Real(1e6) })
             {
                Real R1d;
                Real R2d;
@@ -247,7 +247,7 @@ void test_identities()
                const Real W = prolate_spheroidal_radial_1(n, m, c, xi, &R1d) * R2d - R1d * R2;
                CHECK_RELATIVE_ERROR(1 / (c * (xi - 1) * (xi + 1)), W, 64 * (1 + c) * (1 + Real(0.01) / (xi - 1)) * eps);
             }
-            for (Real xi : { Real(0), Real(0.1), Real(1), Real(10) })
+            for (Real xi : { Real(0), Real(0.1), Real(1), Real(10), Real(1e6) })
             {
                Real R1d;
                Real R2d;
@@ -395,6 +395,10 @@ void test_near_singular_point()
 {
    const double eps = std::numeric_limits<double>::epsilon();
    double d;
+   // At ξ = 1 there is no finite derivative to store:
+   using ignore_overflow = boost::math::policies::policy<boost::math::policies::overflow_error<boost::math::policies::ignore_error>>;
+   prolate_spheroidal_radial_2(3u, 1u, 5.0, 1.0, &d, ignore_overflow());
+   CHECK_NAN(d);
    const double R2 = prolate_spheroidal_radial_2(3u, 1u, 5.0, 1.0001, &d);
    CHECK_RELATIVE_ERROR(-12.581952943451456391442664, R2, 6 * eps);
    CHECK_RELATIVE_ERROR(62849.1918223624000866448690, d, 6 * eps);
