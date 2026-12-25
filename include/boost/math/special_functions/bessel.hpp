@@ -290,9 +290,10 @@ template <class T, class Policy>
 BOOST_MATH_GPU_ENABLED inline T cyl_bessel_k_imp(T v, T x, const bessel_maybe_int_tag&, const Policy& pol)
 {
    BOOST_MATH_STD_USING
-   if((floor(v) == v) && !(BOOST_MATH_NAMESPACE::isinf)(v))
+   const int ival = detail::iconv(v, pol);
+   if(v == ival)
    {
-      return bessel_kn(itrunc(v), x, pol);
+      return bessel_kn(ival, x, pol);
    }
    return cyl_bessel_k_imp(v, x, bessel_no_int_tag(), pol);
 }
@@ -337,9 +338,10 @@ BOOST_MATH_GPU_ENABLED inline T cyl_neumann_imp(T v, T x, const bessel_maybe_int
    BOOST_MATH_INSTRUMENT_VARIABLE(v);
    BOOST_MATH_INSTRUMENT_VARIABLE(x);
 
-   if(floor(v) == v)
+   const int ival = detail::iconv(v, pol);
+   if(v == ival)
    {
-      T r = bessel_yn(itrunc(v, pol), x, pol);
+      T r = bessel_yn(ival, x, pol);
       BOOST_MATH_INSTRUMENT_VARIABLE(r);
       return r;
    }

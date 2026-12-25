@@ -293,6 +293,13 @@ BOOST_MATH_NAMESPACE_BEGIN
          }
          if (v > static_cast<T>((BOOST_MATH_NAMESPACE::numeric_limits<int>::max)()))
          {
+            if (!reflect && (x < v) && (v * (1 + log((x / v) / 2)) < 2 * log_min_value<T>()))
+            {
+               // J_v(x) < (x/2)^v / Gamma(v+1) underflows, and Y_v(x) ~ -1 / (pi v J_v(x)):
+               *J = 0;
+               *Y = (kind & need_y) ? T(-policies::raise_overflow_error<T>(function, nullptr, pol)) : T(0);
+               return 0;
+            }
             *J = *Y = policies::raise_evaluation_error<T>(function, "Order of Bessel function is too large to evaluate: got %1%", v, pol);
             return 1;  // LCOV_EXCL_LINE previous line will throw.
          }

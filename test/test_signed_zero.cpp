@@ -47,9 +47,6 @@ namespace {
       << "  platform "  << BOOST_PLATFORM << '\n'
       << "  compiler "  << BOOST_COMPILER << '\n'
       << "  STL "       << BOOST_STDLIB << '\n'
-      << "  Boost version " << BOOST_VERSION/100000     << "."
-                            << BOOST_VERSION/100 % 1000 << "."
-                            << BOOST_VERSION % 100     
     << std::endl;
 
     signed_zero_test_impl<char, float>();

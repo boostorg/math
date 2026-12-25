@@ -31,4 +31,16 @@
 
 namespace bm = boost::math;
 
+namespace bmpy {
+
+// The derivative that f(T* derivative) stores; NaN if f fails, or is singular and stores none.
+template <class T, class F>
+T derivative(F f) {
+   T d = std::numeric_limits<T>::quiet_NaN();
+   f(&d);
+   return d;
+}
+
+}  // namespace bmpy
+
 #endif

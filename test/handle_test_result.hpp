@@ -9,10 +9,10 @@
 #include "../include_private/boost/math/tools/test.hpp"
 #include <boost/math/tools/stats.hpp>
 #include <boost/math/tools/precision.hpp>
-#include <boost/regex.hpp>
 #include <boost/test/test_tools.hpp>
 #include <iostream>
 #include <iomanip>
+#include <regex>
 
 #if defined(__INTEL_COMPILER)
 #  pragma warning(disable:239)
@@ -25,7 +25,7 @@
 //
 void expected_results();
 
-typedef std::pair<boost::regex, std::pair<std::uintmax_t, std::uintmax_t> > expected_data_type;
+typedef std::pair<std::regex, std::pair<std::uintmax_t, std::uintmax_t> > expected_data_type;
 typedef std::list<expected_data_type> list_type;
 
 inline list_type& 
@@ -69,7 +69,7 @@ inline void add_expected_result(
    re += group_name;
    re += ")";
    get_expected_data().push_back(
-      std::make_pair(boost::regex(re, boost::regex::perl | boost::regex::icase), 
+      std::make_pair(std::regex(re, std::regex::ECMAScript | std::regex::icase), 
          std::make_pair(max_peek_error, max_mean_error)));
 }
 

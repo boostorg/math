@@ -80,8 +80,7 @@ inline T bessel_k_derivative_linear(T v, T x, const bessel_int_tag& tag, Policy 
 template <class T, class Policy>
 inline T bessel_k_derivative_linear(T v, T x, const bessel_maybe_int_tag&, Policy pol)
 {
-   using std::floor;
-   if (floor(v) == v)
+   if (v == iconv(v, pol))
       return bessel_k_derivative_linear(v, x, bessel_int_tag(), pol);
    return bessel_k_derivative_linear(v, x, bessel_no_int_tag(), pol);
 }
@@ -89,7 +88,10 @@ inline T bessel_k_derivative_linear(T v, T x, const bessel_maybe_int_tag&, Polic
 template <class T, class Tag, class Policy>
 inline T bessel_y_derivative_linear(T v, T x, Tag tag, Policy pol)
 {
-   return (BOOST_MATH_NAMESPACE::detail::cyl_neumann_imp<T>(v-1, x, tag, pol) - BOOST_MATH_NAMESPACE::detail::cyl_neumann_imp<T>(v+1, x, tag, pol)) / 2;
+   const T next = BOOST_MATH_NAMESPACE::detail::cyl_neumann_imp<T>(v+1, x, tag, pol);
+   if ((v > 0) && (next <= -tools::max_value<T>()))
+      return -next;  // result is infinite, and Y[v-1, x] may be too
+   return (BOOST_MATH_NAMESPACE::detail::cyl_neumann_imp<T>(v-1, x, tag, pol) - next) / 2;
 }
 
 template <class T, class Policy>

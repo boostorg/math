@@ -11,7 +11,6 @@
 #ifndef BOOST_MATH_STANDALONE
 
 #include <boost/config.hpp> // for BOOST_PLATFORM, BOOST_COMPILER,  BOOST_STDLIB ...
-#include <boost/version.hpp>   // for BOOST_MSVC versions.
 #include <boost/math/constants/constants.hpp> // For exp_minus_one == 3.67879441171442321595523770161460867e-01.
 
 #define BOOST_MATH_INSTRUMENT_LAMBERT_W  // #define only for diagnostic output.
@@ -67,8 +66,6 @@ std::string show_versions()
 #endif // __GNUC__
 
   message << "\n  STL " << BOOST_STDLIB;
-
-  message << "\n  Boost version " << BOOST_VERSION / 100000 << "." << BOOST_VERSION / 100 % 1000 << "." << BOOST_VERSION % 100;
 
 #ifdef BOOST_HAS_FLOAT128
   message << ",  BOOST_HAS_FLOAT128" << std::endl;

@@ -76,9 +76,6 @@ void show_versions(std::string title)
   std::cout << "Platform: " << BOOST_PLATFORM << '\n'
     << "Compiler: " << BOOST_COMPILER << '\n'
     << "STL     : " << BOOST_STDLIB << '\n'
-    << "Boost   : " << BOOST_VERSION / 100000 << "."
-    << BOOST_VERSION / 100 % 1000 << "."
-    << BOOST_VERSION % 100
     << std::endl;
 #ifdef _MSC_VER
   std::cout << "_MSC_FULL_VER = " << _MSC_FULL_VER << std::endl; // VS 2015 190023026

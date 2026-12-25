@@ -191,6 +191,10 @@ void test_bessel(T, const char* name)
        BOOST_CHECK_EQUAL(boost::math::cyl_bessel_k(T(1), std::numeric_limits<T>::infinity()), T(0));
        BOOST_CHECK_EQUAL(boost::math::cyl_bessel_k(T(2), std::numeric_limits<T>::infinity()), T(0));
        BOOST_CHECK_EQUAL(boost::math::cyl_bessel_k(T(2.25), std::numeric_limits<T>::infinity()), T(0));
+       BOOST_CHECK_EQUAL(boost::math::cyl_bessel_k(T(1e30), T(1)), std::numeric_limits<T>::infinity());
+       BOOST_CHECK_EQUAL(boost::math::cyl_bessel_k(T(1e30), T(6.6e29)), std::numeric_limits<T>::infinity());
+       BOOST_CHECK_EQUAL(boost::math::cyl_bessel_k(T(1e30), T(6.7e29)), T(0));
+       BOOST_CHECK_EQUAL(boost::math::cyl_bessel_k(T(1e30), std::numeric_limits<T>::infinity()), T(0));
        // An infinite order must not become a loop count, even when rounding errors are ignored:
        BOOST_CHECK_EQUAL(boost::math::cyl_bessel_k(std::numeric_limits<T>::infinity(), T(0.5), boost::math::policies::make_policy(boost::math::policies::rounding_error<boost::math::policies::ignore_error>())), std::numeric_limits<T>::infinity());
     }

@@ -22,6 +22,7 @@
 #include <boost/math/special_functions/gamma.hpp>
 #include <boost/math/special_functions/erf.hpp>
 #include <boost/math/special_functions/log1p.hpp>
+#include <boost/math/special_functions/pow1p.hpp>
 #include <boost/math/special_functions/expm1.hpp>
 #include <boost/math/special_functions/trunc.hpp>
 #include <boost/math/special_functions/lanczos.hpp>
@@ -424,6 +425,16 @@ BOOST_MATH_GPU_ENABLED inline T ibeta_power_log_near_mean(T a, T b, T l1, T l2, 
 }
 
 //
+// x^a y^b, where x + y = 1 but the larger of the two was rounded, an error that pow would multiply by a or b:
+//
+template <class T>
+BOOST_MATH_GPU_ENABLED T ibeta_unnormalised_power_terms(T a, T b, T x, T y)
+{
+   BOOST_MATH_STD_USING
+   return x < y ? T(pow(x, a) * BOOST_MATH_NAMESPACE::pow1p(T(-x), b)) : T(BOOST_MATH_NAMESPACE::pow1p(T(-y), a) * pow(y, b));
+}
+
+//
 // Compute the leading power terms in the incomplete Beta:
 //
 // (x^a)(y^b)/Beta(a,b) when normalised, and
@@ -449,8 +460,7 @@ BOOST_MATH_GPU_ENABLED T ibeta_power_terms(T a,
 
    if(!normalised)
    {
-      // can we do better here?
-      return pow(x, a) * pow(y, b);
+      return ibeta_unnormalised_power_terms(a, b, x, y);
    }
 
    T result;  // LCOV_EXCL_LINE
@@ -697,7 +707,7 @@ BOOST_MATH_GPU_ENABLED T ibeta_power_terms(T a,
    BOOST_MATH_STD_USING
    if(!normalised)
    {
-      return prefix * pow(x, a) * pow(y, b);
+      return prefix * ibeta_unnormalised_power_terms(a, b, x, y);
    }
 
    T c = a + b;

@@ -71,6 +71,34 @@ def test_daubechies(p):
         assert np.isfinite(phi.double_prime(2.5))
 
 
+@pytest.mark.parametrize("cls, functions, xi, sign", [
+    (bm.prolate_spheroidal, (bm.prolate_spheroidal_angular, bm.prolate_spheroidal_angular_prime,
+                             bm.prolate_spheroidal_radial_1, bm.prolate_spheroidal_radial_1_prime,
+                             bm.prolate_spheroidal_radial_2, bm.prolate_spheroidal_radial_2_prime), [1.2, 1.7], -1),
+    (bm.oblate_spheroidal, (bm.oblate_spheroidal_angular, bm.oblate_spheroidal_angular_prime,
+                            bm.oblate_spheroidal_radial_1, bm.oblate_spheroidal_radial_1_prime,
+                            bm.oblate_spheroidal_radial_2, bm.oblate_spheroidal_radial_2_prime), [0.6, 1.7], 1)])
+def test_spheroidal(cls, functions, xi, sign):
+    w, xi, eta = cls(3, 1, 2.5), np.array(xi), np.array([-0.4, 0.3])
+    for f in functions:
+        method, x = getattr(w, f.__name__.split("spheroidal_")[1]), eta if "angular" in f.__name__ else xi
+        np.testing.assert_array_equal(method(x), f(3, 1, 2.5, x))
+        with bm.errstate(domain="ignore"):
+            assert np.isnan(method([-2.0])).all()
+    np.testing.assert_allclose(functions[0](4, 2, 0.0, eta), bm.legendre_p(4, 2, eta), rtol=1e-13)
+    wronskian = w.radial_1(xi) * w.radial_2_prime(xi) - w.radial_1_prime(xi) * w.radial_2(xi)
+    np.testing.assert_allclose(wronskian, 1 / (2.5 * (xi**2 + sign)), rtol=1e-13)
+    assert np.isnan(bm.prolate_spheroidal_radial_2_prime(3, 1, 2.5, 1.0))  # singular
+    assert cls(3, 1, 0.0).eigenvalue == pytest.approx(12, rel=1e-15)
+    with pytest.raises(ValueError):
+        cls(1, 2, 1.0)  # n < m
+
+
+def test_struve_prime_domain():
+    with bm.errstate(domain="ignore"):
+        assert np.isnan(bm.struve_h_prime(1.5, -1.0)) and np.isnan(bm.struve_l_prime(1.5, -1.0))
+
+
 def test_constants():
     assert all(isinstance(getattr(constants, n), float) for n in dir(constants) if not n.startswith("_"))
     assert constants.pi == math.pi and constants.e == math.e and constants.catalan == pytest.approx(float(mp.catalan), rel=1e-15)
