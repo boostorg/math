@@ -82,6 +82,25 @@ std::array<Real, 3> cubic_roots(Real a, Real b, Real c, Real d) {
         std::sort(roots.begin(), roots.end(), detail::roots_less<Real>);
         return roots;
     }
+    // Q^3 and R^2 below grow like the 6th power of the roots, so they overflow or
+    // underflow long before the roots do. For very large or small roots, solve for
+    // y = x/2^k instead, which only shifts exponents, and scale the roots back:
+    {
+        using std::frexp;
+        using std::ldexp;
+        Real scale = (std::max)({Real(abs(b / a)), Real(sqrt(abs(c / a))), Real(cbrt(abs(d / a)))});
+        int k = 0;
+        if ((BOOST_MATH_NAMESPACE::isfinite)(scale)) {
+            frexp(scale, &k);
+        }
+        if (k > std::numeric_limits<Real>::max_exponent / 8 || k < std::numeric_limits<Real>::min_exponent / 8) {
+            roots = cubic_roots(a, Real(ldexp(b, -k)), Real(ldexp(c, -2 * k)), Real(ldexp(d, -3 * k)));
+            for (auto& x : roots) {
+                x = ldexp(x, k);
+            }
+            return roots;
+        }
+    }
     Real p = b / a;
     Real q = c / a;
     Real r = d / a;
