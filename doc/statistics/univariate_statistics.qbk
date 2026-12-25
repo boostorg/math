@@ -330,6 +330,12 @@ use the following:
     double mu = boost::math::statistics::mean(v);
     double mad = boost::math::statistics::median_absolute_deviation(v, mu);
 
+Requires C++17.
+Works with real and integer data.
+If the input is an integer type, the output has the same type, truncated as `median` truncates the mean of the two middle elements.
+For integer data and the default center, the deviations from the median are computed exactly in integer arithmetic.
+An explicit center may be fractional; the deviations from it are computed in double precision.
+
 /Nota bene:/ The input vector is modified.
 Again the vector is passed into a call to [@https://en.cppreference.com/w/cpp/algorithm/nth_element `nth_element`].
 

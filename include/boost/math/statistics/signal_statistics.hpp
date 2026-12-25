@@ -32,15 +32,21 @@ auto absolute_gini_coefficient(ForwardIterator first, ForwardIterator last)
     using RealOrComplex = typename std::iterator_traits<ForwardIterator>::value_type;
     BOOST_MATH_ASSERT_MSG(first != last && std::next(first) != last, "Computation of the Gini coefficient requires at least two samples.");
 
-    std::sort(first, last,  [](RealOrComplex a, RealOrComplex b) { return abs(b) > abs(a); });
+    // Integer data is measured in double: in integer arithmetic the ratio below truncates to zero,
+    // and abs() is ambiguous for unsigned types.
+    using Real = std::conditional_t<std::is_integral<RealOrComplex>::value, double, RealOrComplex>;
+    auto magnitude = [](const RealOrComplex& a) { return abs(static_cast<Real>(a)); };
+    using Magnitude = decltype(magnitude(*first));
+
+    std::sort(first, last,  [&magnitude](RealOrComplex a, RealOrComplex b) { return magnitude(b) > magnitude(a); });
 
 
-    decltype(abs(*first)) i = 1;
-    decltype(abs(*first)) num = 0;
-    decltype(abs(*first)) denom = 0;
+    Magnitude i = 1;
+    Magnitude num = 0;
+    Magnitude denom = 0;
     for (auto it = first; it != last; ++it)
     {
-        decltype(abs(*first)) tmp = abs(*it);
+        Magnitude tmp = magnitude(*it);
         num += tmp*i;
         denom += tmp;
         ++i;
@@ -49,7 +55,7 @@ auto absolute_gini_coefficient(ForwardIterator first, ForwardIterator last)
     // If the l1 norm is zero, all elements are zero, so every element is the same.
     if (denom == 0)
     {
-        decltype(abs(*first)) zero = 0;
+        Magnitude zero = 0;
         return zero;
     }
     return ((2*num)/denom - i)/(i-1);
