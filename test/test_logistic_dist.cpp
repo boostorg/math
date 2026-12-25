@@ -429,6 +429,71 @@ void test_spots(RealType T)
 } // template <class RealType>void test_spots(RealType)
 
 
+// Both tails of logcdf, far beyond where exp(|z|) overflows, z = (x - location) / scale.
+// Closed form: logcdf is -log1p(exp(-z)) and the complement is -log1p(exp(z)). For |z| >= 80 these
+// are -exp(-|z|) on the near side and -|z| on the far side, to below one ulp.
+template <class RealType>
+void test_logcdf_tails(RealType)
+{
+   BOOST_MATH_STD_USING
+   const RealType location = 2;
+   const RealType scale = 4;
+   const RealType tolerance = 8 * boost::math::tools::epsilon<RealType>();
+   const RealType min_value = boost::math::tools::min_value<RealType>();
+   const RealType max_value = boost::math::tools::max_value<RealType>();
+   const RealType threshold = floor(boost::math::tools::log_max_value<RealType>());
+   const logistic_distribution<RealType> dist(location, scale);
+
+   const RealType points[] = { 80, threshold - 1, threshold, threshold + 1, threshold + 2, 1000, 100000 };
+   for (const RealType& z : points)
+   {
+      const RealType near_value = -exp(-z);
+      const RealType upper = location + scale * z;
+      const RealType lower = location - scale * z;
+
+      BOOST_CHECK_CLOSE_FRACTION(logcdf(dist, lower), -z, tolerance);
+      BOOST_CHECK_CLOSE_FRACTION(logcdf(complement(dist, upper)), -z, tolerance);
+      if (fabs(near_value) >= min_value)
+      {
+         BOOST_CHECK_CLOSE_FRACTION(logcdf(dist, upper), near_value, tolerance);
+         BOOST_CHECK_CLOSE_FRACTION(logcdf(complement(dist, lower)), near_value, tolerance);
+      }
+      else
+      {
+         BOOST_CHECK_LE(fabs(logcdf(dist, upper)), min_value);
+         BOOST_CHECK_LE(fabs(logcdf(complement(dist, lower))), min_value);
+      }
+   }
+
+   // Exact boundary power == log_max_value (can round above log(max_value) on generic types):
+   const RealType log_max = boost::math::tools::log_max_value<RealType>();
+   const logistic_distribution<RealType> standard(0, 1);
+   const RealType at_log_max = logcdf(standard, -log_max);
+   const RealType comp_at_log_max = logcdf(complement(standard, log_max));
+   BOOST_CHECK((boost::math::isfinite)(at_log_max));
+   BOOST_CHECK((boost::math::isfinite)(comp_at_log_max));
+   BOOST_CHECK_CLOSE_FRACTION(at_log_max, -log_max, tolerance);
+   BOOST_CHECK_CLOSE_FRACTION(comp_at_log_max, -log_max, tolerance);
+
+   // z itself overflows: one tail is zero, the log of the other goes to the overflow policy.
+   const logistic_distribution<RealType> low(-max_value, 1);
+   const logistic_distribution<RealType> high(max_value, 1);
+   const logistic_distribution<RealType> narrow(0, min_value);
+   BOOST_CHECK_EQUAL(logcdf(low, max_value), RealType(0));
+   BOOST_CHECK_EQUAL(logcdf(complement(high, -max_value)), RealType(0));
+   BOOST_CHECK_EQUAL(logcdf(narrow, RealType(1000)), RealType(0));
+   BOOST_CHECK_EQUAL(logcdf(complement(narrow, RealType(-1000))), RealType(0));
+#if !defined(BOOST_NO_EXCEPTIONS) && !defined(BOOST_MATH_NO_EXCEPTIONS)
+   typedef boost::math::policies::policy<
+      boost::math::policies::overflow_error<boost::math::policies::throw_on_error> > throw_on_overflow;
+   BOOST_MATH_CHECK_THROW(logcdf(logistic_distribution<RealType, throw_on_overflow>(max_value, 1), -max_value), std::overflow_error);
+   BOOST_MATH_CHECK_THROW(logcdf(complement(logistic_distribution<RealType, throw_on_overflow>(-max_value, 1), max_value)), std::overflow_error);
+   BOOST_MATH_CHECK_THROW(logcdf(logistic_distribution<RealType, throw_on_overflow>(0, min_value), RealType(-1000)), std::overflow_error);
+   BOOST_MATH_CHECK_THROW(logcdf(complement(logistic_distribution<RealType, throw_on_overflow>(0, min_value), RealType(1000))), std::overflow_error);
+#endif
+} // template <class RealType> void test_logcdf_tails(RealType)
+
+
 BOOST_AUTO_TEST_CASE( test_main )
 {
   // Check that can generate logistic distribution using the two convenience methods:
@@ -438,11 +503,15 @@ BOOST_AUTO_TEST_CASE( test_main )
    // Basic sanity-check spot values.
    // (Parameter value, arbitrarily zero, only communicates the floating point type).
   test_spots(0.0F); // Test float. OK at decdigits = 0 tolerance = 0.0001 %
+  test_logcdf_tails(0.0F);
   test_spots(0.0); // Test double. OK at decdigits 7, tolerance = 1e07 %
+  test_logcdf_tails(0.0);
 #ifndef BOOST_MATH_NO_LONG_DOUBLE_MATH_FUNCTIONS
   test_spots(0.0L); // Test long double.
+  test_logcdf_tails(0.0L);
 #if !BOOST_WORKAROUND(BOOST_BORLANDC, BOOST_TESTED_AT(0x582)) && !defined(BOOST_MATH_NO_REAL_CONCEPT_TESTS)
   test_spots(boost::math::concepts::real_concept(0.)); // Test real concept.
+  test_logcdf_tails(boost::math::concepts::real_concept(0.));
 #endif
 #else
    std::cout << "<note>The long double tests have been disabled on this platform "
