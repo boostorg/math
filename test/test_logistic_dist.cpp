@@ -465,6 +465,16 @@ void test_logcdf_tails(RealType)
       }
    }
 
+   // Exact boundary power == log_max_value (can round above log(max_value) on generic types):
+   const RealType log_max = boost::math::tools::log_max_value<RealType>();
+   const logistic_distribution<RealType> standard(0, 1);
+   const RealType at_log_max = logcdf(standard, -log_max);
+   const RealType comp_at_log_max = logcdf(complement(standard, log_max));
+   BOOST_CHECK((boost::math::isfinite)(at_log_max));
+   BOOST_CHECK((boost::math::isfinite)(comp_at_log_max));
+   BOOST_CHECK_CLOSE_FRACTION(at_log_max, -log_max, tolerance);
+   BOOST_CHECK_CLOSE_FRACTION(comp_at_log_max, -log_max, tolerance);
+
    // z itself overflows: one tail is zero, the log of the other goes to the overflow policy.
    const logistic_distribution<RealType> low(-max_value, 1);
    const logistic_distribution<RealType> high(max_value, 1);
@@ -473,10 +483,14 @@ void test_logcdf_tails(RealType)
    BOOST_CHECK_EQUAL(logcdf(complement(high, -max_value)), RealType(0));
    BOOST_CHECK_EQUAL(logcdf(narrow, RealType(1000)), RealType(0));
    BOOST_CHECK_EQUAL(logcdf(complement(narrow, RealType(-1000))), RealType(0));
-   BOOST_MATH_CHECK_THROW(logcdf(high, -max_value), std::overflow_error);
-   BOOST_MATH_CHECK_THROW(logcdf(complement(low, max_value)), std::overflow_error);
-   BOOST_MATH_CHECK_THROW(logcdf(narrow, RealType(-1000)), std::overflow_error);
-   BOOST_MATH_CHECK_THROW(logcdf(complement(narrow, RealType(1000))), std::overflow_error);
+#if !defined(BOOST_NO_EXCEPTIONS) && !defined(BOOST_MATH_NO_EXCEPTIONS)
+   typedef boost::math::policies::policy<
+      boost::math::policies::overflow_error<boost::math::policies::throw_on_error> > throw_on_overflow;
+   BOOST_MATH_CHECK_THROW(logcdf(logistic_distribution<RealType, throw_on_overflow>(max_value, 1), -max_value), std::overflow_error);
+   BOOST_MATH_CHECK_THROW(logcdf(complement(logistic_distribution<RealType, throw_on_overflow>(-max_value, 1), max_value)), std::overflow_error);
+   BOOST_MATH_CHECK_THROW(logcdf(logistic_distribution<RealType, throw_on_overflow>(0, min_value), RealType(-1000)), std::overflow_error);
+   BOOST_MATH_CHECK_THROW(logcdf(complement(logistic_distribution<RealType, throw_on_overflow>(0, min_value), RealType(1000))), std::overflow_error);
+#endif
 } // template <class RealType> void test_logcdf_tails(RealType)
 
 
