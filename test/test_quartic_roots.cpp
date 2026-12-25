@@ -192,6 +192,25 @@ void test_spread_roots() {
 }
 
 
+template<class Real>
+void test_scaled_roots()
+{
+    // The resolvent cubic has coefficients up to the 6th power of the roots, so very
+    // large or small roots used to give NaN, inf or wrong roots. Scaling the coefficients
+    // of (x+1)(x-2)(x-3)(x-5) by powers of 2 is exact, and so are the roots:
+    using std::ldexp;
+    int k_min = std::numeric_limits<Real>::min_exponent / 4 + 2;
+    int k_max = std::numeric_limits<Real>::max_exponent / 4 - 2;
+    for (int k = k_min; k <= k_max; ++k) {
+        auto roots = quartic_roots(Real(1), ldexp(Real(-9), k), ldexp(Real(21), 2 * k), ldexp(Real(1), 3 * k), ldexp(Real(-30), 4 * k));
+        CHECK_ULP_CLOSE(ldexp(Real(-1), k), roots[0], 3);
+        CHECK_ULP_CLOSE(ldexp(Real(2), k), roots[1], 3);
+        CHECK_ULP_CLOSE(ldexp(Real(3), k), roots[2], 3);
+        CHECK_ULP_CLOSE(ldexp(Real(5), k), roots[3], 3);
+    }
+}
+
+
 int main()
 {
     test_zero_coefficients<float>();
@@ -202,5 +221,10 @@ int main()
     issue_825();
     issue_1055();
     test_spread_roots();
+    test_scaled_roots<float>();
+    test_scaled_roots<double>();
+#ifndef BOOST_MATH_NO_LONG_DOUBLE_MATH_FUNCTIONS
+    test_scaled_roots<long double>();
+#endif
     return boost::math::test::report_errors();
 }
