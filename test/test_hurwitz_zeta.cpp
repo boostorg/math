@@ -391,6 +391,29 @@ void test_plain_complex_infinities()
    CHECK_EQUAL(log(P(0.0, 0.0)).re, -inf);
 }
 
+// A real a and a negative Re s, the sum of Hurwitz's formula: the phase of exp(i pi s / 2) and the factor 2 Gamma(1 - s) (2 pi)^(s - 1) must not lose digits as abs(s) grows.
+// With the phase taken from a rounded pi and the factor from the exponential of a sum of logarithms, these points were off by 140 to 2200 epsilons.
+template <class Real>
+void test_formula_rounding(const double (&data)[4][2])
+{
+   using R = boost::multiprecision::cpp_bin_float_50;
+   for (const auto& d : data)
+   {
+      const Real s = static_cast<Real>(d[0]), a = static_cast<Real>(d[1]);
+      const R ref = hurwitz_zeta(R(s), R(a));
+      const R err = abs(R(hurwitz_zeta(s, a)) - ref) / abs(ref);
+      CHECK_LE(static_cast<double>(err), 64 * static_cast<double>(std::numeric_limits<Real>::epsilon()));
+   }
+}
+
+void test_formula_rounding_all()
+{
+   static const double data_float[4][2] = {{-29.325, 1.325}, {-24.735, 0.695}, {-6.915, 1.225}, {-10.695, 1.185}};
+   static const double data_double[4][2] = {{-7.115, 1.275}, {-11.945, 0.985}, {-24.135, 1.035}, {-29.195, 0.785}};
+   test_formula_rounding<float>(data_float);
+   test_formula_rounding<double>(data_double);
+}
+
 int main()
 {
    test_functional_equation();
@@ -404,6 +427,7 @@ int main()
    test_errors();
    test_error_classes();
    test_range_cases();
+   test_formula_rounding_all();
    test_exact_values();
    test_known_values();
    test_mp_table<double>("DOUBLE", hz_mp_data, 9);

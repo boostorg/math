@@ -41,7 +41,9 @@
 #include <boost/math/policies/policy.hpp>
 #include <boost/math/quadrature/exp_sinh.hpp>
 #include <boost/math/special_functions/complex_gamma.hpp>
+#include <boost/math/special_functions/factorials.hpp>
 #include <boost/math/special_functions/fpclassify.hpp>
+#include <boost/math/special_functions/gamma.hpp>
 #include <boost/math/special_functions/sign.hpp>
 #include <boost/math/special_functions/zeta.hpp>
 #include <boost/math/tools/complex.hpp>
@@ -304,6 +306,7 @@ hzg_core<C> hzg_fourier(const C& s, const tools::detail::real_from_complex_t<C>&
    using std::ceil;
    using std::exp;
    using std::log;
+   using std::pow;
    using T = tools::detail::real_from_complex_t<C>;
    const hzg_core<C> bad = {C(), T(0), 0, false};
    const T pi = constants::pi<T>();
@@ -315,7 +318,9 @@ hzg_core<C> hzg_fourier(const C& s, const tools::detail::real_from_complex_t<C>&
    const T m = ceil(a) - 1;
    const T a0 = a - m;
    const C i_unit(T(0), T(1));
-   const C e_plus = exp(i_unit * (s * (pi / 2))), e_minus = exp(-(i_unit * (s * (pi / 2))));
+   // exp(+-i pi s / 2): the phase from cos_pi and sin_pi, which reduce Re s / 2 exactly, while a product with a rounded pi loses digits as abs(s) grows
+   const T c = cos_pi(s.real() / 2), d = sin_pi(s.real() / 2), grow = exp(pi * s.imag() / 2);
+   const C e_plus(c / grow, d / grow), e_minus(c * grow, -d * grow);
    const T stop = tools::epsilon<T>() / 10;
    C sum(T(0));
    T abs_terms(0);
@@ -341,7 +346,11 @@ hzg_core<C> hzg_fourier(const C& s, const tools::detail::real_from_complex_t<C>&
    {
       return bad;
    }
-   const C pref = exp(BOOST_MATH_NAMESPACE::lgamma(C(T(1) - s)) + (s - T(1)) * log(2 * pi)) * T(2);
+   // 2 Gamma(1 - s) (2 pi)^(s - 1). For a real s the two factors are computed apart: the logarithm of one and of the other are large, partly cancel,
+   // and their rounding errors are multiplied by the exponential
+   const C pref = s.imag() == T(0) && T(1) - s.real() < T(max_factorial<T>::value)
+      ? C(2 * BOOST_MATH_NAMESPACE::tgamma(T(1) - s.real()) * pow(2 * pi, s.real() - 1), T(0))
+      : C(exp(BOOST_MATH_NAMESPACE::lgamma(C(T(1) - s)) + (s - T(1)) * log(2 * pi)) * T(2));
    C value = pref * sum;
    T abs_sum = hzg_abs(pref) * abs_terms;
    for (int j = 0; j < static_cast<int>(m); ++j)

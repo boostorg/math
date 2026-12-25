@@ -77,6 +77,8 @@ For a real `a` and a negative `Re s` of at most `1 - ceil(log(1/epsilon) / log(1
 
 after the shift `zeta(s, a) = zeta(s, a - m) - sum_{j < m} (a - m + j)^(-s)`, for `a <= 100`: the sum has at most a few hundred terms, it does not cancel, and it is 40 to 100 times faster than Hermite's integral, which it also replaces where that one refuses for a large `abs(Im s)`. A complex `a` does not use it (its terms grow like `exp(2 pi n abs(Im a))`).
 
+For a real negative `s` the function can be ill-conditioned: `zeta(s, a)` has zeros in the plane `(s, a)`, and near them a small change of the arguments is a large relative change of the value, so that the result loses relative precision.
+
 Multiprecision types use the Euler-Maclaurin formula alone and raise an evaluation error where it cancels.
 
 [endsect]
