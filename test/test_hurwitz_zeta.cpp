@@ -184,7 +184,10 @@ void test_errors()
    CHECK_NAN(hurwitz_zeta(2.0L, -1.0L, ignore_all()));
    CHECK_NAN(hurwitz_zeta(1.0L, 2.0L, ignore_all()));
    CHECK_NAN(hurwitz_zeta(std::complex<double>(-150.0, 20.0), std::complex<double>(40.0, 1.0), ignore_all()).real());
-   CHECK_NAN(hurwitz_zeta(std::complex<float>(-150.0f, 20.0f), std::complex<float>(40.0f, 0.0f), ignore_all()).real());
+   // in float (promote_float off) the point is refused; in double, the default, it is answered, and the value (about 5e238) overflows a float
+   using unpromoted = boost::math::policies::policy<boost::math::policies::promote_float<false>, boost::math::policies::evaluation_error<boost::math::policies::ignore_error>>;
+   CHECK_NAN(hurwitz_zeta(std::complex<float>(-150.0f, 20.0f), std::complex<float>(40.0f, 0.0f), unpromoted()).real());
+   CHECK_TRUE(std::isinf(hurwitz_zeta(std::complex<float>(-150.0f, 20.0f), std::complex<float>(40.0f, 0.0f), ignore_all()).real()));
    using R = boost::multiprecision::cpp_bin_float_50;
    CHECK_TRUE((boost::math::isnan)(hurwitz_zeta(R(2), R(-1), ignore_all())));
    CHECK_TRUE((boost::math::isnan)(hurwitz_zeta(boost::math::tools::detail::complex_from_real_t<R>(R(-300), R(300)), boost::math::tools::detail::complex_from_real_t<R>(R(1), R(0)), ignore_all()).real()));
@@ -208,7 +211,8 @@ void test_error_classes()
    CHECK_EQUAL(hurwitz_zeta(300.0, 0.01, ignore_all()), std::numeric_limits<double>::infinity());
    CHECK_EQUAL(hurwitz_zeta(50.0, 1e7), 0.0);
    // the evaluation error: the cancellation is too large
-   CHECK_THROW(hurwitz_zeta(std::complex<float>(-150.0f, 20.0f), std::complex<float>(40.0f, 0.0f)), boost::math::evaluation_error);
+   CHECK_THROW(hurwitz_zeta(std::complex<float>(-150.0f, 20.0f), std::complex<float>(40.0f, 0.0f), policy<boost::math::policies::promote_float<false>>()), boost::math::evaluation_error);
+   CHECK_THROW(hurwitz_zeta(std::complex<float>(-150.0f, 20.0f), std::complex<float>(40.0f, 0.0f)), std::overflow_error);
    CHECK_THROW(hurwitz_zeta(std::complex<double>(-150.0, 20.0), std::complex<double>(40.0, 1.0)), boost::math::evaluation_error);
    // the pole and the domain
    CHECK_THROW(hurwitz_zeta(1.0, 2.0), std::domain_error);
@@ -378,6 +382,57 @@ void test_hurwitz_formula_all()
    test_hurwitz_formula<boost::multiprecision::cpp_complex_100>(data100, 1e-45);
 }
 
+// zeta(s, a) with the evaluation type of the policy: promote_float (float in double, true by default in the library) and promote_double (double in long double,
+// false by default). The values are from Arb; the first rows are points of single precision where the Euler-Maclaurin sum leaves the range of float.
+void test_promotion()
+{
+   using P_float = boost::math::policies::policy<boost::math::policies::promote_float<true>>;
+   using P_ignore = boost::math::policies::policy<boost::math::policies::promote_float<true>, boost::math::policies::overflow_error<boost::math::policies::ignore_error>,
+                                                  boost::math::policies::evaluation_error<boost::math::policies::ignore_error>>;
+   struct frow { float re_s, im_s, a; double re, im; };
+   static const frow fdata[] = {
+      {-35.7985954f, 26.900383f, 2.05120134f, -5.2184383546436044e+25, 1.636713890515412e+26},
+      {-32.8668556f, -2.90202594f, 1.01870441f, -190226521203.47501, 380650090727.37793},
+      {-22.2482147f, -29.1619034f, 7.00847387f, 1.064933626552092e+17, -1.8620648140734669e+17},
+      {-27.6897717f, 16.0517426f, 1.00197923f, 397729352039419.88, 1515458306283864},
+      {-35.3210487f, 25.361824f, 1.04075527f, -3.2131274294901684e+24, -1.5453640598868469e+25},
+      {-31.2415829f, 34.6053543f, 4.00619793f, -3.7301024623848139e+24, 1.1937988256339113e+25},
+      {-35.8078957f, -14.8460264f, 1.0025878f, 5.4310288676938803e+20, 2.8053441199794393e+19},
+      {-33.8115463f, -11.5425625f, 2.01838994f, -2.7039070773600042e+17, 55660053618858712},
+   };
+   for (const frow& r : fdata)
+   {
+      const std::complex<float> s(r.re_s, r.im_s), a(r.a, 0.0f);
+      const std::complex<double> ref(r.re, r.im);
+      const std::complex<float> v = hurwitz_zeta(s, a, P_float());
+      const std::complex<float> w = hurwitz_zeta(s, a);
+      CHECK_LE(std::abs(std::complex<double>(v.real(), v.imag()) - ref) / std::abs(ref), 1e-6);
+      CHECK_EQUAL(v.real(), w.real());
+      CHECK_EQUAL(v.imag(), w.imag());
+   }
+   struct drow { double re_s, im_s, re_a, im_a, re, im; };
+   static const drow ddata[] = {
+      {-3.5, 2.0, 0.7, 0.0, -0.038686930313326665, -0.013883624637026446},
+      {0.5, 10.0, 1.0, 0.0, 1.5448952202967527, -0.11533646527127338},
+      {-12.5, 7.25, 0.3, 0.4, 1912.3210399152135, 4123.6061581290933},
+      {2.5, -3.0, 5.5, -1.5, 0.058035734056670195, 0.014084942825264854},
+      {-20.25, 11.0, 2.5, 0.0, -67983022.098212659, -87616295.351934969},
+      {7.0, 40.0, 0.2, 0.0, 1963.4534653497358, 78100.090002191675},
+   };
+   using P_double = boost::math::policies::policy<boost::math::policies::promote_double<true>>;
+   for (const drow& r : ddata)
+   {
+      const std::complex<double> s(r.re_s, r.im_s), a(r.re_a, r.im_a), ref(r.re, r.im);
+      const std::complex<double> v = hurwitz_zeta(s, a, P_double());
+      CHECK_LE(std::abs(v - ref) / std::abs(ref), 1e-13);
+   }
+   // beyond the range of float: zeta(-60, 10) is about 1e61, in double and not in float
+   const std::complex<float> big = hurwitz_zeta(std::complex<float>(-60.0f, 0.0f), std::complex<float>(10.0f, 0.0f), P_ignore());
+   CHECK_EQUAL((boost::math::isinf)(big.real()), true);
+   // the real overload
+   CHECK_LE(std::fabs(hurwitz_zeta(2.0f, 1.0f, P_float()) / 1.6449340668482264f - 1.0f), 2e-7f);
+}
+
 // the plain complex struct used where a real multiprecision type has no complex type of Multiprecision (#1732): an infinite part gives an
 // infinite modulus and the logarithm of an infinite number is infinite, as for std::complex (inf / inf would give a NaN)
 void test_plain_complex_infinities()
@@ -422,6 +477,7 @@ int main()
    test_against_50_digits<double>(400);
    test_plain_complex_infinities();
    test_hurwitz_formula_all();
+   test_promotion();
    test_identities<double>();
    test_identities<boost::multiprecision::cpp_bin_float_50>();
    test_errors();

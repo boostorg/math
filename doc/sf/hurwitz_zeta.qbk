@@ -56,6 +56,10 @@ with respect to `s` and `a`. For `double`, over a 64[super 3] grid of `Re s` in 
 The function estimates its own relative error from the cancellation of its terms, and raises an evaluation error
 when the estimate is above the square root of epsilon. A result outside the range of `T` raises the overflow or the underflow error.
 
+[h4 Promotion]
+
+The evaluation type follows the policy, as for the other special functions: with `promote_float<true>` (the default of the library) a `float` argument is evaluated in `double`, and with `promote_double<true>` (off by default) a `double` argument is evaluated in `long double`. The result is converted back to `T`, and a value beyond the range of `T` raises the overflow error, one below its smallest normal number the underflow error. The estimate of the error is compared with the square root of epsilon of `T`, not of the type of the evaluation. Other types are evaluated in their own arithmetic.
+
 [h4 Implementation]
 
 The function is computed in the arithmetic of `T` by the Euler-Maclaurin formula: `N` terms of the series,
