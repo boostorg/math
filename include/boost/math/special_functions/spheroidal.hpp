@@ -928,7 +928,7 @@ void shift_phase(std::vector<T>& b, const T& z, const T& z_lo)
    }
 }
 
-// Spherical Bessel functions j_l(z), l = 0..L, by Miller's backward recurrence normalized with j_0 or j_1.
+// Spherical Bessel functions j_l(z), l = 0..L, by forward recurrence, or for z <= L by Miller's, normalized with j_0 or j_1.
 template <class T>
 std::vector<T> sph_bessel_j_all(unsigned L, const T& z)
 {
@@ -942,6 +942,20 @@ std::vector<T> sph_bessel_j_all(unsigned L, const T& z)
       {
          j[l] = term;
          term *= z / T(2 * l + 3);
+      }
+      return j;
+   }
+   if (z > L)
+   {
+      // Forward recurrence is stable here, and Miller's would take O(z) steps:
+      j[0] = sin(z) / z;
+      if (L > 0)
+      {
+         j[1] = (j[0] - cos(z)) / z;
+      }
+      for (unsigned l = 1; l < L; ++l)
+      {
+         j[l + 1] = fma((2 * T(l) + 1) / z, j[l], -j[l - 1]);
       }
       return j;
    }
@@ -1946,7 +1960,7 @@ inline typename tools::promote_args<T1, T2>::type function_api(quantity what, bo
    typedef typename tools::promote_args<T1, T2>::type result_type;
    typedef typename policies::evaluation<result_type, Policy>::type value_type;
    typedef typename policies::normalise<Policy, policies::promote_float<false>, policies::promote_double<false>>::type forwarding_policy;
-   value_type d = 0;
+   value_type d = std::numeric_limits<value_type>::quiet_NaN();
    const value_type value = evaluate(what, oblate, n, m, static_cast<value_type>(c), static_cast<value_type>(x), derivative ? &d : nullptr, forwarding_policy(), function);
    if (derivative)
    {
@@ -1989,7 +2003,7 @@ protected:
 private:
    Real get(quantity what, Real x, Real* derivative, const char* function) const
    {
-      value_type d = 0;
+      value_type d = std::numeric_limits<value_type>::quiet_NaN();
       const value_type value = w_(what, static_cast<value_type>(x), derivative ? &d : nullptr, function);
       if (derivative)
       {

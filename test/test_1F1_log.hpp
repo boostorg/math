@@ -89,7 +89,9 @@ void test_sign(T, const char* /*type_name*/)
 template <class T>
 void test_spots_bugs(T, const char* type_name)
 {
-   static const std::array<std::array<T, 4>, 7> hypergeometric_1F1_bugs = { {
+   static const std::array<std::array<T, 4>, 8> hypergeometric_1F1_bugs = { {
+    // e^z overflows, but its logarithm does not:
+    {{ 1.0f, 2.0f, 1000.0f, SC_(993.0922447210178629479460256359469073772)}},
     // Found while investigating https://github.com/boostorg/math/issues/1034
     {{ 21156.0f, 21156.0f, 11322, SC_(11322.0)}},
     {{ 21156.0f, 21155.0f, 11322, SC_(11322.428655862323560632951631114666466652986288119296800531328684)}},

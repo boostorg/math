@@ -227,6 +227,10 @@ void test_bessel_prime(T, const char* name)
     BOOST_CHECK_THROW(boost::math::sph_neumann_prime(2, T(0)), std::domain_error);
     BOOST_CHECK_THROW(boost::math::sph_neumann_prime(2, T(-1)), std::domain_error);
 
+    BOOST_IF_CONSTEXPR(std::numeric_limits<T>::has_infinity)
+    {
+       BOOST_CHECK_EQUAL(boost::math::cyl_neumann_prime(T(1e30), T(1)), std::numeric_limits<T>::infinity());
+    }
     BOOST_IF_CONSTEXPR(std::numeric_limits<T>::has_infinity && (std::numeric_limits<T>::min_exponent < -1072))
     {
        static const std::array<std::array<T, 3>, 5> yv_prime_coverage_data = { {

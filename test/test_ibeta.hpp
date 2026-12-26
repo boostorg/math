@@ -428,6 +428,11 @@ void test_spots(T, const char* name)
          static_cast<T>(2.012450499868551870681489937548499305656442752329e-286L), tolerance * 2);
    }
 
+   // Small x and large b, where the rounding error of 1 - x matters. Reference values from mpmath:
+   const T large_b = ldexp(static_cast<T>(1), 40);
+   const T small_x = ldexp(static_cast<T>(1) + ldexp(static_cast<T>(1), -23), -40);
+   BOOST_CHECK_CLOSE(::boost::math::beta(static_cast<T>(2), large_b, small_x), static_cast<T>(2.185751658411009285664132465157802334893e-25L), tolerance);
+
    //
    // Bug cases from Rocco Romeo:
    //

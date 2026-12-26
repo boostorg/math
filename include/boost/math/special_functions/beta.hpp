@@ -424,6 +424,19 @@ BOOST_MATH_GPU_ENABLED inline T ibeta_power_log_near_mean(T a, T b, T l1, T l2, 
 }
 
 //
+// x^a y^b, where x + y = 1 but the larger of the two was rounded.  Its rounding error, which the power
+// multiplies by a or b, is exactly (1 - larger) - smaller:
+//
+template <class T>
+BOOST_MATH_GPU_ENABLED T ibeta_unnormalised_power_terms(T a, T b, T x, T y)
+{
+   BOOST_MATH_STD_USING
+   const T result = pow(x, a) * pow(y, b);
+   const T correction = x < y ? T(b * (((1 - y) - x) / y)) : T(a * (((1 - x) - y) / x));
+   return (result == 0) || (correction == 0) ? result : T(result * exp(correction));
+}
+
+//
 // Compute the leading power terms in the incomplete Beta:
 //
 // (x^a)(y^b)/Beta(a,b) when normalised, and
@@ -449,8 +462,7 @@ BOOST_MATH_GPU_ENABLED T ibeta_power_terms(T a,
 
    if(!normalised)
    {
-      // can we do better here?
-      return pow(x, a) * pow(y, b);
+      return ibeta_unnormalised_power_terms(a, b, x, y);
    }
 
    T result;  // LCOV_EXCL_LINE
@@ -697,7 +709,7 @@ BOOST_MATH_GPU_ENABLED T ibeta_power_terms(T a,
    BOOST_MATH_STD_USING
    if(!normalised)
    {
-      return prefix * pow(x, a) * pow(y, b);
+      return prefix * ibeta_unnormalised_power_terms(a, b, x, y);
    }
 
    T c = a + b;
