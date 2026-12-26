@@ -107,6 +107,26 @@ std::array<Real, 4> quartic_roots(Real a, Real b, Real c, Real d, Real e) {
         }
         return detail::polish_and_sort(a, b, c, d, e, roots);
     }
+    // As in cubic_roots, solve for y = x/2^k when the roots are very large or small.
+    // The resolvent cubic below has coefficients up to the 6th power of the roots,
+    // and the tests against min() depend on the scale:
+    {
+        using std::cbrt;
+        using std::frexp;
+        using std::ldexp;
+        Real scale = (std::max)({Real(abs(b / a)), Real(sqrt(abs(c / a))), Real(cbrt(abs(d / a))), Real(sqrt(sqrt(abs(e / a))))});
+        int k = 0;
+        if ((BOOST_MATH_NAMESPACE::isfinite)(scale)) {
+            frexp(scale, &k);
+        }
+        if (k > std::numeric_limits<Real>::max_exponent / 16 || k < std::numeric_limits<Real>::min_exponent / 16) {
+            roots = quartic_roots(a, Real(ldexp(b, -k)), Real(ldexp(c, -2 * k)), Real(ldexp(d, -3 * k)), Real(ldexp(e, -4 * k)));
+            for (auto& x : roots) {
+                x = ldexp(x, k);
+            }
+            return roots;
+        }
+    }
     if (abs(e) <= (std::numeric_limits<Real>::min)()) {
         auto v = cubic_roots(a, b, c, d);
         roots[0] = v[0];

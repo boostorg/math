@@ -204,6 +204,21 @@ void test_spread_roots() {
     CHECK_ULP_CLOSE(10009.0, roots[2], 16);
 }
 
+template <class Real> void test_scaled_roots() {
+    // Q^3 and R^2 grow like the 6th power of the roots, so very large or small roots
+    // used to give NaN or wrong roots. Scaling the coefficients of (x+1)(x-2)(x-5) by
+    // powers of 2 is exact, and so are the roots:
+    using std::ldexp;
+    int k_min = std::numeric_limits<Real>::min_exponent / 3 + 2;
+    int k_max = std::numeric_limits<Real>::max_exponent / 3 - 2;
+    for (int k = k_min; k <= k_max; ++k) {
+        auto roots = cubic_roots(Real(1), ldexp(Real(-6), k), ldexp(Real(3), 2 * k), ldexp(Real(10), 3 * k));
+        CHECK_ULP_CLOSE(ldexp(Real(-1), k), roots[0], 3);
+        CHECK_ULP_CLOSE(ldexp(Real(2), k), roots[1], 3);
+        CHECK_ULP_CLOSE(ldexp(Real(5), k), roots[2], 3);
+    }
+}
+
 int main() {
     test_zero_coefficients<float>();
     test_zero_coefficients<double>();
@@ -212,6 +227,11 @@ int main() {
 #endif
     test_ill_conditioned();
     test_spread_roots();
+    test_scaled_roots<float>();
+    test_scaled_roots<double>();
+#ifndef BOOST_MATH_NO_LONG_DOUBLE_MATH_FUNCTIONS
+    test_scaled_roots<long double>();
+#endif
 #ifdef BOOST_HAS_FLOAT128
     // For some reason, the quadmath is way less accurate than the
     // float/double/long double:
