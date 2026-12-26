@@ -111,6 +111,13 @@ void test_spots(T)
       BOOST_CHECK_CLOSE(::boost::math::beta(static_cast<T>(0.0125L), static_cast<T>(0.000023L)), static_cast<T>(43558.24045647538375006349016083320744662L), tolerance * 2);
    }
 
+   // A power of a rounded quotient lost digits here. Reference values from Arb:
+   BOOST_CHECK_CLOSE(::boost::math::beta(static_cast<T>(99), static_cast<T>(0.03125)), static_cast<T>(27.24976152956163734047506874790559847129L), tolerance);
+   BOOST_IF_CONSTEXPR (std::numeric_limits<T>::max_exponent >= 1024)
+   {
+      BOOST_CHECK_CLOSE(::boost::math::beta(static_cast<T>(101), static_cast<T>(30000)), static_cast<T>(5.101902903172318107835746121642228392545e-295L), tolerance * 50);
+   }
+
    #ifndef BOOST_MATH_NO_EXCEPTIONS
    BOOST_CHECK_THROW(boost::math::beta(static_cast<T>(0), static_cast<T>(1)), std::domain_error);
    BOOST_CHECK_THROW(boost::math::beta(static_cast<T>(-1), static_cast<T>(1)), std::domain_error);
