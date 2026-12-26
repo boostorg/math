@@ -23,6 +23,10 @@
 #include <boost/multiprecision/cpp_bin_float.hpp>
 #include <boost/multiprecision/cpp_complex.hpp>
 
+#if __has_include(<stdfloat>)
+#  include <stdfloat>
+#endif
+
 #include "hurwitz_zeta_mp_data.ipp"
 
 using boost::math::hurwitz_zeta;
@@ -378,6 +382,139 @@ void test_hurwitz_formula_all()
    test_hurwitz_formula<boost::multiprecision::cpp_complex_100>(data100, 1e-45);
 }
 
+// Single precision, Re s in [-36, -20], complex a (a real a is served by Hurwitz's formula): the Euler-Maclaurin sum leaves the range of float and
+// Hermite's integral is taken instead, where the quadrature can stop on a false convergence (the integrand underflows near the origin and the first
+// levels miss its peak). The values are from Arb. Each point of the first table was answered with a relative error of about 1 and no error; now it is
+// refused or answered to 1e-3. The points of the second table were answered correctly and must still be answered.
+void test_single_precision_false_convergence()
+{
+   struct row { float re_s, im_s, re_a, im_a; double re, im; };
+   static const row false_convergence[] = {
+      {-31.2308101f, -43.4459413f, 6.04546184f, 0.000206188925f, -2.525808908395703e+27, -4.5059818126314536e+27},
+      {-31.2277118f, 42.4640573f, 2.04143057f, 0.0161946429f, -1.476518904671669e+27, -2.6638846155070884e+27},
+      {-35.1715949f, 12.5857031f, 3.0353078f, 0.0770945845f, -1.8157268844406653e+19, 1.2405836969174648e+18},
+      {-32.8864875f, 40.4429196f, 2.03586057f, 0.0133776522f, -2.5898117973239896e+28, -5.789769443859454e+27},
+      {-32.2451886f, -42.9924709f, 5.04192635f, 0.00124717924f, -2.8276641829507654e+28, 1.8818830909575883e+28},
+      {-28.2448568f, 41.9293927f, 6.0275006f, 0.00705011465f, -3.4515899389849645e+24, -1.5705787513736202e+24},
+      {-28.8916381f, 44.6814623f, 3.03402861f, 0.000152101862f, -2.4453203820395328e+25, -6.840075773916069e+25},
+      {-25.3967684f, 44.1934878f, 2.04458161f, 0.0122636502f, -3.5077543668295037e+22, -9.003287548985173e+21},
+      {-34.4596049f, 41.4284934f, 5.04896134f, 0.0006029608f, -8.999046525222391e+29, 1.0792253921735867e+30},
+      {-28.3375456f, 43.9817858f, 5.04188977f, 0.00169065762f, 1.0510632017361044e+25, -1.0672508733609709e+25},
+      {-32.988615f, -44.5110502f, 7.04323438f, -0.000556832533f, 2.8196382473091945e+29, -3.636877736453325e+29},
+      {-29.0796478f, 43.2687508f, 3.04295916f, 0.00780897847f, 2.0095051761729954e+25, 4.512316385156324e+25},
+      {-33.8739901f, 34.3520841f, 7.0278461f, 0.0264239503f, -1.1936850620273075e+27, -2.582529303452031e+27},
+      {-27.3653133f, -44.1220369f, 7.02667767f, 0.000326458587f, 4.228134683061179e+22, 2.0397072472277602e+24},
+      {-30.6992991f, 40.983947f, 6.02099071f, 0.0094515972f, 2.4302623637315937e+26, 2.7406122172314823e+26},
+      {-24.9097666f, -44.6096114f, 7.03069069f, -0.00102927776f, -1.0624014347198156e+22, -1.0698867825457058e+22},
+      {-27.2966633f, -44.3489988f, 4.04839588f, -0.000381692911f, -1.1945128073394983e+24, 1.6181742414047542e+24},
+      {-28.5889992f, 43.1326998f, 3.04970575f, 0.0255233952f, 8.092104436124511e+24, 1.6091703203512776e+25},
+      {-31.8336824f, -42.9601281f, 3.04974571f, -0.00334357342f, -1.3323318992878997e+28, 4.726559527758861e+27},
+      {-30.9405744f, -37.8417342f, 2.03175905f, -0.0164343698f, 2.8097736986792886e+25, -7.128534999626449e+25},
+      {-24.9603876f, -44.7901748f, 6.02925021f, 0.00141812466f, -7.669860948054084e+21, -1.6454798317881697e+22},
+      {-29.5257744f, 41.0118513f, 4.0323776f, 0.00358208976f, 3.0650025721932276e+25, -1.1462034547999588e+24},
+      {-28.5630925f, -43.6753465f, 5.02818621f, -0.00625406946f, 2.0749811317477904e+25, -1.5681587590120942e+24},
+      {-34.5440696f, -42.3247253f, 3.04888947f, -0.00921175452f, 3.0763438983426054e+30, -1.256147666639244e+30},
+      {-31.6079954f, 40.7800113f, 7.04538343f, -0.000379256844f, -3.0286948255733714e+26, 2.0163175902285614e+27},
+      {-31.6812668f, 35.73376f, 4.04595891f, 0.0235820682f, 7.665507500092145e+25, -2.6681653390608354e+25},
+      {-31.7470573f, 43.5544343f, 6.03074457f, 0.0122494481f, -1.1665785868922283e+28, 1.3924975801105829e+28},
+      {-28.923235f, 43.4870286f, 5.03551855f, 0.00118053159f, 3.102154891745885e+25, 2.319018835098135e+25},
+      {-33.1544389f, -37.8592822f, 2.04243285f, -0.028970921f, -7.330837348406176e+27, -3.7934622677383586e+27},
+      {-29.5946703f, 40.8480126f, 4.03058419f, 0.000143521297f, 2.924458074022618e+25, 1.1004692507166058e+25},
+      {-28.2374528f, 40.7492505f, 4.02414659f, 0.0117746873f, 1.8232144617837484e+24, -4.500965576327418e+23},
+      {-30.2365745f, -40.723202f, 5.03117094f, -0.00370283207f, 5.828119573240284e+25, -9.674275738700778e+25},
+      {-32.5694006f, 43.2724995f, 7.04686695f, 0.0147021856f, -8.941421463436147e+28, -1.4760316923624515e+28},
+      {-30.0710387f, -41.0239671f, 2.03094226f, -0.00736640028f, 9.490815407974697e+25, -2.865073747182548e+25},
+      {-30.8254148f, -41.6069819f, 7.04562925f, -0.00582163684f, 5.9819668417626584e+26, 3.615039016357146e+26},
+      {-27.3026202f, 44.7438268f, 2.04209848f, 0.00918920219f, -2.657255654364147e+24, -3.731927414659154e+23},
+      {-27.1219586f, 43.3811822f, 3.03578534f, 0.0221000331f, 9.087768044591723e+23, -1.6792470046234417e+23},
+      {-33.239835f, 38.7424908f, 5.04441465f, 0.0297377364f, 1.2187801181000895e+28, 1.4260343361669906e+28},
+      {-27.9926096f, -43.0256131f, 7.04417033f, -0.000750293751f, 2.175760473692116e+24, -3.498538405444724e+24},
+      {-29.846346f, -44.6293386f, 4.03766773f, -0.00539824156f, 1.7149333710019063e+26, 5.381760068797091e+26},
+   };
+   static const row still_answered[] = {
+      {-31.4754769f, 0.354834079f, 7.01024617f, 0.00113562885f, -2.659500725315636e+24, 1.93998539887986e+24},
+      {-22.2433789f, 12.292156f, 3.01246065f, -0.000172968799f, 2365788452.546226, 6402355833.889806},
+      {-30.5469141f, 5.39548291f, 7.01700853f, -0.0130190136f, 6.0372833829733285e+23, -2.0062278536448152e+23},
+      {-27.8754339f, 4.9097247f, 3.03078738f, 0.00283901556f, 3045032978.606191, -8760853.676365193},
+      {-21.4518164f, -7.99453988f, 4.02252809f, -0.144290049f, -726008348.8442779, -30249096212.86568},
+      {-28.5171401f, 6.49047051f, 1.01891724f, 0.336173503f, 68732825018.90012, -509385564048.8231},
+      {-28.9787124f, -1.18928991f, 7.01402274f, 0.22803205f, 3.7075613704083787e+22, 3.391686511825658e+21},
+      {-20.3148427f, -10.9428005f, 6.04463442f, 0.0105493233f, -82460283841991.42, 164271304261498.8},
+   };
+   const auto eval = [](const row& r) {
+      return boost::math::detail::hzg_zeta<float>(std::complex<float>(r.re_s, r.im_s), std::complex<float>(r.re_a, r.im_a), nullptr,
+                                                  boost::math::detail::hzg_default_tolerance<float>());
+   };
+   const auto error = [](const row& r, const std::complex<float>& v) {
+      const std::complex<double> ref(r.re, r.im);
+      return std::abs(std::complex<double>(v.real(), v.imag()) - ref) / std::abs(ref);
+   };
+   for (const row& r : false_convergence)
+   {
+      const auto v = eval(r);
+      if (v.status == 0)
+      {
+         CHECK_LE(error(r, v.value), 1e-3);
+      }
+   }
+   // these points are near the refusal threshold, where the rounding of the platform (fused multiply-add) can turn one into a refusal
+   int answered = 0;
+   for (const row& r : still_answered)
+   {
+      const auto v = eval(r);
+      if (v.status == 0)
+      {
+         ++answered;
+         CHECK_LE(error(r, v.value), 1e-3);
+      }
+      else
+      {
+         std::cout << "refused: s = (" << r.re_s << ", " << r.im_s << "), a = (" << r.re_a << ", " << r.im_a << ")\n";
+      }
+   }
+   CHECK_LE(7, answered);
+}
+
+// std::float32_t (C++23): the function works for the single precision types of <stdfloat>, with real and with complex arguments, and a value
+// that is returned is within the refusal threshold sqrt(eps). The values are from Arb.
+void test_float32_t()
+{
+#ifdef __STDCPP_FLOAT32_T__
+   using T = std::float32_t;
+   using C = std::complex<T>;
+   struct row { T re_s, im_s, re_a, im_a; double re, im; };
+   static const row data[] = {
+      {-3.5f, 0.0f, 0.7f, 0.0f, -0.0053117853278071636, 0},
+      {-28.2f, 0.0f, 1.006f, 0.0f, -1605766.1332745303, 0},
+      {-5.0f, 0.0f, 1.2f, 0.0f, -0.0014722539682539689, 0},
+      {-28.20272445678711f, 8.079463958740234f, 1.0059887170791626f, 0.0f, -141142540953.70663, 278605713947.42767},
+      {-5.0f, 3.0f, 1.2f, 0.5f, -1.4726605941000468, 1.3817674203668178},
+   };
+   const double threshold = std::sqrt(static_cast<double>(std::numeric_limits<T>::epsilon()));
+   int answered = 0;
+   for (const row& r : data)
+   {
+      const C v = hurwitz_zeta(C(r.re_s, r.im_s), C(r.re_a, r.im_a), ignore_all());
+      if ((boost::math::isnan)(v.real()) || (boost::math::isnan)(v.imag()))
+      {
+         continue;
+      }
+      ++answered;
+      const std::complex<double> ref(r.re, r.im);
+      CHECK_LE(std::abs(std::complex<double>(static_cast<double>(v.real()), static_cast<double>(v.imag())) - ref) / std::abs(ref), threshold);
+      if (r.im_s == 0 && r.im_a == 0)
+      {
+         const T x = hurwitz_zeta(r.re_s, r.re_a, ignore_all());
+         if (!(boost::math::isnan)(x))
+         {
+            CHECK_LE(std::fabs(static_cast<double>(x) - r.re) / std::fabs(r.re), threshold);
+         }
+      }
+   }
+   CHECK_GE(answered, 3);
+#endif
+}
+
 // the plain complex struct used where a real multiprecision type has no complex type of Multiprecision (#1732): an infinite part gives an
 // infinite modulus and the logarithm of an infinite number is infinite, as for std::complex (inf / inf would give a NaN)
 void test_plain_complex_infinities()
@@ -422,6 +559,8 @@ int main()
    test_against_50_digits<double>(400);
    test_plain_complex_infinities();
    test_hurwitz_formula_all();
+   test_single_precision_false_convergence();
+   test_float32_t();
    test_identities<double>();
    test_identities<boost::multiprecision::cpp_bin_float_50>();
    test_errors();
