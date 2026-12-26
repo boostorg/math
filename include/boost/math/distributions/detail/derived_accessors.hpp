@@ -30,6 +30,7 @@
 
 #include <boost/math/tools/config.hpp>
 #include <boost/math/tools/assert.hpp>
+#include <boost/math/tools/type_traits.hpp>
 
 #ifndef BOOST_MATH_HAS_NVRTC
 #ifndef BOOST_MATH_BUILD_MODULE
@@ -108,8 +109,49 @@ BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type coefficient_of_v
 //
 // Next follow overloads of some of the standard accessors with mixed
 // argument types. We just use a typecast to forward on to the "real"
-// implementation with all arguments of the same type:
+// implementation with all arguments of the same type.
+// For logcdf, these templates are also the default for distributions
+// without their own overload, so they forward only when RealType differs
+// from value_type:
 //
+BOOST_MATH_EXPORT template <class Distribution, class RealType>
+BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type logcdf(const Distribution& dist, const RealType& x);
+
+BOOST_MATH_EXPORT template <class Distribution, class RealType>
+BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type logcdf(const complemented2_type<Distribution, RealType>& c);
+
+namespace detail {
+
+template <class Distribution, class RealType>
+BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type logcdf_imp(const Distribution& dist, const RealType& x, const true_type&)
+{
+   BOOST_MATH_STD_USING
+   return log(cdf(dist, x));
+}
+
+template <class Distribution, class RealType>
+BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type logcdf_imp(const Distribution& dist, const RealType& x, const false_type&)
+{
+   typedef typename Distribution::value_type value_type;
+   return logcdf(dist, static_cast<value_type>(x));
+}
+
+template <class Distribution, class RealType>
+BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type logcdf_imp(const complemented2_type<Distribution, RealType>& c, const true_type&)
+{
+   BOOST_MATH_STD_USING
+   return log(cdf(c));
+}
+
+template <class Distribution, class RealType>
+BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type logcdf_imp(const complemented2_type<Distribution, RealType>& c, const false_type&)
+{
+   typedef typename Distribution::value_type value_type;
+   return logcdf(complement(c.dist, static_cast<value_type>(c.param)));
+}
+
+} // namespace detail
+
 BOOST_MATH_EXPORT template <class Distribution, class RealType>
 BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type pdf(const Distribution& dist, const RealType& x)
 {
@@ -129,12 +171,11 @@ BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type cdf(const Distri
    typedef typename Distribution::value_type value_type;
    return cdf(dist, static_cast<value_type>(x));
 }
-BOOST_MATH_EXPORT template <class Distribution, class Realtype>
-BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type logcdf(const Distribution& dist, const Realtype& x)
+BOOST_MATH_EXPORT template <class Distribution, class RealType>
+BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type logcdf(const Distribution& dist, const RealType& x)
 {
-   using std::log;
-   using value_type = typename Distribution::value_type;
-   return log(cdf(dist, static_cast<value_type>(x)));
+   typedef typename Distribution::value_type value_type;
+   return detail::logcdf_imp(dist, x, is_same<RealType, value_type>());
 }
 BOOST_MATH_EXPORT template <class Distribution, class RealType>
 BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type quantile(const Distribution& dist, const RealType& x)
@@ -160,9 +201,8 @@ BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type cdf(const comple
 BOOST_MATH_EXPORT template <class Distribution, class RealType>
 BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type logcdf(const complemented2_type<Distribution, RealType>& c)
 {
-   using std::log;
    typedef typename Distribution::value_type value_type;
-   return log(cdf(complement(c.dist, static_cast<value_type>(c.param))));
+   return detail::logcdf_imp(c, is_same<RealType, value_type>());
 }
 
 BOOST_MATH_EXPORT template <class Distribution, class RealType>

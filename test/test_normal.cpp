@@ -273,6 +273,14 @@ void test_spots(RealType)
       logcdf(normal_distribution<RealType>(), static_cast<RealType>(1)),
       static_cast<RealType>(-0.1727537790234498895264831735208007300094L),
       tolerance);
+   BOOST_CHECK_CLOSE(
+      logcdf(normal_distribution<RealType>(), -40),
+      static_cast<RealType>(-804.6084420137537881666068329186099362001L),
+      tolerance);
+   BOOST_CHECK_CLOSE(
+      logcdf(complement(normal_distribution<RealType>(), 40)),
+      static_cast<RealType>(-804.6084420137537881666068329186099362001L),
+      tolerance);
 
    //
    // Spot checks for mean = -5, sd = 6:
