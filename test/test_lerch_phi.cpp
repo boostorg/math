@@ -7,6 +7,7 @@
 
 #include "math_unit_test.hpp"
 #include <cfloat>
+#include <chrono>
 #include <cmath>
 #include <complex>
 #include <cstdlib>
@@ -215,6 +216,47 @@ void test_float_large_a()
 }
 
 // The Multiprecision types: points of the disc, near z = 1, of the polylogarithm and of large abs(s). References of Arb.
+// For abs(z) > 1 and a != 1 the inversion formula reduces Re(a) to (0, 1] with one step per unit of a, and the sum of the steps is stopped
+// when what is left is below the rounding error of the sum. The points are in the range where uniform_ml refuses (abs(s) > a / 4) and the
+// reduction does stop early; the references are Arb at 800 bits, at the inputs given here.
+template <class T>
+void test_large_a_reduction()
+{
+   struct row { double z_re, z_im, s_re, s_im, a; long double v_re, v_im; };
+   const row data[] = {
+      {0x1.29563f72f6705p+2, 0x1.0914a6b1c5bd2p+1, -0x1.a913dd4169d24p+4, 0x1.5723ba9c0ddc0p+2, 0x1.a09deace1109cp+6, -6.96051721040485859546610307506e+52L, 1.46366966354157330631877970434e+52L},
+      {0x1.1e28fd4e10c8ep+1, 0x1.cdd06152ad62ep+1, -0x1.d924b5de32fe0p+3, -0x1.0abf25890463fp+5, 0x1.145481fa9b768p+7, -8.60774267900607528388561922412e+30L, 4.72558678022983601787902927322e+30L},
+      {0x1.8fe8c26ae5ebdp-2, -0x1.841a1922d026ep+0, -0x1.a1460443eb3a8p+4, 0x1.1b58d3138a340p+0, 0x1.94cb72c68fc78p+6, 9.57821736290355747663710882431e+51L, -1.37737346678842540613183274825e+51L},
+      {0x1.a96c059a3873cp+0, 0x1.3da27172a6438p+1, -0x1.2bc851e4e96ecp+5, 0x1.d26b2cfa356d8p+2, 0x1.f7e01edbb0f87p+6, -3.77871232680595344546863419317e+77L, -1.38477973333041997271943137293e+78L},
+   };
+   for (const auto& r : data)
+   {
+      const std::complex<T> v = lerch_phi(std::complex<T>(static_cast<T>(r.z_re), static_cast<T>(r.z_im)),
+                                          std::complex<T>(static_cast<T>(r.s_re), static_cast<T>(r.s_im)), static_cast<T>(r.a), ignore_all());
+      const std::complex<T> ref(static_cast<T>(r.v_re), static_cast<T>(r.v_im));
+      // the tolerance of quadruple precision is out of reach of the bound at some of these points: a refusal is accepted there
+      if (std::numeric_limits<T>::digits > 64 && std::isnan(v.real()))
+      {
+         continue;
+      }
+      CHECK_LE(static_cast<double>(std::abs(v - ref) / std::abs(ref)), tolerance<T>());
+   }
+}
+
+// The same reduction took about 0.3 microseconds per unit of a: minutes for a = 1e9, and it never ended in float, where a - 1 == a above 2^24.
+// The call must return (the value is a refusal here, and is not checked).
+template <class T>
+void test_large_a_returns()
+{
+   using C = std::complex<T>;
+   const auto start = std::chrono::steady_clock::now();
+   const C v = lerch_phi(C(static_cast<T>(14.861043418807817), static_cast<T>(-3.8886729081727012)),
+                         C(static_cast<T>(0.24367115739341469), static_cast<T>(910022754.83634555)), static_cast<T>(923279823.43194163), ignore_all());
+   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+   CHECK_LE(seconds, 10.0);
+   (void)v;
+}
+
 template <class C>
 void test_multiprecision()
 {
@@ -314,6 +356,9 @@ int main()
    test_float_regressions();
    test_euler_maclaurin<double>();
    test_large_s<double>();
+   test_large_a_reduction<double>();
+   test_large_a_returns<float>();
+   test_large_a_returns<double>();
    test_float_large_a();
    test_identities<float>();
    test_identities<double>();
@@ -326,6 +371,8 @@ int main()
    test_identities<long double>();
    test_errors<long double>();
    test_large_s<long double>();
+   test_large_a_reduction<long double>();
+   test_large_a_returns<long double>();
 #endif
    test_multiprecision<boost::multiprecision::cpp_complex_quad>();
    test_complex_a_multiprecision<boost::multiprecision::cpp_complex_quad>(5, 20);

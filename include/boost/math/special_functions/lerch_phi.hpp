@@ -411,13 +411,42 @@ struct lerch_impl
       T shift_abs = T(0.0);
       cd inv_z_pow(T(1.0), T(0.0));
       cd a_red = a;
-      while (a_red.real() > T(1.0))
       {
-         a_red -= T(1.0);
-         inv_z_pow *= inv_z;
-         const cd term = inv_z_pow * exp(-s * log(a_red));
-         shift_sub += term;
-         shift_abs += abs(term);
+         // The recurrence Phi(z, s, a) = a^(-s) + z Phi(z, s, a + 1) brings Re(a) into (0, 1] in n steps, each with a term z^(-k) (a - k)^(-s),
+         // and n is about Re(a). For a real a the factor (a - k)^(-Re s) is monotone in k, so its largest value is at one of the two ends of
+         // the range: the steps are stopped when what is left of the sum is below 2^-30 of the rounding error of the sum. For a complex a
+         // the steps are not stopped early. More than max_reduction steps are refused.
+         constexpr long long max_reduction = 1LL << 20;
+         const T n_steps = a.real() > T(1.0) ? ceil(a.real() - T(1.0)) : T(0.0);
+         const T rho = abs(inv_z);
+         T tail_scale = T(0.0);
+         if (a.imag() == T(0.0) && n_steps > T(0.0))
+         {
+            const T a_end = a.real() - n_steps;
+            tail_scale = rho / (T(1.0) - rho) * (std::max)(exp(-s.real() * log(a_end)), exp(-s.real() * log(a.real())));
+            if (!(BOOST_MATH_NAMESPACE::isfinite)(tail_scale))
+            {
+               tail_scale = T(0.0);
+            }
+         }
+         const T small = std::numeric_limits<T>::epsilon() / T(1073741824.0);
+         for (long long k = 0; static_cast<T>(k) < n_steps; ++k)
+         {
+            if (k >= max_reduction)
+            {
+               return lp_fail();
+            }
+            a_red -= T(1.0);
+            inv_z_pow *= inv_z;
+            const cd term = inv_z_pow * exp(-s * log(a_red));
+            shift_sub += term;
+            shift_abs += abs(term);
+            if (tail_scale > T(0.0) && abs(inv_z_pow) * tail_scale <= small * shift_abs)
+            {
+               a_red = cd(a.real() - n_steps, a.imag());
+               break;
+            }
+         }
       }
       const cd ln_z = lp_log(z);
       const cd one_minus_s = T(1.0) - s;
