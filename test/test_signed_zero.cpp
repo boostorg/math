@@ -14,6 +14,7 @@
 
 #include <boost/test/unit_test.hpp>
 #include <boost/math/special_functions/nonfinite_num_facets.hpp>
+#include <boost/version.hpp>
 #include "s_.ipp" // To create test strings like std::basic_string<CharType> s = S_("0 -0");
 
 #include <iomanip>
