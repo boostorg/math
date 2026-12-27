@@ -4,8 +4,26 @@
 #include <boost/math/tools/polynomial_roots.hpp>
 ``
 
-   template <class RandomAccessContainer>
-   auto polynomial_roots(RandomAccessContainer const& coefficients);
+   // Polishes: policies for evaluating the polynomial while the roots are polished.
+   struct plain_polish
+   {
+      template <class Real, class Complex>
+      auto correction(std::vector<Real> const& a, Complex const& z) const;
+
+      template <class Real, class Complex>
+      auto residual(std::vector<Real> const& a, Complex const& z) const;
+
+      template <class Real, class Complex>
+      auto acceptable(std::vector<Real> const& a, Complex const& z) const;
+
+      template <class Real, class RootIt, class OutputIt>
+      auto radii(std::vector<Real> const& a, RootIt roots_first, RootIt roots_last, OutputIt out) const;
+   };
+
+   class compensated_polish; // The same public members as plain_polish.
+
+   template <class RandomAccessContainer, class Polish = compensated_polish>
+   auto polynomial_roots(RandomAccessContainer const& coefficients, Polish polish = Polish());
 
    template <class RandomAccessContainer>
    auto polynomial_roots_companion_matrix(RandomAccessContainer const& coefficients);
@@ -28,9 +46,126 @@ factored locally, with expansions of an order set by the precision of `Real`.
 Candidate roots are polished and checked against the input polynomial. A global Aberth iteration is used as a safety net for unresolved or
 ill-conditioned clusters.
 
+[heading Polish]
+
+The candidates are polished by Newton's method against the input polynomial p, and the second argument, `polish`,
+chooses how p is evaluated there: for the Newton steps, and for the tests by which the polished roots are accepted, the
+copies of a root merged, and the Aberth iteration stopped. For example, `polynomial_roots(coefficients, plain_polish())`
+polishes by Horner's scheme. A polish is a policy class, whose members `polynomial_roots` calls back on the object passed
+to it (see [link math_toolkit.polynomial_roots.writing_a_polish Writing a polish]).
+
+[variablelist
+[[`compensated_polish`]
+ [Evaluates p and p' by the compensated Horner scheme. The rounding error of each step of Horner's scheme is found
+  exactly, by the error-free transformations TwoProduct and TwoSum, and is itself carried through Horner's scheme and
+  added, which gives p and p' as accurately as Horner's scheme in twice the precision (Graillat and Menissier-Morain
+  for p, and Jiang et al. for p'; see the references below). Alongside them it computes proven bounds on their errors,
+  the running error bound of Cameron and Graillat for p and the same bound in dual numbers for p'. They floor the
+  residuals, stop the Aberth iteration, and widen the inclusion discs that it computes by the compensated scheme, so
+  that each of those contains a root, in binary floating point rounded to nearest without underflow or overflow. The
+  default.]]
+[[`plain_polish`]
+ [Evaluates p and p' by Horner's scheme.]]
+]
+
+Near an ill-conditioned root Horner's scheme gives only rounding noise, and Newton's method stops wherever the noise
+makes the step look negligible, so the root is only as accurate as its condition number times the precision. The
+compensated scheme resolves p there, so such roots come out about as accurately as the precision allows. Where the roots
+of a cluster are closer than Horner's scheme can tell apart, the Aberth iteration converges on them by the compensated
+scheme too, as in the compensated Ehrlich-Aberth method of Cameron and Graillat; by Horner's scheme it would stop in the
+noise, too far out for the polish to recover. The candidates are found by Horner's scheme either way.
+
+The largest error of a root in double, relative to its modulus, against the roots of the same coefficients computed in
+100 digits, is as follows; the last four rows are test polynomials from the root-finding literature.
+
+[table:polish_accuracy Largest relative error of a root in double
+[[Polynomial] [`plain_polish`] [`compensated_polish`]]
+[[Wilkinson's, of degree 15] [6.1e-8] [1.3e-16 (within an ulp)]]
+[[T[sub 16]] [1.5e-13] [correctly rounded]]
+[[T[sub 64], whose roots near [plusminus]1 need the Aberth iteration] [0.13] [7.4e-12]]
+[[The Mandelbrot polynomial of degree 255, the truncated exponential, L[sub 40] and Zeng's clusters of multiple roots]
+ [0.098 to 0.37] [at most 5.7e-16]]
+[[Mignotte's] [7.4e-9] [1.7e-16]]
+[[Kameny's] [4.7e-9] [1.3e-16]]
+[[The Mandelbrot polynomial of degree 63, whose real roots near -2 have condition numbers of about 1e16] [0.17]
+ [2.2e-11]]
+]
+
+The cost depends on how the compensated scheme's exact products are computed. In double, on one performance core of an
+Intel Core i7-1265U with GCC 14.2, over the Kac, z[super n] - 1, Chebyshev, Wilkinson and graded polynomials and those
+from the literature above, up to degree 1024, the compensated polish took these times as long as `plain_polish`:
+
+[table:polish_cost Time of the compensated polish relative to `plain_polish`, in double
+[[Compiled with] [Geometric mean] [Least] [Most]]
+[[-O3 -march=native] [0.85] [0.32, Wilkinson's of degree 10] [1.4, z[super n] - 1 of degree 1024]]
+[[-O2 -mfma] [0.85] [0.32, Wilkinson's of degree 10] [1.4, z[super n] - 1 of degree 1024]]
+[[-O2] [1.2] [0.38, Wilkinson's of degree 10] [2.8, the Kac polynomial of degree 1024]]
+]
+
+With a fused multiply-add instruction most ill-conditioned polynomials take less time, as the plain polish wanders in the
+noise and the Aberth iteration converges sooner by the compensated scheme. On x86-64, plain -O2 targets processors
+without the instruction, so that with GCC each exact product is two calls to the C library's `fma`: compile with -mfma,
+or an -march whose processors have the instruction, to get the compensated polish's speed. In cpp_bin_float_50, which has
+no fused multiply-add, so that each exact product needs Dekker's splitting, the well-conditioned polynomials, up to degree
+64, took 1.2 to 1.7 times as long, and Wilkinson's polynomial of degree 15, T[sub 16] and T[sub 64] 0.50, 0.69 and 0.77
+times.
+
 Exact leading zero coefficients are ignored. Exact trailing zero coefficients
 produce the corresponding number of roots at zero. The zero polynomial and
 non-finite coefficients cause `std::domain_error` to be thrown.
+
+[heading Writing a polish]
+
+A polish of one's own is a class with the four `const` members of `plain_polish` above, which `polynomial_roots` calls
+back. Each is given the real coefficients of p, in ascending order, as the `std::vector` a, after the exact leading and
+trailing zeros have been removed, so that there is at least one coefficient and the last is nonzero.
+`Complex` is the complex type of the roots, and z is a point of it.
+
+[variablelist
+[[`correction(a, z)`]
+ [The Newton correction p(z)/p'(z), of type `Complex`, or zero where p'(z) vanishes. It is the step of the polish and
+  of the Aberth fallback.]]
+[[`residual(a, z)`]
+ [A backward error of z as a root, of the real type: smaller is closer to a root. After the Aberth fallback, a polished
+  root replaces the point it started from only if it is acceptable or its residual is no larger, and an isolated root
+  near the real axis is made real only if that makes its residual no larger. `plain_polish` gives
+  |p(z)| / [sum] |a[sub i]| |z|[super i].]]
+[[`acceptable(a, z)`]
+ [Whether z is as close to a root as the evaluation can tell, as a `bool`: the Aberth fallback stops at such points,
+  and keeps a polished root that passes it whatever its residual. `plain_polish` accepts a residual of at most
+  16n[epsilon].]]
+[[`radii(a, roots_first, roots_last, out)`]
+ [For each root in the random access range `[roots_first, roots_last)`, the radius of a disc about it that contains a root of p,
+  written to the output iterator `out`, which is returned. Roots whose discs overlap are merged as copies of one root,
+  and a root whose disc reaches the real axis, and overlaps no other's, is made real. `plain_polish` gives the Newton
+  inclusion radii n |p(z)| / |p'(z)|.]]
+]
+
+A polish may have state, such as a counter or a pointer to some, as the object passed to `polynomial_roots` is the one
+called back. Whatever the polish, the candidates are found by Horner's scheme, and kept only with a backward error, by
+Horner's scheme, of at most 16n[epsilon]. For example, a polish that counts the Newton steps and otherwise evaluates as
+`plain_polish` does:
+
+``
+   class counting_polish : public boost::math::tools::plain_polish
+   {
+   public:
+      explicit counting_polish(std::size_t& steps) : steps_(&steps) {}
+
+      template <class Real, class Complex>
+      auto correction(std::vector<Real> const& a, Complex const& z) const
+      {
+         ++*steps_;
+         return plain_polish::correction(a, z);
+      }
+
+   private:
+      std::size_t* steps_;
+   };
+
+   std::size_t steps = 0;
+   auto roots = boost::math::tools::polynomial_roots(coefficients, counting_polish(steps));
+``
 
 [heading The companion QR algorithm]
 
@@ -71,6 +206,18 @@ The result contains approximations to `i` and `-i`.
 
 J. Imbach and G. Moroz, "Fast evaluation and root finding for polynomials with
 floating-point coefficients", 2023.
+
+S. Graillat and V. Menissier-Morain, "Accurate summation, dot product and
+polynomial evaluation in complex floating point arithmetic", Information and
+Computation 216 (2012), 57-71.
+
+H. Jiang, S. Graillat, C. Hu, S. Li, X. Liao, L. Cheng and F. Su, "Accurate
+evaluation of the k-th derivative of a polynomial and its application", Journal
+of Computational and Applied Mathematics 243 (2013), 28-47.
+
+T. R. Cameron and S. Graillat, "On a compensated Ehrlich-Aberth method for the
+accurate computation of all polynomial roots", Electronic Transactions on
+Numerical Analysis 55 (2022), 401-423.
 
 J. L. Aurentz, T. Mach, R. Vandebril and D. S. Watkins, "Fast and backward
 stable computation of roots of polynomials", SIAM J. Matrix Anal. Appl. 36

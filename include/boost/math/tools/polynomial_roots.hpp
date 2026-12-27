@@ -7,6 +7,8 @@
 #define BOOST_MATH_TOOLS_POLYNOMIAL_ROOTS_HPP
 
 #include <boost/math/tools/config.hpp>
+#include <boost/math/tools/assert.hpp>
+#include <boost/math/tools/compensated_arithmetic.hpp>
 #include <boost/math/constants/constants.hpp>
 #include <boost/math/tools/fft.hpp>
 #include <boost/math/tools/precision.hpp>
@@ -20,10 +22,12 @@
 #include <cmath>
 #include <complex>
 #include <cstddef>
+#include <iterator>
 #include <limits>
+#include <numeric>
 #include <stdexcept>
+#include <string>
 #include <type_traits>
-#include <utility>
 #include <vector>
 #endif
 
@@ -255,9 +259,20 @@ detail::real_from_complex_t<Complex> scaled_residual(std::vector<Coefficient> co
    return abs(f) / ((std::max)(scale, tools::min_value<Real>()));
 }
 
-template <class Complex>
-std::vector<Complex> aberth(std::vector<Complex> a,
-                           detail::real_from_complex_t<Complex> interest = std::numeric_limits<detail::real_from_complex_t<Complex> >::infinity())
+// The largest backward error (see scaled_residual) at which a point is accepted as a root of a polynomial of degree n:
+// 16 n eps.
+template <class Real>
+auto acceptable_residual(std::size_t n)
+{
+   return Real(Real(16) * Real(n) * tools::epsilon<Real>());
+}
+
+// The Aberth iteration on the polynomial a, which has no exact zero coefficient at the top unless it is a constant,
+// starting from the Newton polygon's circles. correction_at(z) gives the Newton correction p(z)/p'(z), and
+// acceptable_at(z) whether z passes the acceptance test (see plain_polish) at which the global iteration stops.
+template <class Complex, class Correction, class Acceptable>
+std::vector<Complex> aberth_iteration(std::vector<Complex> const& a, detail::real_from_complex_t<Complex> interest,
+                                      Correction correction_at, Acceptable acceptable_at)
 {
    using std::abs;
    using std::log;
@@ -268,8 +283,7 @@ std::vector<Complex> aberth(std::vector<Complex> a,
    using std::cos;
    using std::sin;
    using Real = detail::real_from_complex_t<Complex>;
-   while(a.size() > 1 && abs(a.back()) == 0)
-      a.pop_back();
+   BOOST_MATH_ASSERT(a.size() == 1 || abs(a.back()) != 0);
    std::size_t n = a.size() - 1;
    if(n == 0)
       return {};
@@ -323,7 +337,6 @@ std::vector<Complex> aberth(std::vector<Complex> a,
    // A root whose last correction was negligible is frozen: it still repels the others but is no longer
    // updated. Each sweep then costs O(n * active) instead of O(n^2).
    const bool global = !(BOOST_MATH_NAMESPACE::isfinite)(interest);
-   const Real acceptable = Real(16) * Real(n) * eps;
    std::vector<Complex > last_acceptable(global ? n : 0);
    std::vector<char> has_acceptable(global ? n : 0, 0);
    std::vector<char> active(n, 1);
@@ -340,7 +353,7 @@ std::vector<Complex> aberth(std::vector<Complex> a,
       {
          if(!active[i])
             continue;
-         Complex newton = newton_correction(a, roots[i]);
+         Complex newton = correction_at(roots[i]);
          // sum 1/(z_i - z_j) in real arithmetic: 1/d = conj(d)/|d|^2, without the library's slow
          // general-purpose complex division.
          Real repulsion_re = 0, repulsion_im = 0;
@@ -372,7 +385,7 @@ std::vector<Complex> aberth(std::vector<Complex> a,
          bool converged = abs(correction) <= Real(4) * eps * abs(roots[i]);
          if(global)
          {
-            bool acceptable_now = scaled_residual(a, roots[i]) <= acceptable;
+            bool acceptable_now = acceptable_at(roots[i]);
             if(acceptable_now)
             {
                last_acceptable[i] = roots[i];
@@ -398,9 +411,27 @@ std::vector<Complex> aberth(std::vector<Complex> a,
    }
    if(global)
       for(std::size_t i = 0; i < n; ++i)
-         if(has_acceptable[i] && !(scaled_residual(a, roots[i]) <= acceptable))
+         if(has_acceptable[i] && !acceptable_at(roots[i]))
             roots[i] = last_acceptable[i];
    return roots;
+}
+
+// The Aberth iteration on the polynomial a, by Horner's scheme.
+template <class Complex>
+std::vector<Complex> aberth(std::vector<Complex> a,
+                           detail::real_from_complex_t<Complex> interest = std::numeric_limits<detail::real_from_complex_t<Complex> >::infinity())
+{
+   using std::abs;
+   using Real = detail::real_from_complex_t<Complex>;
+   // Without the exact zeros of the highest powers, which the iteration requires; the constant stays.
+   auto nonzero = [](Complex const& c) { return abs(c) != 0; };
+   a.erase(std::find_if(a.rbegin(), std::prev(a.rend()), nonzero).base(), a.end());
+   auto correction = [&a](Complex const& z) { return newton_correction(a, z); };
+   auto acceptable = [&a](Complex const& z)
+   {
+      return scaled_residual(a, z) <= acceptable_residual<Real>(a.size() - 1);
+   };
+   return aberth_iteration(a, interest, correction, acceptable);
 }
 
 template <class Real>
@@ -446,13 +477,546 @@ Real inclusion_radius(std::vector<Real> const& a, Complex z)
    return Real(n) * numerator / derivative;
 }
 
+// A value of the compensated Horner scheme for real coefficients at a complex point (S. Graillat and V. Menissier-Morain,
+// "Accurate summation, dot product and polynomial evaluation in complex floating point arithmetic", Information and
+// Computation 216 (2012), 57-71): f as Horner's scheme computes it and the error g carried with it, by real and imaginary
+// parts. f + g is as accurate as Horner's scheme in twice the precision, so near an ill-conditioned root it resolves p
+// where Horner's scheme gives only rounding noise.
+template <class Real>
+struct compensated_value
+{
+   Real fr, fi, gr, gi;
+};
+
+// A step's value, with the sum of the moduli (as |re| + |im|) of its rounding errors.
+template <class Real>
+struct compensated_term
+{
+   compensated_value<Real> value;
+   Real error;
+};
+
+// The product f w for v = f + g, with its rounding error in place of g, found exactly by TwoProduct for the four real
+// products and TwoSum for the two additions. This and the steps below are forced inline: they are the body of the
+// compensated Horner scheme's loop, and GCC otherwise leaves them out of line in some programs and not others, which
+// made the polish up to twice as slow.
+template <class Real>
+BOOST_MATH_FORCEINLINE compensated_term<Real> compensated_product(
+   BOOST_MATH_NAMESPACE::detail::two_product<Real> const& product, compensated_value<Real> const& v, Real const& wr,
+   Real const& wi)
+{
+   using std::abs;
+   using BOOST_MATH_NAMESPACE::detail::two_sum_error;
+   Real p1, e1, p2, e2, p3, e3, p4, e4;
+   product(v.fr, wr, p1, e1);
+   product(v.fi, wi, p2, e2);
+   product(v.fr, wi, p3, e3);
+   product(v.fi, wr, p4, e4);
+   Real real = p1 - p2;
+   Real imag = p3 + p4;
+   Real const t1 = two_sum_error(p1, Real(-p2), real);
+   Real const t2 = two_sum_error(p3, p4, imag);
+   return {{real, imag, e1 - e2 + t1, e3 + e4 + t2}, Real(abs(e1) + abs(e2) + abs(e3) + abs(e4) + abs(t1) + abs(t2))};
+}
+
+// The step v w + a for a real a: the rounding error of the step is added to the error carried, g w.
+template <class Real>
+BOOST_MATH_FORCEINLINE compensated_term<Real> compensated_step(
+   BOOST_MATH_NAMESPACE::detail::two_product<Real> const& product, compensated_value<Real> const& v, Real const& wr,
+   Real const& wi, Real const& a)
+{
+   using std::abs;
+   using BOOST_MATH_NAMESPACE::detail::two_sum_error;
+   auto const p = compensated_product(product, v, wr, wi);
+   Real real = p.value.fr + a;
+   Real const sigma = two_sum_error(p.value.fr, a, real);
+   Real real_error = p.value.gr + sigma;
+   return {{real, p.value.fi, v.gr * wr - v.gi * wi + real_error, v.gr * wi + v.gi * wr + p.value.gi},
+           Real(p.error + abs(sigma))};
+}
+
+// The step v w + u for a complex u with an error of its own, as in the recurrence p' <- p' w + p for the derivative.
+template <class Real>
+BOOST_MATH_FORCEINLINE compensated_term<Real> compensated_step(
+   BOOST_MATH_NAMESPACE::detail::two_product<Real> const& product, compensated_value<Real> const& v, Real const& wr,
+   Real const& wi, compensated_value<Real> const& u)
+{
+   using std::abs;
+   using BOOST_MATH_NAMESPACE::detail::two_sum_error;
+   auto const p = compensated_product(product, v, wr, wi);
+   Real real = p.value.fr + u.fr;
+   Real imag = p.value.fi + u.fi;
+   Real const sigma_r = two_sum_error(p.value.fr, u.fr, real);
+   Real const sigma_i = two_sum_error(p.value.fi, u.fi, imag);
+   Real real_error = p.value.gr + sigma_r;
+   Real imag_error = p.value.gi + sigma_i;
+   return {{real, imag, v.gr * wr - v.gi * wi + u.gr + real_error, v.gr * wi + v.gi * wr + u.gi + imag_error},
+           Real(p.error + abs(sigma_r) + abs(sigma_i))};
+}
+
+// The polynomial with the coefficients [first, last), of which there is at least one, in ascending order, and its
+// derivative at w, both by the compensated Horner scheme: Horner's rule in dual numbers, for p(w + e) = p(w) + p'(w) e
+// where e^2 = 0. For the derivative it is the compensated Horner derivative algorithm of H. Jiang, S. Graillat, C. Hu,
+// S. Li, X. Liao, L. Cheng and F. Su, "Accurate evaluation of the k-th derivative of a polynomial and its application",
+// Journal of Computational and Applied Mathematics 243 (2013), 28-47, with k = 1, at a complex point instead of a real
+// one. Also the running sums s and s' of the steps' rounding errors at r = |w|, which bound its errors.
+template <class BidirIt, class Complex>
+auto compensated_horner_derivative(BidirIt first, BidirIt last, Complex const& w,
+                                   detail::real_from_complex_t<Complex> const& r)
+{
+   using Real = detail::real_from_complex_t<Complex>;
+   BOOST_MATH_NAMESPACE::detail::two_product<Real> const product;
+   Real const wr = w.real(), wi = w.imag();
+   struct dual { compensated_value<Real> f, df; Real s, ds; };
+   // v (w + e) + a.
+   auto horner_step = [&](dual const& v, Real const& a)
+   {
+      auto const f = compensated_step(product, v.f, wr, wi, a);
+      auto const df = compensated_step(product, v.df, wr, wi, v.f);
+      return dual{f.value, df.value, Real(v.s * r + f.error), Real(v.ds * r + v.s + df.error)};
+   };
+   auto const leading = std::make_reverse_iterator(last);
+   Real const zero(0);
+   dual const start{{*leading, zero, zero, zero}, {zero, zero, zero, zero}, zero, zero};
+   auto const v = std::accumulate(std::next(leading), std::make_reverse_iterator(first), start, horner_step);
+   // f + g, rounded.
+   auto sum = [](compensated_value<Real> const& u) { return Complex(u.fr + u.gr, u.fi + u.gi); };
+   struct value_and_derivative { Complex f, df; Real s, ds; };
+   return value_and_derivative{sum(v.f), sum(v.df), v.s, v.ds};
+}
+
 } // namespace polynomial_roots_detail
+
+// Polishes, the second argument of polynomial_roots: policies for evaluating the input polynomial p while the
+// candidates for its roots are polished. The root finder calls back the members below, each with the real coefficients
+// of p in ascending order as the std::vector a, of which there is at least one and the last is nonzero:
+//
+// - correction(a, z): the Newton correction p(z)/p'(z), or zero where p'(z) vanishes, for the Newton steps of the
+//   polish and of the Aberth fallback;
+// - residual(a, z): a backward error of z as a root, by which a polished root replaces the point it started from only
+//   if it is no worse, and a root is made real only if that is no worse;
+// - acceptable(a, z): whether z is close enough to a root for the Aberth fallback to stop at it, and for a polished
+//   root to be kept whatever its residual;
+// - radii(a, roots_first, roots_last, out): for each root in the random access range [roots_first,
+//   roots_last), the radius of a disc about it that contains a root of p, written to out, which is returned. Roots
+//   whose discs overlap are merged as copies of one root, and an isolated root whose disc reaches the real axis is
+//   made real.
+//
+// Whatever the polish, the candidates are found by Horner's scheme, and kept only with a backward error, by Horner's
+// scheme, of at most 16 n eps.
+
+// Horner's scheme: the roots of ill-conditioned polynomials are only as accurate as its rounding noise allows, but
+// well-conditioned polynomials are faster to polish, particularly in a type without a fused multiply-add. The residual
+// is the backward error |p(z)| / sum |a_i| |z|^i, which is acceptable up to 16 n eps, and the radii are the Newton
+// inclusion radii n |p(z)| / |p'(z)|, with |p(z)| floored at the rounding error of Horner's scheme.
+BOOST_MATH_EXPORT struct plain_polish
+{
+   template <class Real, class Complex>
+   auto correction(std::vector<Real> const& a, Complex const& z) const
+   {
+      return polynomial_roots_detail::newton_correction(a, z);
+   }
+
+   template <class Real, class Complex>
+   auto residual(std::vector<Real> const& a, Complex const& z) const
+   {
+      return polynomial_roots_detail::scaled_residual(a, z);
+   }
+
+   template <class Real, class Complex>
+   auto acceptable(std::vector<Real> const& a, Complex const& z) const
+   {
+      return polynomial_roots_detail::scaled_residual(a, z) <= polynomial_roots_detail::acceptable_residual<Real>(a.size() - 1);
+   }
+
+   template <class Real, class RootIt, class OutputIt>
+   auto radii(std::vector<Real> const& a, RootIt roots_first, RootIt roots_last, OutputIt out) const
+   {
+      using Complex = typename std::iterator_traits<RootIt>::value_type;
+      auto radius = [&](Complex const& z) { return polynomial_roots_detail::inclusion_radius(a, z); };
+      return std::transform(roots_first, roots_last, out, radius);
+   }
+};
+
+// The compensated Horner scheme, as accurate as Horner's scheme in twice the precision. Near an ill-conditioned root
+// Horner's scheme gives only rounding noise, in which the polish stops early; with the compensated scheme such roots
+// are found about as accurately as the precision allows. Its error is about eps^2 sum |a_i| |z|^i where Horner's
+// scheme's is eps sum |a_i| |z|^i, so the inclusion discs of the roots of an ill-conditioned cluster, which overlap by
+// Horner's scheme, can be disjoint. The compensated radii take a few passes, so they replace Horner's only for the
+// roots whose discs overlap another's. Its error bounds are proven (see value_error).
+BOOST_MATH_EXPORT class compensated_polish
+{
+public:
+   template <class Real, class Complex>
+   auto correction(std::vector<Real> const& a, Complex const& z) const
+   {
+      auto l = at(a, z);
+      if(l.f == Complex(0))
+         return l.f;
+      if(!l.reversed)
+         return l.df == Complex(0) ? Complex(0) : Complex(l.f / l.df);
+      // p/p' = z / (n - w q'/q), as in newton_correction.
+      Complex denominator = Real(a.size() - 1) - l.x * l.df / l.f;
+      return denominator == Complex(0) ? Complex(0) : Complex(z / denominator);
+   }
+
+   // The backward error, floored at the scheme's error bound.
+   template <class Real, class Complex>
+   auto residual(std::vector<Real> const& a, Complex const& z) const
+   {
+      using std::abs;
+      auto l = at(a, z);
+      Real const f = abs(l.f);
+      return Real((std::max)(f, value_error(a.size() - 1, f, l.s)) /
+                  (std::max)(l.scale, tools::min_value<Real>()));
+   }
+
+   // Acceptable by Horner's backward error, and as close to a root as the compensated scheme can tell: the Newton step
+   // is within a few ulps of z, or |p(z)| is within the scheme's error bound.
+   template <class Real, class Complex>
+   auto acceptable(std::vector<Real> const& a, Complex const& z) const
+   {
+      using std::abs;
+      if(!(polynomial_roots_detail::scaled_residual(a, z) <=
+           polynomial_roots_detail::acceptable_residual<Real>(a.size() - 1)))
+         return false;
+      Real const eps = tools::epsilon<Real>();
+      auto l = at(a, z);
+      Real const f = abs(l.f);
+      return f <= 4 * eps * l.modulus * abs(l.df) + value_error(a.size() - 1, f, l.s);
+   }
+
+   template <class Real, class RootIt, class OutputIt>
+   auto radii(std::vector<Real> const& a, RootIt roots_first, RootIt roots_last, OutputIt out) const
+   {
+      using std::abs;
+      std::vector<Real> horner_radii(roots_last - roots_first);
+      plain_polish().radii(a, roots_first, roots_last, horner_radii.begin());
+      auto larger = [](Real const& x, Real const& y) { return (std::max)(x, y); };
+      Real const largest = std::accumulate(horner_radii.cbegin(), horner_radii.cend(), Real(0), larger);
+      std::vector<RootIt> roots(horner_radii.size());
+      std::iota(roots.begin(), roots.end(), roots_first);
+      auto by_real_part = [](RootIt z, RootIt w) { return z->real() < w->real(); };
+      auto order = roots;
+      std::sort(order.begin(), order.end(), by_real_part);
+      auto replace_overlapping = [&](RootIt z, Real const& r)
+      {
+         // Only the roots within reach of z in real part can overlap it, and they are consecutive in order.
+         Real const reach = r + largest;
+         auto too_far_left = [&](RootIt w) { return z->real() - w->real() > reach; };
+         auto not_too_far_right = [&](RootIt w) { return w->real() - z->real() <= reach; };
+         auto overlaps = [&](RootIt w) { return w != z && abs(*z - *w) <= r + horner_radii[w - roots_first]; };
+         auto const reach_first = std::partition_point(order.cbegin(), order.cend(), too_far_left);
+         auto const reach_last = std::partition_point(reach_first, order.cend(), not_too_far_right);
+         return std::any_of(reach_first, reach_last, overlaps) ? radius(a, *z) : r;
+      };
+      return std::transform(roots.cbegin(), roots.cend(), horner_radii.cbegin(), out, replace_overlapping);
+   }
+
+private:
+   // gamma_k = k u / (1 - k u), u = eps / 2 (Higham, "Accuracy and Stability of Numerical Algorithms", section 3.1).
+   template <class Real>
+   static Real gamma(Real const& k)
+   {
+      Real const u = tools::epsilon<Real>() / 2;
+      return Real(k * u / (1 - k * u));
+   }
+
+   // Covers the rounding of a bound's own evaluation.
+   template <class Real>
+   static Real widen(Real const& bound)
+   {
+      return Real(bound * (1 + 16 * tools::epsilon<Real>()));
+   }
+
+   // The bounds below need (18 n + 5) u < 1.
+   template <class Real>
+   static bool bounded(std::size_t n)
+   {
+      return (18 * Real(n) + 5) * tools::epsilon<Real>() / 2 < 1;
+   }
+
+   // Error bounds on the scheme's p and p' of degree n, from f = |fl(h + g)|, df = |fl(h' + g')| and the sums s, s':
+   //   |fl(h + g) - p(x)| <= u f + n gamma_4 (1 + gamma_(8n+3)) s,
+   //   |fl(h' + g') - p'(x)| <= u df + (n gamma_5 + (n - 1) gamma_4) (1 + gamma_(18n)) s',
+   // rounding to nearest without underflow or overflow. The first is Cameron and Graillat's running bound (see
+   // global_aberth, Theorem 3.2) for this scheme; the second is the same argument in dual numbers.
+   template <class Real>
+   static Real value_error(std::size_t n, Real const& f, Real const& s)
+   {
+      if(!bounded<Real>(n))
+         return std::numeric_limits<Real>::infinity();
+      Real const m(n);
+      Real const u = tools::epsilon<Real>() / 2;
+      return widen(Real(u * f + m * gamma(Real(4)) * (1 + gamma(Real(8 * m + 3))) * s));
+   }
+
+   template <class Real>
+   static Real derivative_error(std::size_t n, Real const& df, Real const& ds)
+   {
+      if(!bounded<Real>(n))
+         return std::numeric_limits<Real>::infinity();
+      Real const m(n);
+      Real const u = tools::epsilon<Real>() / 2;
+      Real const steps = m * gamma(Real(5)) + Real(n > 0 ? n - 1 : 0) * gamma(Real(4));
+      return widen(Real(u * df + steps * (1 + gamma(Real(18 * m))) * ds));
+   }
+
+   // p and p' at x = z, or for |z| > 1, where p could overflow, q and q' at x = 1/z, where q(w) = w^n p(1/w) has p's
+   // coefficients reversed. With them, sum |a_i| |x|^i, the computed |x| and the running error sums.
+   template <class Complex>
+   struct local
+   {
+      Complex f, df, x;
+      detail::real_from_complex_t<Complex> scale, modulus, s, ds;
+      bool reversed;
+   };
+
+   template <class Real, class Complex>
+   static auto at(std::vector<Real> const& a, Complex const& z)
+   {
+      using std::abs;
+      if(abs(z) > 1)
+         return evaluate(a.crbegin(), a.crend(), Complex(Real(1) / z), true);
+      return evaluate(a.cbegin(), a.cend(), z, false);
+   }
+
+   // The polynomial with the coefficients [first, last), in ascending order, at x; reversed says whether it is q.
+   template <class BidirIt, class Complex>
+   static local<Complex> evaluate(BidirIt first, BidirIt last, Complex const& x, bool reversed)
+   {
+      using std::abs;
+      using Real = detail::real_from_complex_t<Complex>;
+      Real const modulus = abs(x);
+      auto const v = polynomial_roots_detail::compensated_horner_derivative(first, last, x, modulus);
+      auto scale_step = [&modulus](Real const& scale, Real const& a) { return Real(scale * modulus + abs(a)); };
+      auto const scale =
+         std::accumulate(std::make_reverse_iterator(last), std::make_reverse_iterator(first), Real(0), scale_step);
+      return {v.f, v.df, x, scale, modulus, v.s, v.ds, reversed};
+   }
+
+   // The Newton inclusion radius n |p| / |p'|, with |p| and |p'| at their error bounds, so that the disc contains a
+   // root; infinite where p' is within its error. For |z| > 1, q was evaluated at w = fl(1/z), so the disc about 1/w
+   // is widened by |z - 1/w|.
+   template <class Real, class Complex>
+   static auto radius(std::vector<Real> const& a, Complex const& z)
+   {
+      using std::abs;
+      std::size_t const m = a.size() - 1;
+      Real const n(m);
+      auto l = at(a, z);
+      Real const f = abs(l.f);
+      Real const df = abs(l.df);
+      Real const f_error = value_error(m, f, l.s);
+      Real const df_error = derivative_error(m, df, l.ds);
+      if(!l.reversed)
+      {
+         if(!(df > df_error))
+            return std::numeric_limits<Real>::infinity();
+         return widen(Real(n * (f + f_error) / (df - df_error)));
+      }
+      // n q - w q' is out by n B_q + |w| B_q' and its own rounding.
+      Real const derivative = abs(n * l.f - l.x * l.df);
+      Real const error = widen(Real(n * f_error + l.modulus * df_error + gamma(Real(8)) * (n * f + l.modulus * df)));
+      if(!(derivative > error))
+         return std::numeric_limits<Real>::infinity();
+      return widen(Real(n * (f + f_error) / (l.modulus * (derivative - error)) + offset(z, l.x, l.modulus)));
+   }
+
+   // |z - 1/w| = |z w - 1| / |w|, with z w by the error-free transformations: zero where 1/z is exact.
+   template <class Complex, class Real>
+   static Real offset(Complex const& z, Complex const& w, Real const& modulus)
+   {
+      using std::abs;
+      BOOST_MATH_NAMESPACE::detail::two_product<Real> const product;
+      polynomial_roots_detail::compensated_value<Real> const v{z.real(), z.imag(), Real(0), Real(0)};
+      auto const zw = polynomial_roots_detail::compensated_product(product, v, w.real(), w.imag());
+      Real const real = zw.value.fr - 1;
+      Complex const d(real + zw.value.gr, zw.value.fi + zw.value.gi);
+      Real const parts = abs(real) + abs(zw.value.gr) + abs(zw.value.fi) + abs(zw.value.gi) + zw.error;
+      return Real((abs(d) + gamma(Real(3)) * parts) / modulus);
+   }
+};
 
 namespace polynomial_roots_detail {
 
-// The piecewise method, with local Taylor expansions to the full precision of Real.
+// The Aberth iteration on all of the polynomial with the real coefficients a, in ascending order, whose last is
+// nonzero, with the Newton corrections and the acceptance test by polish (see plain_polish). By
+// compensated_polish it is the compensated Ehrlich-Aberth method of T. R. Cameron and S. Graillat, "On a compensated
+// Ehrlich-Aberth method for the accurate computation of all polynomial roots", Electronic Transactions on Numerical
+// Analysis 55 (2022), 401-423, with real coefficients and its own stopping test.
+template <class Real, class Polish>
+auto global_aberth(std::vector<Real> const& a, Polish const& polish)
+{
+   using complex_type = detail::complex_from_real_t<Real>;
+   auto correction = [&](complex_type const& z) { return polish.correction(a, z); };
+   auto acceptable = [&](complex_type const& z) { return polish.acceptable(a, z); };
+   std::vector<complex_type> const coefficients(a.cbegin(), a.cend());
+   return aberth_iteration(coefficients, std::numeric_limits<Real>::infinity(), correction, acceptable);
+}
+
+// The coefficients of a polynomial, in ascending order, without their exact leading zeros (of the highest powers) and
+// without their exact trailing zeros, whose number is the multiplicity of the root at zero. A nonzero constant keeps
+// its coefficient and has no root at zero.
 template <class Real>
-std::vector<detail::complex_from_real_t<Real> > piecewise(std::vector<Real> coefficients)
+struct trimmed_coefficients
+{
+   std::vector<Real> coefficients;
+   std::size_t zero_roots;
+};
+
+// The setup of a root finder, on the coefficients, in ascending order. Throws std::domain_error for the zero polynomial
+// or a non-finite coefficient, with name, the root finder's, in the message. Returns the coefficients that remain, as
+// trimmed_coefficients describes.
+template <class Real>
+trimmed_coefficients<Real> prepare_coefficients(std::vector<Real> coefficients, const char* name)
+{
+   auto nonzero = [](Real const& c) { return c != 0; };
+   coefficients.erase(std::find_if(coefficients.rbegin(), coefficients.rend(), nonzero).base(), coefficients.end());
+   if(coefficients.empty())
+      throw std::domain_error(std::string(name) + ": the zero polynomial has no finite root set");
+   auto finite = [](Real const& c) { return (BOOST_MATH_NAMESPACE::isfinite)(c); };
+   if(!std::all_of(coefficients.cbegin(), coefficients.cend(), finite))
+      throw std::domain_error(std::string(name) + ": coefficients must be finite");
+   // The last coefficient is nonzero, so the search stops at it at the latest.
+   auto const lowest = std::find_if(coefficients.cbegin(), coefficients.cend(), nonzero);
+   std::size_t const zero_roots = lowest - coefficients.cbegin();
+   coefficients.erase(coefficients.cbegin(), lowest);
+   return {std::move(coefficients), zero_roots};
+}
+
+// The ending of a root finder, given the coefficients left by prepare_coefficients, one candidate per root
+// found, and refine(z), which returns the candidate z refined against the coefficients. Polishes each candidate, keeps
+// those with a backward error of a few eps, merges copies of one root, falls back to the Aberth iteration if the number
+// left is not the degree, snaps isolated roots to the real axis, and appends the roots at zero.
+//
+// polish (see plain_polish) gives the inclusion radii, and the corrections, backward errors and acceptance test of the
+// fallback and the polish after it. By the compensated scheme (see compensated_polish) the fallback converges on the
+// roots of an ill-conditioned cluster as the polish does; by Horner's scheme it stops in the rounding noise, from where
+// the compensated polish took polynomial_roots' roots of T_64 near +-1 in double no closer than 6e-2.
+//
+// Returns the roots.
+template <class Real, class RefineFunction, class Polish>
+std::vector<detail::complex_from_real_t<Real> > finish_roots(std::vector<Real> const& coefficients,
+                                                             std::vector<detail::complex_from_real_t<Real> > const& candidates,
+                                                             std::size_t zero_roots, RefineFunction refine, Polish const& polish)
+{
+   using std::abs;
+   using complex_type = detail::complex_from_real_t<Real>;
+   std::size_t degree = coefficients.size() - 1;
+   Real eps = tools::epsilon<Real>();
+   auto by_real = [](complex_type a, complex_type b) { return a.real() < b.real() || (a.real() == b.real() && a.imag() < b.imag()); };
+
+   // A candidate need not be a root of the input polynomial (the piecewise method's are roots of truncated local
+   // Taylor polynomials): Algorithm 3 validates local factors against f and f', and scaled backward error is the
+   // floating-point analogue.
+   // A polished root has a backward error of a few eps even in a cluster; a larger one means Newton has
+   // not converged, and such a candidate can sit a long way from the root it was headed for.
+   // Copies of one root are then merged when their Newton inclusion discs overlap, which separates
+   // distinct roots as finely as their conditioning allows.
+   struct accepted_root { complex_type z; Real radius; Real residual; };
+   // Each candidate polished, with its backward error; the radius comes later.
+   auto polish_candidate = [&](complex_type const& candidate)
+   {
+      auto const z = refine(candidate);
+      return accepted_root{z, Real(0), scaled_residual(coefficients, z)};
+   };
+   std::vector<accepted_root> found;
+   found.reserve(candidates.size());
+   std::transform(candidates.cbegin(), candidates.cend(), std::back_inserter(found), polish_candidate);
+   auto unacceptable = [&](accepted_root const& c)
+   {
+      return !((BOOST_MATH_NAMESPACE::isfinite)(c.z.real()) && (BOOST_MATH_NAMESPACE::isfinite)(c.z.imag()) &&
+               (BOOST_MATH_NAMESPACE::isfinite)(c.residual) && c.residual <= acceptable_residual<Real>(degree));
+   };
+   found.erase(std::remove_if(found.begin(), found.end(), unacceptable), found.end());
+   // The inclusion radii of the roots found, by the polish.
+   std::vector<complex_type> roots(found.size());
+   auto root = [](accepted_root const& c) { return c.z; };
+   std::transform(found.cbegin(), found.cend(), roots.begin(), root);
+   std::vector<Real> accepted_radii(roots.size());
+   polish.radii(coefficients, roots.cbegin(), roots.cend(), accepted_radii.begin());
+   auto with_radius = [](accepted_root const& c, Real const& radius) { return accepted_root{c.z, radius, c.residual}; };
+   std::transform(found.begin(), found.end(), accepted_radii.begin(), found.begin(), with_radius);
+   std::sort(found.begin(), found.end(), [&](accepted_root const& a, accepted_root const& b) { return by_real(a.z, b.z); });
+   // The copies are merged in place: the roots kept are those before kept, which is never after c.
+   auto kept = found.begin();
+   Real largest_radius = 0;
+   for(auto const& c : found)
+   {
+      bool copy = false;
+      for(auto k = std::make_reverse_iterator(kept); k != found.rend() &&
+          c.z.real() - k->z.real() <= c.radius + largest_radius; ++k)
+         if(abs(c.z - k->z) <= c.radius + k->radius)
+         {
+            if(c.residual < k->residual)
+               *k = c;
+            copy = true;
+            break;
+         }
+      if(!copy)
+      {
+         *kept++ = c;
+         largest_radius = (std::max)(largest_radius, c.radius);
+      }
+   }
+   found.erase(kept, found.end());
+   // No more roots are kept than were found, so roots doesn't grow.
+   roots.resize(found.size());
+   std::transform(found.cbegin(), found.cend(), roots.begin(), root);
+
+   // The piecewise algorithm resolves only roots meaningful at the precision of Real. Fall back to a
+   // global factorization when an ill-conditioned cluster leaves a different number of roots than the degree.
+   if(roots.size() != degree)
+   {
+      roots = global_aberth(coefficients, polish);
+      // Polish each root, but keep the result only if it is still acceptable or no worse: near a multiple
+      // root Newton's steps are noise and can move an acceptable root to an unacceptable place. (Comparing
+      // residuals alone would discard good polishing of simple roots, whose residuals are both rounding.)
+      auto polish_unless_worse = [&](complex_type const& z)
+      {
+         auto const candidate = refine(z);
+         bool const keep = polish.acceptable(coefficients, candidate) ||
+                           polish.residual(coefficients, candidate) <= polish.residual(coefficients, z);
+         return keep ? candidate : z;
+      };
+      std::transform(roots.begin(), roots.end(), roots.begin(), polish_unless_worse);
+   }
+
+   // The coefficients are real, so the roots are closed under conjugation: an inclusion disc that reaches
+   // the real axis and overlaps no other root's disc can't hold a non-real root without its conjugate, so
+   // that root is real. In a cluster the discs overlap and nothing is snapped: a complex pair there would
+   // otherwise become two reals.
+   std::vector<Real> radii(roots.size());
+   polish.radii(coefficients, roots.cbegin(), roots.cend(), radii.begin());
+   std::vector<complex_type> snapped = roots;
+   for(std::size_t k = 0; k < roots.size(); ++k)
+   {
+      complex_type z = roots[k];
+      if(z.imag() == 0 || !(abs(z.imag()) <= radii[k]))
+         continue;
+      // An imaginary part below the rounding of the real part is noise; a conjugate pair that close
+      // snaps together.
+      if(abs(z.imag()) <= eps * abs(z.real()))
+      {
+         snapped[k] = complex_type(z.real(), Real(0));
+         continue;
+      }
+      bool isolated = true;
+      for(std::size_t j = 0; j < roots.size() && isolated; ++j)
+         if(j != k && abs(roots[j] - z) <= radii[j] + radii[k])
+            isolated = false;
+      if(isolated && polish.residual(coefficients, complex_type(z.real(), Real(0))) <= polish.residual(coefficients, z))
+         snapped[k] = complex_type(z.real(), Real(0));
+   }
+   snapped.insert(snapped.end(), zero_roots, complex_type(0, 0));
+   return snapped;
+}
+
+// The piecewise method, with local Taylor expansions to the full precision of Real, and Newton's method to polish the
+// candidates, with the input polynomial evaluated by polish (see plain_polish).
+template <class Polish, class Real>
+std::vector<detail::complex_from_real_t<Real> > piecewise(std::vector<Real> coefficients, Polish const& polish)
 {
    const unsigned precision = static_cast<unsigned>(tools::digits<Real>());
    static_assert(!std::is_integral<Real>::value, "polynomial_roots requires a floating-point coefficient type");
@@ -462,20 +1026,12 @@ std::vector<detail::complex_from_real_t<Real> > piecewise(std::vector<Real> coef
    using std::ceil;
    using std::sqrt;
    using std::conj;
-   while(!coefficients.empty() && coefficients.back() == 0)
-      coefficients.pop_back();
-   if(coefficients.empty())
-      throw std::domain_error("polynomial_roots: the zero polynomial has no finite root set");
-   for(auto coefficient : coefficients)
-      if(!(BOOST_MATH_NAMESPACE::isfinite)(coefficient))
-         throw std::domain_error("polynomial_roots: coefficients must be finite");
-   if(coefficients.size() == 1)
+   auto trimmed = prepare_coefficients(std::move(coefficients), "polynomial_roots");
+   coefficients = std::move(trimmed.coefficients);
+   std::size_t const zero_roots = trimmed.zero_roots;
+   // A nonzero constant has no roots.
+   if(coefficients.size() == 1 && zero_roots == 0)
       return {};
-   std::size_t zero_roots = 0;
-   while(zero_roots + 1 < coefficients.size() && coefficients[zero_roots] == 0)
-      ++zero_roots;
-   if(zero_roots)
-      coefficients.erase(coefficients.begin(), coefficients.begin() + zero_roots);
 
    using complex_type = detail::complex_from_real_t<Real>;
    using namespace polynomial_roots_detail;
@@ -628,18 +1184,16 @@ std::vector<detail::complex_from_real_t<Real> > piecewise(std::vector<Real> coef
       for(auto const& c : kept)
          representatives.push_back(c.z);
    }
-   std::vector<complex_type>& polished = representatives;
-
    // Polish against the input polynomial, while Newton's steps keep shrinking: near a close neighbour
    // a rough local estimate can need more than a handful of iterations. A candidate on which Newton is
    // only converging linearly after a few steps is not near a simple root (it is a spurious root of a
-   // truncated Taylor polynomial); it is left for the residual test below to reject.
-   auto polish = [&](complex_type& z)
+   // truncated Taylor polynomial); it is left for finish_roots' residual test to reject.
+   auto refine = [&](complex_type z)
    {
       Real previous = std::numeric_limits<Real>::infinity();
       for(unsigned i = 0; i < 64; ++i)
       {
-         complex_type step = newton_correction(coefficients, z);
+         complex_type step = polish.correction(coefficients, z);
          Real size = abs(step);
          if(!(size < previous))
             break;
@@ -648,100 +1202,9 @@ std::vector<detail::complex_from_real_t<Real> > piecewise(std::vector<Real> coef
             break;
          previous = size;
       }
+      return z;
    };
-   for(auto& z : polished)
-      polish(z);
-
-   // A root of a truncated local Taylor polynomial need not be a root of the input polynomial: Algorithm 3
-   // validates local factors against f and f', and scaled backward error is the floating-point analogue.
-   // A polished root has a backward error of a few eps even in a cluster; a larger one means Newton has
-   // not converged, and such a candidate can sit a long way from the root it was headed for.
-   // Copies of one root are then merged when their Newton inclusion discs overlap, which separates
-   // distinct roots as finely as their conditioning allows.
-   struct accepted_root { complex_type z; Real radius; Real residual; };
-   std::vector<accepted_root> found;
-   for(auto z : polished)
-   {
-      Real residual = scaled_residual(coefficients, z);
-      if((BOOST_MATH_NAMESPACE::isfinite)(z.real()) && (BOOST_MATH_NAMESPACE::isfinite)(z.imag()) && (BOOST_MATH_NAMESPACE::isfinite)(residual) &&
-         residual <= Real(16) * Real(degree) * eps)
-         found.push_back({z, inclusion_radius(coefficients, z), residual});
-   }
-   std::sort(found.begin(), found.end(), [&](accepted_root const& a, accepted_root const& b) { return by_real(a.z, b.z); });
-   std::vector<accepted_root> unique;
-   Real largest_radius = 0;
-   for(auto const& c : found)
-   {
-      bool copy = false;
-      for(std::size_t k = unique.size(); k-- > 0 &&
-          c.z.real() - unique[k].z.real() <= c.radius + largest_radius;)
-         if(abs(c.z - unique[k].z) <= c.radius + unique[k].radius)
-         {
-            if(c.residual < unique[k].residual)
-               unique[k] = c;
-            copy = true;
-            break;
-         }
-      if(!copy)
-      {
-         unique.push_back(c);
-         largest_radius = (std::max)(largest_radius, c.radius);
-      }
-   }
-   std::vector<complex_type> roots;
-   roots.reserve(degree + zero_roots);
-   for(auto const& c : unique)
-      roots.push_back(c.z);
-
-   // The piecewise algorithm resolves only roots meaningful at the precision of Real. Fall back to a
-   // global factorization when an ill-conditioned cluster leaves a different number of roots than the degree.
-   if(roots.size() != degree)
-   {
-      roots = aberth(std::vector<complex_type>(coefficients.begin(), coefficients.end()));
-      // Polish each root, but keep the result only if it is still acceptable or no worse: near a multiple
-      // root Newton's steps are noise and can move an acceptable root to an unacceptable place. (Comparing
-      // residuals alone would discard good polishing of simple roots, whose residuals are both rounding.)
-      const Real acceptable = Real(16) * Real(degree) * eps;
-      for(auto& z : roots)
-      {
-         complex_type candidate = z;
-         polish(candidate);
-         Real after = scaled_residual(coefficients, candidate);
-         if(after <= acceptable || after <= scaled_residual(coefficients, z))
-            z = candidate;
-      }
-   }
-
-   // The coefficients are real, so the roots are closed under conjugation: an inclusion disc that reaches
-   // the real axis and overlaps no other root's disc can't hold a non-real root without its conjugate, so
-   // that root is real. In a cluster the discs overlap and nothing is snapped: a complex pair there would
-   // otherwise become two reals.
-   std::vector<Real> radii(roots.size());
-   for(std::size_t k = 0; k < roots.size(); ++k)
-      radii[k] = inclusion_radius(coefficients, roots[k]);
-   std::vector<complex_type> snapped = roots;
-   for(std::size_t k = 0; k < roots.size(); ++k)
-   {
-      complex_type z = roots[k];
-      if(z.imag() == 0 || !(abs(z.imag()) <= radii[k]))
-         continue;
-      // An imaginary part below the rounding of the real part is noise; a conjugate pair that close
-      // snaps together.
-      if(abs(z.imag()) <= eps * abs(z.real()))
-      {
-         snapped[k] = complex_type(z.real(), Real(0));
-         continue;
-      }
-      bool isolated = true;
-      for(std::size_t j = 0; j < roots.size() && isolated; ++j)
-         if(j != k && abs(roots[j] - z) <= radii[j] + radii[k])
-            isolated = false;
-      if(isolated && scaled_residual(coefficients, complex_type(z.real(), Real(0))) <= scaled_residual(coefficients, z))
-         snapped[k] = complex_type(z.real(), Real(0));
-   }
-   roots.swap(snapped);
-   roots.insert(roots.end(), zero_roots, complex_type(0, 0));
-   return roots;
+   return finish_roots(coefficients, representatives, zero_roots, refine, polish);
 }
 
 } // namespace polynomial_roots_detail
@@ -1077,14 +1540,16 @@ std::vector<detail::complex_from_real_t<Real> > companion_qr(std::vector<Real> c
 
 } // namespace polynomial_roots_detail
 
-// All roots of a_0 + a_1 x + ... + a_n x^n, coefficients in ascending order, by the piecewise method.
-// RandomAccessContainer is std::vector, std::array, std::span, ...; the roots come back as
-// std::vector<std::complex<Real>> for built-in Real, or of the matching Boost.Multiprecision complex type.
-BOOST_MATH_EXPORT template <class RandomAccessContainer>
-auto polynomial_roots(RandomAccessContainer const& coefficients)
+// All roots of a_0 + a_1 x + ... + a_n x^n, coefficients in ascending order, by the piecewise method, with the
+// candidates polished by evaluating the polynomial with polish: compensated_polish, plain_polish, or a policy of one's
+// own with the same members (see plain_polish). RandomAccessContainer is std::vector, std::array, std::span, ...; the
+// roots come back as std::vector<std::complex<Real>> for built-in Real, or of the matching Boost.Multiprecision complex
+// type.
+BOOST_MATH_EXPORT template <class RandomAccessContainer, class Polish = compensated_polish>
+auto polynomial_roots(RandomAccessContainer const& coefficients, Polish polish = Polish())
 {
    using Real = typename std::remove_cv<typename RandomAccessContainer::value_type>::type;
-   return polynomial_roots_detail::piecewise(std::vector<Real>(coefficients.begin(), coefficients.end()));
+   return polynomial_roots_detail::piecewise(std::vector<Real>(coefficients.begin(), coefficients.end()), polish);
 }
 
 // The same roots as the eigenvalues of the companion matrix, by the companion QR algorithm of Aurentz, Mach,
