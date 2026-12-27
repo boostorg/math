@@ -106,10 +106,15 @@ BOOST_MATH_GPU_ENABLED T ellint_d_imp(T phi, T k, const Policy& pol)
        {
           // http://dlmf.nist.gov/19.25#E10
           //
-          // c - k^2 = (c - 1) + (1 - k^2) is calculated without cancellation
-          // as both are small when k is near 1 and phi near pi/2:
+          // For |k| <= 1, c - k^2 = (c - 1) + (1 - k^2) is calculated without
+          // cancellation as both terms are >= 0, and both are small when k is
+          // near 1 and phi near pi/2.  For |k| > 1 the second term is negative,
+          // so c - k^2 is used as is.  Either can round to slightly below zero
+          // at the edge of the domain, k * sin(phi) = 1, where the true value is 0:
           //
-          T cmk2 = cm1 + (1 - fabs(k)) * (1 + fabs(k));
+          T cmk2 = fabs(k) <= 1 ? T(cm1 + (1 - fabs(k)) * (1 + fabs(k))) : T(c - k2);
+          if(cmk2 < 0)
+             cmk2 = 0;
           result = s * ellint_rd_imp(cm1, cmk2, c, pol) / 3;
           BOOST_MATH_INSTRUMENT_VARIABLE(result);
        }

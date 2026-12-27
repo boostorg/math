@@ -135,6 +135,15 @@ void test_spots(T, const char* type_name)
        BOOST_CHECK_CLOSE_FRACTION(boost::math::ellint_d(T(0.99999999), T(1.57079)), static_cast<T>(9.20533899034655247247403875599420302336436L), near_one_tol);
        BOOST_CHECK_CLOSE_FRACTION(boost::math::ellint_d(T(0.9999), T(1.5707)), static_cast<T>(4.63875133225023308263942669593332749548884L), near_one_tol);
        BOOST_CHECK_CLOSE_FRACTION(boost::math::ellint_d(T(0.99982354168451881), T(1.5324486420721517)), static_cast<T>(2.90045893828653571179712332193580590534509L), near_one_tol);
+       //
+       // |k| > 1 with 1 - k * sin(phi) = 7e-18 and 4.5e-17, where c - k^2 can round below zero (develop
+       // threw on the second).  D has an infinite slope in k and phi there, so rounding sin(phi) alone
+       // costs ~sqrt(eps).  Values from mpmath at 80 digits as an RD, match quadrature:
+       //
+       T edge_tol = sqrt(boost::math::tools::epsilon<T>());
+       BOOST_CHECK_CLOSE_FRACTION(boost::math::ellint_d(T(2.122484035098781), T(0.49058963929394017)), static_cast<T>(0.0901129479703740322210856226555274573356176L), edge_tol);
+       BOOST_CHECK_CLOSE_FRACTION(boost::math::ellint_d(T(-2.122484035098781), T(0.49058963929394017)), static_cast<T>(0.0901129479703740322210856226555274573356176L), edge_tol);
+       BOOST_CHECK_CLOSE_FRACTION(boost::math::ellint_d(T(1.8101293895853592), T(0.58529667032735522)), static_cast<T>(0.151319466443872221266868904945054439916681L), edge_tol);
     }
 
     #ifndef BOOST_MATH_NO_EXCEPTIONS
