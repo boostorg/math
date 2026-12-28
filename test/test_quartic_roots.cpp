@@ -211,6 +211,28 @@ void test_scaled_roots()
 }
 
 
+void test_scaled_spread_roots()
+{
+    // Rescaling the roots must not lose the small ones (#1761 review).
+    // (x - L)(x - 2L)(x^2 - s^2), with 2L^2 - s^2 rounded to 2L^2:
+    using std::ldexp;
+    double L = ldexp(1.0, 200);
+    double s = ldexp(1.0, -400);
+    auto roots = quartic_roots(1.0, -3 * L, 2 * L * L, 3 * L * s * s, -2 * L * L * s * s);
+    CHECK_ULP_CLOSE(-s, roots[0], 4);
+    CHECK_ULP_CLOSE(s, roots[1], 4);
+    CHECK_ULP_CLOSE(L, roots[2], 4);
+    CHECK_ULP_CLOSE(2 * L, roots[3], 4);
+    // Roots -2^160, -5*2^-260, 7*2^-320 and 3*2^120. Splitting the quartic is off by
+    // 3e-3 in the largest root, and the Halley step overflowed in 2f*f':
+    roots = quartic_roots(1.0, 1.4615016373269152e+48, -5.8280066766771872e+84, -15728640.0, 5.1545481385626129e-89);
+    CHECK_ULP_CLOSE(ldexp(-1.0, 160), roots[0], 4);
+    CHECK_ULP_CLOSE(ldexp(-5.0, -260), roots[1], 4);
+    CHECK_ULP_CLOSE(ldexp(7.0, -320), roots[2], 4);
+    CHECK_ULP_CLOSE(ldexp(3.0, 120), roots[3], 4);
+}
+
+
 int main()
 {
     test_zero_coefficients<float>();
@@ -226,5 +248,6 @@ int main()
 #ifndef BOOST_MATH_NO_LONG_DOUBLE_MATH_FUNCTIONS
     test_scaled_roots<long double>();
 #endif
+    test_scaled_spread_roots();
     return boost::math::test::report_errors();
 }
