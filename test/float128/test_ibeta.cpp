@@ -20,21 +20,21 @@ void expected_results()
       "[^|]*",                          // stdlib
       "[^|]*",                          // platform
       ".*",                             // test type(s)
-      "(?i).*small.*",                  // test data group
+      ".*small.*",                      // test data group
       ".*", 90, 25);  // test function
    add_expected_result(
       "[^|]*",                          // compiler
       "[^|]*",                          // stdlib
       "[^|]*",                          // platform
       ".*",                             // test type(s)
-      "(?i).*medium.*",                 // test data group
+      ".*medium.*",                     // test data group
       ".*", 150, 50);  // test function
    add_expected_result(
       "[^|]*",                          // compiler
       "[^|]*",                          // stdlib
       "[^|]*",                          // platform
       ".*",                             // test type(s)
-      "(?i).*large.*",                  // test data group
+      ".*large.*",                      // test data group
       ".*", 150000, 5000);                 // test function
    //
    // Finish off by printing out the compiler/stdlib/platform names,

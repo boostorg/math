@@ -79,7 +79,7 @@ void expected_results()
       "[^|]*",                          // stdlib
       "Mac OS",                          // platform
       "real_concept",                   // test type(s)
-      "(?i).*large.*",                      // test data group
+      ".*large.*",                      // test data group
       ".*", 400000, 50000);             // test function
 
    //
@@ -92,14 +92,14 @@ void expected_results()
       "[^|]*",                          // stdlib
       "linux",                          // platform
       largest_type,                     // test type(s)
-      "(?i).*small.*",                  // test data group
+      ".*small.*",                  // test data group
       ".*", 350, 100);  // test function
    add_expected_result(
       "[^|]*",                          // compiler
       "[^|]*",                          // stdlib
       "linux",                          // platform
       largest_type,                     // test type(s)
-      "(?i).*medium.*",                     // test data group
+      ".*medium.*",                     // test data group
       ".*", 300, 80);  // test function
    if (std::numeric_limits<double>::max_exponent < std::numeric_limits<long double>::max_exponent)
    {
@@ -108,14 +108,14 @@ void expected_results()
          "[^|]*",                          // stdlib
          "[^|]*",                          // platform
          largest_type,                     // test type(s)
-         "(?i).*Very Large.*",             // test data group
+         ".*Very Large.*",             // test data group
          ".*", 2000000, 200000);           // test function
       add_expected_result(
          "[^|]*",                          // compiler
          "[^|]*",                          // stdlib
          ".*",                             // platform
          largest_type,                     // test type(s)
-         "(?i).*Asymptotically.*",         // test data group
+         ".*Asymptotically.*",         // test data group
          ".*", 900000000, 90000000);       // test function
    }
    //
@@ -129,21 +129,21 @@ void expected_results()
       "[^|]*",                          // stdlib
       "Mac OS",                         // platform
       largest_type,                     // test type(s)
-      "(?i).*Very Large.*",             // test data group
+      ".*Very Large.*",             // test data group
       ".*", 20000000, 2000000);         // test function
    add_expected_result(
       "[^|]*",                          // compiler
       "[^|]*",                          // stdlib
       "Mac OS",                          // platform
       largest_type,                     // test type(s)
-      "(?i).*Asymptotically Large.*",   // test data group
+      ".*Asymptotically Large.*",   // test data group
       ".*", 900000000, 80000000);       // test function
    add_expected_result(
       "[^|]*",                          // compiler
       "[^|]*",                          // stdlib
       "linux|Mac OS",                          // platform
       largest_type,                     // test type(s)
-      "(?i).*large.*",                      // test data group
+      ".*large.*",                      // test data group
       ".*", 200000, 10000);                 // test function
    //
    // Unpromoted double gets the largest type rows: the worst large cases have cond 700 to 4e4 in a and b,
@@ -157,14 +157,14 @@ void expected_results()
          "[^|]*",                          // stdlib
          ".*",                             // platform
          "double",                         // test type(s)
-         "(?i).*Asymptotically.*",         // test data group
+         ".*Asymptotically.*",         // test data group
          ".*", 500000, 50000);             // test function
       add_expected_result(
          "[^|]*",                          // compiler
          "[^|]*",                          // stdlib
          ".*",                             // platform
          "double",                         // test type(s)
-         "(?i).*large.*",                  // test data group
+         ".*large.*",                  // test data group
          ".*", 200, 20);                   // test function
    }
 
@@ -173,7 +173,7 @@ void expected_results()
       "[^|]*",                          // stdlib
       "linux|Mac OS",                          // platform
       "real_concept",                   // test type(s)
-      "(?i).*medium.*",                 // test data group
+      ".*medium.*",                 // test data group
       ".*", 350, 100);  // test function
 
    //
@@ -188,7 +188,7 @@ void expected_results()
       "[^|]*",                          // stdlib
       "HP-UX",                          // platform
       largest_type,                     // test type(s)
-      "(?i).*large.*",                      // test data group
+      ".*large.*",                      // test data group
       ".*", 200000, 10000);                 // test function
    //
    // Tru64:
@@ -198,7 +198,7 @@ void expected_results()
       ".*",                          // stdlib
       ".*",                          // platform
       largest_type,                     // test type(s)
-      "(?i).*large.*",                      // test data group
+      ".*large.*",                      // test data group
       ".*", 130000, 10000);                 // test function
    //
    // Sun OS:
@@ -208,35 +208,35 @@ void expected_results()
       "[^|]*",                          // stdlib
       "Sun.*",                          // platform
       largest_type,                     // test type(s)
-      "(?i).*large.*",                      // test data group
+      ".*large.*",                      // test data group
       ".*", 130000, 10000);                 // test function
    add_expected_result(
       "[^|]*",                          // compiler
       "[^|]*",                          // stdlib
       "Sun.*",                          // platform
       largest_type,                     // test type(s)
-      "(?i).*small.*",                      // test data group
+      ".*small.*",                      // test data group
       ".*", 130, 30);                 // test function
    add_expected_result(
       "[^|]*",                          // compiler
       "[^|]*",                          // stdlib
       "Sun.*",                          // platform
       largest_type,                     // test type(s)
-      "(?i).*medium.*",                 // test data group
+      ".*medium.*",                 // test data group
       ".*", 250, 40);                   // test function
    add_expected_result(
       "[^|]*",                          // compiler
       "[^|]*",                          // stdlib
       "Sun.*",                          // platform
       "real_concept",                   // test type(s)
-      "(?i).*medium.*",                 // test data group
+      ".*medium.*",                 // test data group
       ".*", 250, 40);                   // test function
    add_expected_result(
       "[^|]*",                          // compiler
       "[^|]*",                          // stdlib
       "Sun.*",                          // platform
       "real_concept",                     // test type(s)
-      "(?i).*small.*",                      // test data group
+      ".*small.*",                      // test data group
       ".*", 130, 30);                 // test function
    //
    // MinGW (real_concept is its 80-bit long double, whose libm is less accurate; measured 704 and mean 52):
@@ -246,7 +246,7 @@ void expected_results()
       "[^|]*",                          // stdlib
       "Win32[^|]*",                          // platform
       "real_concept",                   // test type(s)
-      "(?i).*medium.*",                     // test data group
+      ".*medium.*",                     // test data group
       ".*", 800, 60);  // test function
    if (boost::math::policies::promote_double<>())
       add_expected_result(
@@ -254,14 +254,14 @@ void expected_results()
          ".*",                          // stdlib
          "Win32.*",                          // platform
          "double",                     // test type(s)
-         "(?i).*large.*",                      // test data group
+         ".*large.*",                      // test data group
          ".*", 20, 10);                 // test function
    add_expected_result(
       "GNU.*",                          // compiler
       ".*",                          // stdlib
       "Win32.*",                          // platform
       largest_type,                     // test type(s)
-      "(?i).*large.*",                      // test data group
+      ".*large.*",                      // test data group
       ".*", 200000, 10000);                 // test function
    //
    // Cygwin:
@@ -271,7 +271,7 @@ void expected_results()
       "[^|]*",                          // stdlib
       "Cygwin*",                        // platform
       "real_concept",                   // test type(s)
-      "(?i).*medium.*",                 // test data group
+      ".*medium.*",                 // test data group
       ".*", 400, 50);                   // test function
    if (boost::math::policies::promote_double<>())
       add_expected_result(
@@ -279,14 +279,14 @@ void expected_results()
          ".*",                             // stdlib
          "Cygwin*",                        // platform
          "double",                         // test type(s)
-         "(?i).*large.*",                  // test data group
+         ".*large.*",                  // test data group
          ".*", 20, 10);                    // test function
    add_expected_result(
       "GNU.*",                          // compiler
       ".*",                             // stdlib
       "Cygwin*",                        // platform
       largest_type,                     // test type(s)
-      "(?i).*large.*",                  // test data group
+      ".*large.*",                  // test data group
       ".*", 200000, 10000);             // test function
 
 #ifdef BOOST_MATH_NO_LONG_DOUBLE_MATH_FUNCTIONS
@@ -298,7 +298,7 @@ void expected_results()
       "[^|]*",                          // stdlib
       BOOST_PLATFORM,                          // platform
       largest_type,                     // test type(s)
-      "(?i).*large.*",                      // test data group
+      ".*large.*",                      // test data group
       ".*", 13000, 500);                 // test function
 #endif
    //
@@ -309,35 +309,35 @@ void expected_results()
       "[^|]*",                          // stdlib
       "[^|]*",                          // platform
       largest_type,                     // test type(s)
-      "(?i).*small.*",                  // test data group
+      ".*small.*",                  // test data group
       ".*", 90, 25);  // test function
    add_expected_result(
       "[^|]*",                          // compiler
       "[^|]*",                          // stdlib
       "[^|]*",                          // platform
       largest_type,                     // test type(s)
-      "(?i).*medium.*",                     // test data group
+      ".*medium.*",                     // test data group
       ".*", 350, 50);  // test function
    add_expected_result(
       "[^|]*",                          // compiler
       "[^|]*",                          // stdlib
       "[^|]*",                          // platform
       largest_type,                     // test type(s)
-      "(?i).*Very Large.*",             // test data group
+      ".*Very Large.*",             // test data group
       ".*", 200000, 20000);             // test function
    add_expected_result(
       "[^|]*",                          // compiler
       "[^|]*",                          // stdlib
       "[^|]*",                          // platform
       largest_type,                     // test type(s)
-      "(?i).*Asymptotically Large.*",   // test data group
+      ".*Asymptotically Large.*",   // test data group
       ".*", 900000000, 80000000);       // test function
    add_expected_result(
       "[^|]*",                          // compiler
       "[^|]*",                          // stdlib
       "[^|]*",                          // platform
       largest_type,                     // test type(s)
-      "(?i).*large.*",                      // test data group
+      ".*large.*",                      // test data group
       ".*", 5000, 500);                 // test function
 
    add_expected_result(
@@ -345,21 +345,21 @@ void expected_results()
       "[^|]*",                          // stdlib
       "[^|]*",                          // platform
       "real_concept",                   // test type(s)
-      "(?i).*small.*",                      // test data group
+      ".*small.*",                      // test data group
       ".*", 90, 25);  // test function
    add_expected_result(
       "[^|]*",                          // compiler
       "[^|]*",                          // stdlib
       "[^|]*",                          // platform
       "real_concept",                   // test type(s)
-      "(?i).*medium.*",                     // test data group
+      ".*medium.*",                     // test data group
       ".*", 250, 50);  // test function
    add_expected_result(
       "[^|]*",                          // compiler
       "[^|]*",                          // stdlib
       "[^|]*",                          // platform
       "real_concept",                   // test type(s)
-      "(?i).*large.*",                      // test data group
+      ".*large.*",                      // test data group
       ".*", 200000, 50000);             // test function
 
    // catch all default is 2eps for all types:

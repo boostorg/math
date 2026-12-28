@@ -30,7 +30,6 @@
 #endif // #ifdef #ifdef BOOST_MATH_TEST_FLOAT128
 // Needs gnu++17 for BOOST_HAS_FLOAT128
 #include <boost/config.hpp>   // for BOOST_MSVC definition etc.
-#include <boost/version.hpp>   // for BOOST_MSVC versions.
 
 // Boost macros
 //#define BOOST_TEST_LOG_LEVEL all  // Appears not to work???
@@ -147,7 +146,6 @@ std::cout << "MINGW64 " << __MINGW32_MAJOR_VERSION << __MINGW32_MINOR_VERSION <<
 #endif // __MINGW32__
 
   message << "\n  STL " << BOOST_STDLIB;
-  message << "\n  Boost version " << BOOST_VERSION / 100000 << "." << BOOST_VERSION / 100 % 1000 << "." << BOOST_VERSION % 100;
 
 #ifdef BOOST_MATH_TEST_MULTIPRECISION
   message << "\nBOOST_MATH_TEST_MULTIPRECISION defined for multiprecision tests. " << std::endl;

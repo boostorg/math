@@ -180,6 +180,11 @@ void test_bessel(T, const char* name)
     //
     BOOST_CHECK_THROW(boost::math::cyl_bessel_k_prime(T(2.5), T(0)), std::domain_error);
     BOOST_CHECK_THROW(boost::math::cyl_bessel_k_prime(T(2), T(0)), std::domain_error);
+    BOOST_IF_CONSTEXPR(std::numeric_limits<T>::has_infinity)
+    {
+       BOOST_CHECK_EQUAL(boost::math::cyl_bessel_k_prime(T(1e30), T(6.6e29)), -std::numeric_limits<T>::infinity());
+       BOOST_CHECK_EQUAL(boost::math::cyl_bessel_k_prime(T(1e30), T(6.7e29)), T(0));
+    }
 
     BOOST_IF_CONSTEXPR(std::numeric_limits<T>::has_infinity && std::numeric_limits<T>::min_exponent < -860)
     {

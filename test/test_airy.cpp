@@ -90,6 +90,12 @@ void test_airy(T, const char* name)
    const unsigned row = boost::math::tools::digits<T>() <= 24 ? 0 : boost::math::tools::digits<T>() <= 53 ? 1 : 2;
    BOOST_CHECK_CLOSE_FRACTION(tiny_data[row][1], boost::math::airy_ai(tiny_data[row][0]), 4 * boost::math::tools::epsilon<T>());
    BOOST_CHECK_CLOSE_FRACTION(tiny_data[row][2], boost::math::airy_bi(tiny_data[row][0]), 4 * boost::math::tools::epsilon<T>());
+   BOOST_IF_CONSTEXPR(std::numeric_limits<T>::has_infinity)
+   {
+      // Took O(x^(3/2)) steps when overflow doesn't throw:
+      using namespace boost::math::policies;
+      BOOST_CHECK_EQUAL(boost::math::airy_bi(T(1e15), policy<overflow_error<ignore_error>>()), std::numeric_limits<T>::infinity());
+   }
 #ifndef BOOST_MATH_NO_EXCEPTIONS
    BOOST_IF_CONSTEXPR(std::numeric_limits<T>::has_quiet_NaN)
    {

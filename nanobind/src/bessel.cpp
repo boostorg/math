@@ -6,6 +6,7 @@
 #include <boost/math/special_functions/bessel_prime.hpp>
 #include <boost/math/special_functions/airy.hpp>
 #include <boost/math/special_functions/hankel.hpp>
+#include <boost/math/special_functions/struve.hpp>
 
 #include "bindings.hpp"
 #include "macros.hpp"
@@ -43,6 +44,15 @@ void bmpy::bind_bessel(nb::module_& m) {
       BMPY_URL("hankel/sph_hankel"));
    BMPY_R2(sph_hankel_2, "v", "x", "The spherical Hankel function h_v⁽²⁾(x) = √(π/2x) H_(v+½)⁽²⁾(x), complex."
       BMPY_URL("hankel/sph_hankel"));
+
+   BMPY_R2(struve_h, "v", "x", "The Struve function H_v(x); as scipy.special.struve." BMPY_URL("struve"));
+   BMPY_R2(struve_l, "v", "x", "The modified Struve function L_v(x); as scipy.special.modstruve." BMPY_URL("struve"));
+   bmpy::def_vec<bmpy::Real, bmpy::Real>(
+       m, "struve_h_prime", []<class T>(T v, T x) { return derivative<T>([&](T* d) { return bm::struve_h(v, x, d); }); },
+       {"v", "x"}, "H_v′(x), the derivative in x." BMPY_URL("struve"));
+   bmpy::def_vec<bmpy::Real, bmpy::Real>(
+       m, "struve_l_prime", []<class T>(T v, T x) { return derivative<T>([&](T* d) { return bm::struve_l(v, x, d); }); },
+       {"v", "x"}, "L_v′(x), the derivative in x." BMPY_URL("struve"));
 
    BMPY_R1(airy_ai, "x", "The Airy function Ai(x), the solution of y″ = x y that decays as x → ∞." BMPY_URL("airy/ai"));
    BMPY_R1(airy_bi, "x", "The Airy function Bi(x), the solution of y″ = x y that grows as x → ∞." BMPY_URL("airy/bi"));

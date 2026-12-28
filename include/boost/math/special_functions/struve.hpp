@@ -559,7 +559,7 @@ inline typename tools::promote_args<T1, T2>::type struve_api(bool modified, T1 n
       policies::discrete_quantile<>,
       policies::assert_undefined<> >::type forwarding_policy;
    const char* function = modified ? "boost::math::struve_l<%1%>(%1%, %1%)" : "boost::math::struve_h<%1%>(%1%, %1%)";
-   value_type d = 0;
+   value_type d = std::numeric_limits<value_type>::quiet_NaN();
    const value_type v = struve_imp(modified, static_cast<value_type>(nu), static_cast<value_type>(x), derivative ? &d : static_cast<value_type*>(nullptr), forwarding_policy());
    if (derivative)
    {

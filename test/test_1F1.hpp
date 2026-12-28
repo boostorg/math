@@ -447,6 +447,8 @@ void test_spots8(T, const char* /*type_name*/)
    CHECK_THROW(boost::math::hypergeometric_1F1(static_cast<T>(-100.1), static_cast<T>(-100), static_cast<T>(0.5)), std::domain_error);
    CHECK_THROW(boost::math::hypergeometric_1F1(static_cast<T>(-102), static_cast<T>(-100), static_cast<T>(0.5)), std::domain_error);
    CHECK_THROW(boost::math::hypergeometric_1F1(static_cast<T>(-50.25), static_cast<T>(-100), static_cast<T>(0.5)), std::domain_error);
+   // 1F1(a, a, z) = e^z, also where z is too large for an integer:
+   CHECK_EQUAL(boost::math::hypergeometric_1F1(static_cast<T>(2), static_cast<T>(2), static_cast<T>(-1e30)), static_cast<T>(0));
    BOOST_MATH_IF_CONSTEXPR(std::numeric_limits<T>::has_quiet_NaN)
    {
       CHECK_THROW(boost::math::hypergeometric_1F1(static_cast<T>(0.5), static_cast<T>(0.5), std::numeric_limits<T>::quiet_NaN(), boost::math::policies::make_policy(boost::math::policies::rounding_error<boost::math::policies::ignore_error>())), std::domain_error);
@@ -454,6 +456,7 @@ void test_spots8(T, const char* /*type_name*/)
    }
    BOOST_MATH_IF_CONSTEXPR(std::numeric_limits<T>::has_infinity)
    {
+      CHECK_EQUAL(boost::math::hypergeometric_1F1(T(1), T(2), T(1e30)), std::numeric_limits<T>::infinity());
       // Limits as a -> +-inf: 1 at z = 0, sign(Gamma(b)) * inf for az > 0,
       // 0 for az < 0 and b > 1/2, none otherwise.
       const T inf = std::numeric_limits<T>::infinity();

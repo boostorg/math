@@ -36,7 +36,7 @@ git submodule update --init tools/boost_install
 git submodule update --init libs/headers
 git submodule update --init tools/boostdep
 cp -r $TRAVIS_BUILD_DIR/* libs/math
-python tools/boostdep/depinst/depinst.py math
+python tools/boostdep/depinst/depinst.py math -I include_private
 ./bootstrap.sh
 ./b2 headers
 
