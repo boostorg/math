@@ -23,9 +23,6 @@ namespace differentiation {
 namespace reverse_mode {
 
 /* forward declarations for utitlity functions */
-struct expression_base
-{};
-
 template<typename RealType, size_t DerivativeOrder, class DerivedExpression>
 struct expression;
 
@@ -128,8 +125,13 @@ struct count_rvar_impl<
 template<typename RealType, size_t DerivativeOrder>
 BOOST_MATH_INLINE_CONSTEXPR std::size_t count_rvars = detail::count_rvar_impl<RealType, DerivativeOrder>::value;
 
+// expression has no common empty base: it would misalign nested operands, whose copies then stall
+template<typename RealType, size_t DerivativeOrder, class E>
+std::true_type  test_expression(const expression<RealType, DerivativeOrder, E> *);
+std::false_type test_expression(const void *);
 template<typename T>
-struct is_expression : std::is_base_of<expression_base, typename std::decay<T>::type>
+struct is_expression
+    : decltype(test_expression(static_cast<typename std::decay<T>::type *>(nullptr)))
 {};
 
 template<typename RealType, size_t N>
@@ -150,7 +152,7 @@ template<typename T, size_t N>
 using rvar_t = typename detail::rvar_type_impl<T, N>::type;
 
 template<typename RealType, size_t DerivativeOrder, class DerivedExpression>
-struct expression : expression_base
+struct expression
 {
     /* @brief
    * base expression class
