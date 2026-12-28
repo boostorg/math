@@ -330,6 +330,9 @@ private:
     while (!checkpoints_.empty() && checkpoints_.back() > n) {
       checkpoints_.pop_back();
     }
+    if (n == total_size_) {
+      return;
+    }
     for (size_t i = n; i < total_size_; ++i) {
       (*this)[i].~RealType();
     }
@@ -438,21 +441,21 @@ public:
     }
     return iterator(this, first, first, total_size_);
   }
-  /** @brief default constructs n objects in one block, so they can be addressed
+  /** @brief constructs n copies of value in one block, so they can be addressed
    * through a plain pointer: if the current block cannot take them all, its tail
    * is padded first. Returns nullptr when n == 0 */
-  RealType* emplace_back_contiguous(size_t n)
+  RealType* emplace_back_contiguous(size_t n, const RealType& value = RealType())
   {
     if (n > buffer_size) {
       BOOST_MATH_THROW_EXCEPTION(std::length_error("flat_linear_allocator: run longer than a block"));
       return nullptr;
     }
     while (n > 0 && total_size_ % buffer_size + n > buffer_size) {
-      emplace_back();
+      emplace_back(value);
     }
     RealType* const first = n > 0 ? slot(total_size_) : nullptr;
     for (size_t i = 0; i < n; ++i) {
-      new (first + i) RealType();
+      new (first + i) RealType(value);
       ++total_size_; // one at a time, so a throwing constructor leaves the size right
     }
     return first;
@@ -462,16 +465,26 @@ public:
    * before it is created, as it may be the first of a new batch.) */
   std::uint64_t last_number() const { return next_number() - 1; }
   /** @brief whether the element with this number is still here */
-  bool contains(std::uint64_t number) const
+  bool contains(std::uint64_t number) const { return find_number(number) != nullptr; }
+  /** @brief the element with this number, nullptr if it is no longer here */
+  RealType* find_number(std::uint64_t number)
+  {
+    return const_cast<RealType*>(static_cast<const flat_linear_allocator&>(*this).find_number(number));
+  }
+  const RealType* find_number(std::uint64_t number) const
   {
     size_t end = total_size_;
     for (auto run = runs_.rbegin(); run != runs_.rend(); ++run) {
       if (number >= run->second) {
-        return number - run->second < end - run->first;
+        if (number - run->second >= end - run->first) {
+          return nullptr;
+        }
+        const size_t i = run->first + static_cast<size_t>(number - run->second);
+        return &(*data_[i / buffer_size])[i % buffer_size];
       }
       end = run->first;
     }
-    return false;
+    return nullptr;
   }
 
   /** @brief number of elements */

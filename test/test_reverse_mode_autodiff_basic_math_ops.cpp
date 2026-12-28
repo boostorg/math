@@ -412,6 +412,94 @@ void fourth_derivative()
     }
 }
 
+// An expression held in auto is evaluated when it is assigned, not when it is built.
+template<typename T>
+void held_expression_after_rewind()
+{
+    rvar<T, 2> x      = T(1.5);
+    rvar<T, 2> y      = T(0.75);
+    auto      &tape   = get_active_tape<T, 2>();
+    auto      &tape_1 = get_active_tape<T, 1>();
+    tape.add_checkpoint();
+    tape_1.add_checkpoint();
+    const auto expr = (x * y + T(2)) * (x - y) / (x * x + T(1));
+    rvar<T, 2> z    = expr;
+    const auto want = hess(z, &x, &y);
+    tape.rewind_to_last_checkpoint();
+    tape_1.rewind_to_last_checkpoint();
+    rvar<T, 2> w   = expr;
+    const auto got = hess(w, &x, &y);
+    CHECK_EQUAL(w.item(), z.item());
+    for (int i = 0; i < 2; ++i) {
+        for (int j = 0; j < 2; ++j) {
+            CHECK_EQUAL(got[i][j], want[i][j]);
+        }
+    }
+    tape.pop_checkpoint();
+    tape_1.pop_checkpoint();
+}
+
+// How many nodes recording f(x, y) at order 2 puts on the order 1 tape.
+template<typename F>
+std::ptrdiff_t first_order_nodes(F f)
+{
+    rvar<double, 2> x      = 1.5;
+    rvar<double, 2> y      = 0.75;
+    auto           &tape   = get_active_tape<double, 1>();
+    const auto      before = tape.end() - tape.begin();
+    rvar<double, 2> z      = f(x, y);
+    static_cast<void>(z);
+    return tape.end() - tape.begin() - before;
+}
+
+void second_order_tape_size()
+{
+    // one node for each operation in the value, one for the adjoint, and what the partials need
+    CHECK_EQUAL(first_order_nodes([](const auto &x, const auto &y) { return x + y; }), std::ptrdiff_t(2));
+    CHECK_EQUAL(first_order_nodes([](const auto &x, const auto &y) { return y + 0.3 * (0.7 + 1.1 * x); }), std::ptrdiff_t(5));
+}
+
+// Expressions defined outside the library, whose derivatives read the value v.
+template<typename T, size_t N, typename ARG>
+struct user_exp_expr : public abstract_unary_expression<T, N, ARG, user_exp_expr<T, N, ARG>>
+{
+    using inner_t = rvar_t<T, N - 1>;
+    explicit user_exp_expr(const expression<T, N, ARG> &arg)
+        : abstract_unary_expression<T, N, ARG, user_exp_expr<T, N, ARG>>(arg, T(0))
+    {}
+    inner_t evaluate() const
+    {
+        using std::exp;
+        return exp(this->arg.evaluate());
+    }
+    static const inner_t derivative(const inner_t &, const inner_t &v, const T &) { return v; }
+};
+template<typename T, size_t N, typename LHS, typename RHS>
+struct user_div_expr : public abstract_binary_expression<T, N, LHS, RHS, user_div_expr<T, N, LHS, RHS>>
+{
+    using inner_t = rvar_t<T, N - 1>;
+    user_div_expr(const expression<T, N, LHS> &l, const expression<T, N, RHS> &r)
+        : abstract_binary_expression<T, N, LHS, RHS, user_div_expr<T, N, LHS, RHS>>(l, r)
+    {}
+    inner_t evaluate() const { return this->lhs.evaluate() / this->rhs.evaluate(); }
+    static const inner_t left_derivative(const inner_t &, const inner_t &r, const inner_t &) { return T(1) / r; }
+    static const inner_t right_derivative(const inner_t &, const inner_t &r, const inner_t &v) { return -v / r; }
+};
+template<typename T>
+void user_defined_expressions()
+{
+    using std::exp;
+    rvar<T, 2> x  = T(1.5);
+    rvar<T, 2> y  = T(0.75);
+    rvar<T, 2> e  = user_exp_expr<T, 2, rvar<T, 2>>(x);
+    const auto he = hess(e, &x);
+    CHECK_ULP_CLOSE(he[0][0], T(exp(T(1.5))), 5);
+    rvar<T, 2> d  = user_div_expr<T, 2, rvar<T, 2>, rvar<T, 2>>(x, y);
+    const auto hd = hess(d, &x, &y);
+    CHECK_ULP_CLOSE(hd[0][1], T(-1 / (T(0.75) * T(0.75))), 5);
+    CHECK_ULP_CLOSE(hd[1][1], T(2 * T(1.5) / (T(0.75) * T(0.75) * T(0.75))), 5);
+}
+
 int main()
 {
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) { addition<typename decltype(t)::type>(); });
@@ -422,5 +510,10 @@ int main()
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) { second_derivative_and_hessian<typename decltype(t)::type>(); });
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) { order_3_der<typename decltype(t)::type>(); });
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) { fourth_derivative<typename decltype(t)::type>(); });
+   boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) { user_defined_expressions<typename decltype(t)::type>(); });
+#ifdef BOOST_MATH_REVERSE_MODE_ET_ON
+   boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) { held_expression_after_rewind<typename decltype(t)::type>(); });
+   second_order_tape_size();
+#endif
    return boost::math::test::report_errors();
 }

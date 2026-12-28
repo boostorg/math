@@ -71,6 +71,31 @@ struct abstract_unary_expression;
 
 template<typename RealType, size_t DerivativeOrder>
 class gradient_node; // forward declaration for tape
+
+namespace detail {
+// Constants and placeholders that make no node on the lower order tapes.
+template<typename T>
+struct unrecorded
+{
+    static T make(const T &value = T()) { return value; }
+    static T chain_product(const T &a, const T &b) { return a * b; }
+};
+template<typename RealType, size_t DerivativeOrder>
+struct unrecorded<rvar<RealType, DerivativeOrder>>
+{
+    using var = rvar<RealType, DerivativeOrder>;
+    static var make(const RealType &value = RealType()) { return var(unrecorded{}, value); }
+    // a * b, which is unrecorded too if both are, and the other factor if one is the constant 1
+    static var chain_product(const var &a, const var &b)
+    {
+        if (a.is_unrecorded() && a.item() == 1)
+            return b;
+        if (b.is_unrecorded() && b.item() == 1)
+            return a;
+        return a.is_unrecorded() && b.is_unrecorded() ? make(a.item() * b.item()) : var(a * b);
+    }
+};
+} // namespace detail
 // manages nodes in computational graph
 template<typename RealType, size_t DerivativeOrder, size_t buffer_size = BOOST_MATH_BUFFER_SIZE>
 class gradient_tape
@@ -94,7 +119,7 @@ private:
     gradient_node<RealType, DerivativeOrder> *fill_node_at_compile_time(
         std::true_type, gradient_node<RealType, DerivativeOrder> *node_ptr)
     {
-        node_ptr->derivatives_    = derivatives_.emplace_back_contiguous(n);
+        node_ptr->derivatives_    = derivatives_.emplace_back_contiguous(n, detail::unrecorded<inner_t>::make());
         node_ptr->argument_nodes_ = argument_nodes_.emplace_back_contiguous(n);
         return node_ptr;
     }
@@ -107,6 +132,13 @@ private:
         node_ptr->argument_adjoints_ = nullptr;
         node_ptr->argument_nodes_    = nullptr;
         return node_ptr;
+    }
+
+    friend class rvar<RealType, DerivativeOrder>;
+    // the node with this number, nullptr if it is no longer on the tape
+    gradient_node<RealType, DerivativeOrder> *find_number(std::uint64_t number)
+    {
+        return gradient_nodes_.find_number(number);
     }
 
 public:
@@ -176,7 +208,7 @@ public:
         node->n_                      = n;
         node->adjoint_                = &*adjoints_.emplace_back();
         if (n > 0) {
-            node->derivatives_    = derivatives_.emplace_back_contiguous(n);
+            node->derivatives_    = derivatives_.emplace_back_contiguous(n, detail::unrecorded<inner_t>::make());
             node->argument_nodes_ = argument_nodes_.emplace_back_contiguous(n);
         }
         return node;
@@ -366,10 +398,17 @@ private:
     using inner_t = rvar_t<RealType, DerivativeOrder - 1>;
     friend class gradient_node<RealType, DerivativeOrder>;
     inner_t                  value_;
-    gradient_node<RealType, DerivativeOrder> *node_ = nullptr;
-    std::uint64_t            number_ = 0; // of node_
+    std::uint64_t            number_; // of its node: finds it on the tape, or tells that it is gone
     template<typename, size_t>
     friend class rvar;
+    template<typename>
+    friend struct detail::unrecorded;
+    static constexpr std::uint64_t unrecorded_number = ~std::uint64_t(0); // of no node
+    rvar(detail::unrecorded<rvar>, const RealType &value)
+        : value_(detail::unrecorded<inner_t>::make(value))
+        , number_(unrecorded_number)
+    {}
+    bool is_unrecorded() const { return number_ == unrecorded_number; }
     /*****************************************************************************************/
     /**
      * @brief implementation helpers for get_value_at
@@ -406,19 +445,20 @@ private:
         static const auto &get(const rvar<RealType, target_order> &v) { return v; }
     };
     /*****************************************************************************************/
-    void make_leaf_node()
+    gradient_node<RealType, DerivativeOrder> *make_leaf_node()
     {
         gradient_tape<RealType, DerivativeOrder, BOOST_MATH_BUFFER_SIZE> &tape
             = get_active_tape<RealType, DerivativeOrder>();
-        node_                                      = tape.emplace_leaf_node();
+        gradient_node<RealType, DerivativeOrder> *node = tape.emplace_leaf_node();
         number_                                    = tape.last_number();
+        return node;
     }
 
     void make_unary_node()
     {
         gradient_tape<RealType, DerivativeOrder, BOOST_MATH_BUFFER_SIZE> &tape
             = get_active_tape<RealType, DerivativeOrder>();
-        node_                                      = tape.emplace_active_unary_node();
+        tape.emplace_active_unary_node();
         number_                                    = tape.last_number();
     }
 
@@ -426,32 +466,36 @@ private:
     {
         gradient_tape<RealType, DerivativeOrder, BOOST_MATH_BUFFER_SIZE> &tape
             = get_active_tape<RealType, DerivativeOrder>();
-        node_                                      = tape.emplace_active_multi_node(n);
+        tape.emplace_active_multi_node(n);
         number_                                    = tape.last_number();
     }
 
     template<size_t n>
-    void make_multi_node()
+    gradient_node<RealType, DerivativeOrder> *make_multi_node()
     {
         gradient_tape<RealType, DerivativeOrder, BOOST_MATH_BUFFER_SIZE> &tape
             = get_active_tape<RealType, DerivativeOrder>();
-        node_                                      = tape.template emplace_active_multi_node<n>();
+        gradient_node<RealType, DerivativeOrder> *node = tape.template emplace_active_multi_node<n>();
         number_                                    = tape.last_number();
+        return node;
     }
 
-    // false once the tape is cleared or rewound past the node
-    bool on_tape() const { return get_active_tape<RealType, DerivativeOrder>().contains(number_); }
-    void ensure_on_tape()
+    // nullptr once the tape is cleared or rewound past the node
+    gradient_node<RealType, DerivativeOrder> *find_node() const
     {
-        if (!on_tape())
-            make_leaf_node();
+        return get_active_tape<RealType, DerivativeOrder>().find_number(number_);
+    }
+    gradient_node<RealType, DerivativeOrder> *ensure_on_tape()
+    {
+        gradient_node<RealType, DerivativeOrder> *node = find_node();
+        return node ? node : make_leaf_node();
     }
 
     template<typename E>
     void make_rvar_from_expr(const expression<RealType, DerivativeOrder, E> &expr)
     {
-        make_multi_node<detail::count_rvars<E, DerivativeOrder>>();
-        expr.template propagatex<0>(node_, inner_t(static_cast<RealType>(1.0)));
+        auto *node = make_multi_node<detail::count_rvars<E, DerivativeOrder>>();
+        expr.template propagatex<0>(node, detail::unrecorded<inner_t>::make(static_cast<RealType>(1.0)));
     }
     RealType get_item_impl(std::true_type) const
     {
@@ -486,23 +530,22 @@ public:
     template<size_t arg_index>
     void propagatex(gradient_node<RealType, DerivativeOrder> *node, inner_t adj) const
     {
-        node->update_derivative_v(arg_index, adj);
         // A variable that outlives its node is a constant, such as a coefficient in a function-local static.
-        node->update_argument_ptr_at(arg_index, on_tape() ? node_ : nullptr);
+        node->update_argument_ptr_at(arg_index, find_node());
+        node->update_derivative_v(arg_index, adj);
     }
 
     /** @brief f(argument), given f's value and derivative there */
     rvar(const rvar &argument, const inner_t &value, const inner_t &derivative)
         : value_(value)
     {
-        make_multi_node<1>();
-        argument.template propagatex<0>(node_, derivative);
+        argument.template propagatex<0>(make_multi_node<1>(), derivative);
     }
 
     template<class E>
     rvar(const expression<RealType, DerivativeOrder, E> &expr)
+        : value_(expr.evaluate())
     {
-        value_ = expr.evaluate();
         make_rvar_from_expr(expr);
     }
 
@@ -577,16 +620,15 @@ public:
     /***************************************************************************************************/
     const inner_t &adjoint() const
     {
-        if (on_tape())
-            return *node_->get_adjoint_ptr();
-        // A variable whose node is gone is a constant; node_ may point into freed memory.
+        if (const auto *node = find_node())
+            return *node->get_adjoint_ptr();
+        // A variable whose node is gone is a constant.
         static const inner_t zero{};
         return zero;
     }
     inner_t       &adjoint()
     {
-        ensure_on_tape();
-        return *node_->get_adjoint_ptr();
+        return *ensure_on_tape()->get_adjoint_ptr();
     }
 
     const inner_t &evaluate() const { return value_; };
@@ -626,9 +668,9 @@ public:
     {
         gradient_tape<RealType, DerivativeOrder, BOOST_MATH_BUFFER_SIZE> &tape
             = get_active_tape<RealType, DerivativeOrder>();
-        ensure_on_tape(); // f may be a constant
-        node_->update_adjoint_v(inner_t(static_cast<RealType>(1.0)));
-        tape.backward_from(node_);
+        auto *node = ensure_on_tape(); // f may be a constant
+        node->update_adjoint_v(inner_t(static_cast<RealType>(1.0)));
+        tape.backward_from(node);
     }
 
     void set_item(RealType value) { value_ = inner_t(value); }

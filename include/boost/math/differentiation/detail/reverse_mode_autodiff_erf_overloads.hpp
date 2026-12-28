@@ -63,7 +63,8 @@ template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct erf_expr : public abstract_unary_expression<RealType,
                                                    DerivativeOrder,
                                                    ARG,
-                                                   erf_expr<RealType, DerivativeOrder, ARG>>
+                                                   erf_expr<RealType, DerivativeOrder, ARG>>,
+      public detail::unread_value
 {
     /** @brief erf(x)
     *
@@ -98,7 +99,8 @@ template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct erfc_expr : public abstract_unary_expression<RealType,
                                                     DerivativeOrder,
                                                     ARG,
-                                                    erfc_expr<RealType, DerivativeOrder, ARG>>
+                                                    erfc_expr<RealType, DerivativeOrder, ARG>>,
+      public detail::unread_value
 {
     /** @brief erfc(x)
     *
@@ -134,7 +136,8 @@ template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct erf_inv_expr : public abstract_unary_expression<RealType,
                                                        DerivativeOrder,
                                                        ARG,
-                                                       erf_inv_expr<RealType, DerivativeOrder, ARG>>
+                                                       erf_inv_expr<RealType, DerivativeOrder, ARG>>,
+      public detail::unread_value
 {
     /** @brief erf(x)
     *
@@ -182,7 +185,8 @@ struct erfc_inv_expr
     : public abstract_unary_expression<RealType,
                                        DerivativeOrder,
                                        ARG,
-                                       erfc_inv_expr<RealType, DerivativeOrder, ARG>>
+                                       erfc_inv_expr<RealType, DerivativeOrder, ARG>>,
+      public detail::unread_value
 {
     /** @brief erfc(x)
     *
