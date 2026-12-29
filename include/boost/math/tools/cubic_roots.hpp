@@ -194,11 +194,10 @@ std::array<Real, 3> cubic_roots(Real a, Real b, Real c, Real d) {
             Real d2f = fma(6 * a, r, 2 * b);
             // Halley's step, without df^2, which can overflow:
             Real t = f / df;
-            Real denom = 1 - t * (d2f / df) / 2;
-            Real x = r - (denom != 0 ? Real(t / denom) : t);
-            // At a multiple root, f and df are rounding noise, and so is the step:
-            if (abs(fma(fma(fma(a, x, b), x, c), x, d)) < abs(f)) {
-                r = x;
+            Real h = t * (d2f / df) / 2;
+            // At an m-fold root h = (m-1)/(2m), so anything larger is rounding noise:
+            if (abs(h) < Real(1) / 2) {
+                r -= t / (1 - h);
             }
         }
     }
