@@ -1095,9 +1095,7 @@ int main()
 #endif
     test_median_absolute_deviation<cpp_bin_float_50>();
     test_integer_median_absolute_deviation<int>();
-#ifndef BOOST_MATH_NO_CXX17_IF_CONSTEXPR
     test_integer_median_absolute_deviation<unsigned>();
-#endif
 
     test_gini_coefficient<float>();
     test_gini_coefficient<double>();

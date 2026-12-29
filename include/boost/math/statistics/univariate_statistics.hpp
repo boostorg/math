@@ -542,23 +542,12 @@ BOOST_MATH_EXPORT template<class ExecutionPolicy, class RandomAccessIterator>
 auto median_absolute_deviation(ExecutionPolicy&& exec, RandomAccessIterator first, RandomAccessIterator last,
     detail::center_t<typename std::iterator_traits<RandomAccessIterator>::value_type> center=std::numeric_limits<detail::center_t<typename std::iterator_traits<RandomAccessIterator>::value_type>>::quiet_NaN())
 {
-    using std::abs;
     using std::isnan;
     using T = typename std::iterator_traits<RandomAccessIterator>::value_type;
     const auto num_elems = std::distance(first, last);
     BOOST_MATH_ASSERT_MSG(num_elems > 0, "The median of a zero-length vector is undefined.");
     const T c = isnan(center) ? static_cast<T>(BOOST_MATH_NAMESPACE::statistics::median(exec, first, last)) : static_cast<T>(center);
-    auto deviation = [&c](const T& x) -> T
-    {
-        if constexpr (std::is_integral<T>::value)
-        {
-            return static_cast<T>(x > c ? x - c : c - x); // abs is ambiguous for unsigned types
-        }
-        else
-        {
-            return abs(x - c);
-        }
-    };
+    auto deviation = [&c](const T& x) { return static_cast<T>(x > c ? x - c : c - x); };
     auto comparator = [&deviation](const T& a, const T& b) { return deviation(a) < deviation(b); };
     if (num_elems & 1)
     {
@@ -1097,23 +1086,12 @@ BOOST_MATH_EXPORT template<class RandomAccessIterator>
 auto median_absolute_deviation(RandomAccessIterator first, RandomAccessIterator last,
     detail::center_t<typename std::iterator_traits<RandomAccessIterator>::value_type> center=std::numeric_limits<detail::center_t<typename std::iterator_traits<RandomAccessIterator>::value_type>>::quiet_NaN())
 {
-    using std::abs;
     using std::isnan;
     using T = typename std::iterator_traits<RandomAccessIterator>::value_type;
     const auto num_elems = std::distance(first, last);
     BOOST_MATH_ASSERT_MSG(num_elems > 0, "The median of a zero-length vector is undefined.");
     const T c = isnan(center) ? static_cast<T>(BOOST_MATH_NAMESPACE::statistics::median(first, last)) : static_cast<T>(center);
-    auto deviation = [&c](const T& x) -> T
-    {
-        BOOST_MATH_IF_CONSTEXPR (std::is_integral<T>::value)
-        {
-            return static_cast<T>(x > c ? x - c : c - x); // abs is ambiguous for unsigned types
-        }
-        else
-        {
-            return abs(x - c);
-        }
-    };
+    auto deviation = [&c](const T& x) { return static_cast<T>(x > c ? x - c : c - x); };
     auto comparator = [&deviation](const T& a, const T& b) { return deviation(a) < deviation(b); };
     if (num_elems & 1)
     {

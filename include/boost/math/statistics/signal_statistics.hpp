@@ -29,24 +29,13 @@ BOOST_MATH_EXPORT template<class ForwardIterator>
 auto absolute_gini_coefficient(ForwardIterator first, ForwardIterator last)
 {
     using std::abs;
-    using RealOrComplex = typename std::iterator_traits<ForwardIterator>::value_type;
+    using T = typename std::iterator_traits<ForwardIterator>::value_type;
+    // Integer data is computed in double:
+    using RealOrComplex = std::conditional_t<std::is_integral<T>::value, double, T>;
+    using Real = decltype(abs(RealOrComplex()));
     BOOST_MATH_ASSERT_MSG(first != last && std::next(first) != last, "Computation of the Gini coefficient requires at least two samples.");
 
-    // Integer data is accumulated in double, since the ratio below would truncate:
-    auto magnitude = [](const RealOrComplex& x)
-    {
-        if constexpr (std::is_integral<RealOrComplex>::value)
-        {
-            return abs(static_cast<double>(x));
-        }
-        else
-        {
-            return abs(x);
-        }
-    };
-    using Real = decltype(magnitude(*first));
-
-    std::sort(first, last,  [&magnitude](const RealOrComplex& a, const RealOrComplex& b) { return magnitude(b) > magnitude(a); });
+    std::sort(first, last,  [](RealOrComplex a, RealOrComplex b) { return abs(b) > abs(a); });
 
 
     Real i = 1;
@@ -54,7 +43,7 @@ auto absolute_gini_coefficient(ForwardIterator first, ForwardIterator last)
     Real denom = 0;
     for (auto it = first; it != last; ++it)
     {
-        Real tmp = magnitude(*it);
+        Real tmp = abs(static_cast<RealOrComplex>(*it));
         num += tmp*i;
         denom += tmp;
         ++i;
