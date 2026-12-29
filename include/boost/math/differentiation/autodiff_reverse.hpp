@@ -492,10 +492,16 @@ private:
     }
 
     template<typename E>
-    void make_rvar_from_expr(const expression<RealType, DerivativeOrder, E> &expr)
+    rvar(const E &expr, const detail::evaluation<E> &values)
+        : value_(values.value)
+    {
+        make_rvar_from_expr(expr, values);
+    }
+    template<typename E>
+    void make_rvar_from_expr(const E &expr, const detail::evaluation<E> &values)
     {
         auto *node = make_multi_node<detail::count_rvars<E, DerivativeOrder>>();
-        expr.template propagatex<0>(node, detail::unrecorded<inner_t>::make(static_cast<RealType>(1.0)));
+        values.template propagate<0>(expr, node, detail::unrecorded<inner_t>::make(static_cast<RealType>(1.0)));
     }
     RealType get_item_impl(std::true_type) const
     {
@@ -544,10 +550,8 @@ public:
 
     template<class E>
     rvar(const expression<RealType, DerivativeOrder, E> &expr)
-        : value_(expr.evaluate())
-    {
-        make_rvar_from_expr(expr);
-    }
+        : rvar(static_cast<const E &>(expr), detail::evaluation<E>(static_cast<const E &>(expr)))
+    {}
 
     template<typename T,
              typename = std::enable_if_t<is_floating_point_v<T> && !is_same_v<T, RealType>>>
@@ -560,8 +564,9 @@ public:
     template<class E>
     rvar &operator=(const expression<RealType, DerivativeOrder, E> &expr)
     {
-        value_ = expr.evaluate();
-        make_rvar_from_expr(expr);
+        const detail::evaluation<E> values(static_cast<const E &>(expr));
+        value_ = values.value;
+        make_rvar_from_expr(static_cast<const E &>(expr), values);
         return *this;
     }
     /***************************************************************************************************/

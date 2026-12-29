@@ -159,7 +159,7 @@ struct trunc_expr : public abstract_unary_expression<RealType, DerivativeOrder, 
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct exp_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, exp_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::unread_value
+      public detail::value_partials
 {
     /** @brief exp(x)
     *
@@ -179,12 +179,11 @@ struct exp_expr : public abstract_unary_expression<RealType, DerivativeOrder, AR
         BOOST_MATH_STD_USING
         return exp(this->arg.evaluate());
     }
-    static const inner_t derivative(const inner_t &argv,
-                                    const inner_t & /*v*/,
+    static const inner_t derivative(const inner_t & /*argv*/,
+                                    const inner_t &v,
                                     const RealType & /*constant*/)
     {
-        BOOST_MATH_STD_USING
-        return exp(argv);
+        return v;
     }
 };
 
@@ -254,7 +253,7 @@ struct expr_pow_float_expr
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct float_pow_expr_expr
     : public abstract_unary_expression<RealType, DerivativeOrder, ARG, float_pow_expr_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::unread_value
+      public detail::value_partials
 {
     /** @brief pow(float, rvar)
       * */
@@ -273,16 +272,16 @@ struct float_pow_expr_expr
         BOOST_MATH_STD_USING
         return pow(this->constant, this->arg.evaluate());
     }
-    static const inner_t derivative(const inner_t &argv, const inner_t & /*v*/, const RealType &constant)
+    static const inner_t derivative(const inner_t & /*argv*/, const inner_t &v, const RealType &constant)
     {
         BOOST_MATH_STD_USING
-        return pow(constant, argv) * log(constant);
+        return v * log(constant);
     }
 };
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct sqrt_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, sqrt_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::unread_value
+      public detail::value_partials
 {
     /** @brief  sqrt(x)
      *  d/dx sqrt(x) = 1/(2 sqrt(x))
@@ -300,12 +299,11 @@ struct sqrt_expr : public abstract_unary_expression<RealType, DerivativeOrder, A
         BOOST_MATH_STD_USING
         return sqrt(this->arg.evaluate());
     }
-    static const inner_t derivative(const inner_t &argv,
-                                    const inner_t & /*v*/,
+    static const inner_t derivative(const inner_t & /*argv*/,
+                                    const inner_t &v,
                                     const RealType & /*constant*/)
     {
-        BOOST_MATH_STD_USING
-        return static_cast<RealType>(1.0) / (static_cast<RealType>(2.0) * sqrt(argv));
+        return static_cast<RealType>(0.5) / v;
     }
 };
 

@@ -137,7 +137,7 @@ struct erf_inv_expr : public abstract_unary_expression<RealType,
                                                        DerivativeOrder,
                                                        ARG,
                                                        erf_inv_expr<RealType, DerivativeOrder, ARG>>,
-      public detail::unread_value
+      public detail::value_partials
 {
     /** @brief erf(x)
     *
@@ -161,8 +161,8 @@ struct erf_inv_expr : public abstract_unary_expression<RealType,
             [](auto &&x) { return BOOST_MATH_NAMESPACE::erf_inv(std::forward<decltype(x)>(x)); },
             this->arg.evaluate());
     }
-    static const inner_t derivative(const inner_t &argv,
-                                    const inner_t & /*v*/,
+    static const inner_t derivative(const inner_t & /*argv*/,
+                                    const inner_t &v,
                                     const RealType & /*constant*/)
     {
         BOOST_MATH_STD_USING
@@ -170,13 +170,13 @@ struct erf_inv_expr : public abstract_unary_expression<RealType,
             [](auto &&x) {
                 return static_cast<RealType>(0.5) * sqrt(constants::pi<RealType>())
                        * reverse_mode::exp(
-                           reverse_mode::pow(reverse_mode::erf_inv(x), static_cast<RealType>(2.0)));
+                           reverse_mode::pow(x, static_cast<RealType>(2.0)));
             },
             [](auto &&x) {
                 return static_cast<RealType>(0.5) * sqrt(constants::pi<RealType>())
-                       * exp(pow(BOOST_MATH_NAMESPACE::erf_inv(x), static_cast<RealType>(2.0)));
+                       * exp(pow(x, static_cast<RealType>(2.0)));
             },
-            argv);
+            v);
     }
 };
 
@@ -186,7 +186,7 @@ struct erfc_inv_expr
                                        DerivativeOrder,
                                        ARG,
                                        erfc_inv_expr<RealType, DerivativeOrder, ARG>>,
-      public detail::unread_value
+      public detail::value_partials
 {
     /** @brief erfc(x)
     *
@@ -210,22 +210,22 @@ struct erfc_inv_expr
             [](auto &&x) { return BOOST_MATH_NAMESPACE::erfc_inv(std::forward<decltype(x)>(x)); },
             this->arg.evaluate());
     }
-    static const inner_t derivative(const inner_t &argv,
-                                    const inner_t & /*v*/,
+    static const inner_t derivative(const inner_t & /*argv*/,
+                                    const inner_t &v,
                                     const RealType & /*constant*/)
     {
         BOOST_MATH_STD_USING
         return detail::if_functional_dispatch<((DerivativeOrder > 1))>(
             [](auto &&x) {
                 return static_cast<RealType>(-0.5) * sqrt(constants::pi<RealType>())
-                       * reverse_mode::exp(reverse_mode::pow(reverse_mode::erfc_inv(x),
+                       * reverse_mode::exp(reverse_mode::pow(x,
                                                              static_cast<RealType>(2.0)));
             },
             [](auto &&x) {
                 return static_cast<RealType>(-0.5) * sqrt(constants::pi<RealType>())
-                       * exp(pow(BOOST_MATH_NAMESPACE::erfc_inv(x), static_cast<RealType>(2.0)));
+                       * exp(pow(x, static_cast<RealType>(2.0)));
             },
-            argv);
+            v);
     }
 };
 

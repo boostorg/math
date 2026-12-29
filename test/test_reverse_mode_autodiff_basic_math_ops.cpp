@@ -485,6 +485,12 @@ struct user_div_expr : public abstract_binary_expression<T, N, LHS, RHS, user_di
     static const inner_t left_derivative(const inner_t &, const inner_t &r, const inner_t &) { return T(1) / r; }
     static const inner_t right_derivative(const inner_t &, const inner_t &r, const inner_t &v) { return -v / r; }
 };
+// An operand without variables, which needs no propagatex.
+template<typename T, size_t N>
+struct user_constant : public expression<T, N, user_constant<T, N>>
+{
+    rvar_t<T, N - 1> evaluate() const { return rvar_t<T, N - 1>(T(3)); }
+};
 template<typename T>
 void user_defined_expressions()
 {
@@ -498,6 +504,124 @@ void user_defined_expressions()
     const auto hd = hess(d, &x, &y);
     CHECK_ULP_CLOSE(hd[0][1], T(-1 / (T(0.75) * T(0.75))), 5);
     CHECK_ULP_CLOSE(hd[1][1], T(2 * T(1.5) / (T(0.75) * T(0.75) * T(0.75))), 5);
+    rvar<T, 2> n = exp(user_exp_expr<T, 2, rvar<T, 2>>(x)) * user_constant<T, 2>();
+    CHECK_ULP_CLOSE(T(3 * exp(exp(T(1.5)))), n.item(), 5);
+    CHECK_ULP_CLOSE(T(3 * exp(exp(T(1.5))) * exp(T(1.5))), grad(n, &x)[0].item(), 10);
+}
+
+// A double that counts the calls to its functions.
+struct counted
+{
+    double     v;
+    static int calls;
+    counted(double x = 0) : v(x) {}
+    friend counted operator+(counted a, counted b) { return a.v + b.v; }
+    friend counted operator*(counted a, counted b) { return a.v * b.v; }
+    friend counted operator/(counted a, counted b) { return a.v / b.v; }
+    friend counted operator-(counted a) { return -a.v; }
+    friend bool    operator==(counted a, counted b) { return a.v == b.v; }
+    friend counted exp(counted a) { ++calls; return std::exp(a.v); }
+    friend counted sqrt(counted a) { ++calls; return std::sqrt(a.v); }
+    friend counted pow(counted a, counted b) { ++calls; return std::pow(a.v, b.v); }
+    friend counted log(counted a) { return std::log(a.v); }
+    friend counted sin(counted a) { return std::sin(a.v); }
+    friend counted cos(counted a) { return std::cos(a.v); }
+};
+int counted::calls = 0;
+
+// How many calls recording f(x, y) makes.
+template<typename F>
+int count_calls(F f)
+{
+    rvar<counted, 1> x = counted(1.5);
+    rvar<counted, 1> y = counted(0.75);
+    counted::calls     = 0;
+    rvar<counted, 1> z = f(x, y);
+    static_cast<void>(z);
+    return counted::calls;
+}
+
+void values_are_computed_once()
+{
+    CHECK_EQUAL(count_calls([](const auto &x, const auto &) { return exp(x); }), 1);
+    CHECK_EQUAL(count_calls([](const auto &x, const auto &) { return exp(exp(exp(x))); }), 3);
+    CHECK_EQUAL(count_calls([](const auto &x, const auto &y) { return sin(exp(x) * y); }), 1);
+    CHECK_EQUAL(count_calls([](const auto &x, const auto &y) { return exp(x) * sqrt(exp(y) + x); }), 3);
+    CHECK_EQUAL(count_calls([](const auto &x, const auto &y) { return sin(pow(counted(2), x * y)) / sqrt(y); }), 2);
+    CHECK_EQUAL(first_order_nodes([](const auto &x, const auto &) { return exp(x); }), std::ptrdiff_t(2));
+}
+
+// First and second derivatives of f, inside an expression and on its own.
+template<typename T, typename F>
+void check_derivatives(F f, T at, T first, T second)
+{
+    rvar<T, 2> x = at;
+    rvar<T, 2> z = f(x);
+    CHECK_ULP_CLOSE(first, grad(z, &x)[0].item(), 50);
+    CHECK_ULP_CLOSE(second, hess(z, &x)[0][0], 200);
+    rvar<T, 2> w = T(3) * f(x) + x;
+    CHECK_ULP_CLOSE(T(3 * first + 1), grad(w, &x)[0].item(), 50);
+    CHECK_ULP_CLOSE(T(3 * second), hess(w, &x)[0][0], 200);
+}
+
+template<typename T>
+void derivatives_from_the_value()
+{
+    using std::exp;
+    using std::log;
+    using std::pow;
+    using std::sqrt;
+    const T x = T(0.375);
+    check_derivatives<T>([](const auto &a) { return exp(a); }, x, exp(x), exp(x));
+    check_derivatives<T>([](const auto &a) { return sqrt(a); }, x, 1 / (2 * sqrt(x)), -1 / (4 * x * sqrt(x)));
+    check_derivatives<T>([](const auto &a) { return pow(T(5), a); }, x, pow(T(5), x) * log(T(5)),
+                         pow(T(5), x) * log(T(5)) * log(T(5)));
+    const T half_root_pi = boost::math::constants::root_pi<T>() / 2;
+    const T p            = boost::math::erf_inv(x);
+    const T dp           = half_root_pi * exp(p * p);
+    check_derivatives<T>([](const auto &a) { return erf_inv(a); }, x, dp, 2 * p * dp * dp);
+    const T q  = boost::math::erfc_inv(x);
+    const T dq = -half_root_pi * exp(q * q);
+    check_derivatives<T>([](const auto &a) { return erfc_inv(a); }, x, dq, 2 * q * dq * dq);
+}
+
+// As held_expression_after_rewind, for expressions that keep values: these are nodes of the lower order tapes.
+template<typename T, size_t N>
+void held_values_after_rewind(bool rewind_all)
+{
+    rvar<T, N> x      = T(1.5);
+    rvar<T, N> y      = T(0.75);
+    auto      &tape   = get_active_tape<T, N>();
+    auto      &tape_2 = get_active_tape<T, 2>();
+    auto      &tape_1 = get_active_tape<T, 1>();
+    tape.add_checkpoint();
+    tape_2.add_checkpoint();
+    tape_1.add_checkpoint();
+    const auto expr = exp(sqrt(x * y) * y) * sin(exp(x));
+    rvar<T, N> z    = expr;
+    const auto want = hess(z, &x, &y);
+    std::vector<T> want_values;
+    for (const auto &row : want) {
+        for (const auto &h : row) {
+            want_values.push_back(static_cast<T>(h));
+        }
+    }
+    if (rewind_all) {
+        tape.rewind_to_last_checkpoint();
+        tape_2.rewind_to_last_checkpoint();
+    }
+    tape_1.rewind_to_last_checkpoint();
+    rvar<T, N> w   = expr;
+    const auto got = hess(w, &x, &y);
+    CHECK_EQUAL(w.item(), z.item());
+    for (int i = 0; i < 2; ++i) {
+        for (int j = 0; j < 2; ++j) {
+            CHECK_EQUAL(static_cast<T>(got[i][j]), want_values[2 * i + j]);
+        }
+    }
+    tape.pop_checkpoint();
+    tape_2.pop_checkpoint();
+    tape_1.pop_checkpoint();
 }
 
 int main()
@@ -510,10 +634,16 @@ int main()
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) { second_derivative_and_hessian<typename decltype(t)::type>(); });
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) { order_3_der<typename decltype(t)::type>(); });
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) { fourth_derivative<typename decltype(t)::type>(); });
+   boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) { derivatives_from_the_value<typename decltype(t)::type>(); });
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) { user_defined_expressions<typename decltype(t)::type>(); });
 #ifdef BOOST_MATH_REVERSE_MODE_ET_ON
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) { held_expression_after_rewind<typename decltype(t)::type>(); });
    second_order_tape_size();
+   values_are_computed_once();
+   for (const bool rewind_all : {false, true}) {
+       held_values_after_rewind<double, 2>(rewind_all);
+       held_values_after_rewind<double, 3>(rewind_all);
+   }
 #endif
    return boost::math::test::report_errors();
 }

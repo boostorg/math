@@ -8,6 +8,7 @@
 #ifndef BOOST_MATH_BUILD_MODULE
 #include <cstddef>
 #include <type_traits>
+#include <utility>
 #endif
 #include <boost/math/tools/config.hpp>
 
@@ -52,6 +53,9 @@ struct unread_value
 {};
 // Base of the expressions whose partials are constant: their operands are not evaluated again either.
 struct constant_partials : unread_value
+{};
+// Base of the unary expressions whose derivative reads only the value v.
+struct value_partials
 {};
 template<typename T, typename E>
 T operand_value(std::false_type, const E &operand)
@@ -197,6 +201,8 @@ struct abstract_binary_expression
         const expression<RealType, DerivativeOrder, RHS> &right_hand_expr)
         : lhs(static_cast<const LHS &>(left_hand_expr))
         , rhs(static_cast<const RHS &>(right_hand_expr)){};
+    // member by member: a block copy stalls on operands that were just stored
+    abstract_binary_expression(const abstract_binary_expression &other) : lhs(other.lhs), rhs(other.rhs) {}
 
     inner_t evaluate() const
     {
@@ -270,6 +276,7 @@ struct abstract_unary_expression
                                        const RealType                                   &constant)
         : arg(static_cast<const ARG &>(arg_expr))
         , constant(constant){};
+    abstract_unary_expression(const abstract_unary_expression &other) : arg(other.arg), constant(other.constant) {}
     inner_t evaluate() const
     {
         return static_cast<const ConcreteUnaryOperation *>(this)->evaluate();
@@ -288,6 +295,93 @@ struct abstract_unary_expression
         arg.template propagatex<arg_index>(node, detail::unrecorded<inner_t>::chain_product(adj, partial_arg));
     }
 };
+
+namespace detail {
+// An operand whose value is known.
+template<typename RealType, size_t DerivativeOrder>
+struct evaluated : public expression<RealType, DerivativeOrder, evaluated<RealType, DerivativeOrder>>
+{
+    const rvar_t<RealType, DerivativeOrder - 1> &value;
+    explicit evaluated(const rvar_t<RealType, DerivativeOrder - 1> &v) : value(v) {}
+    const rvar_t<RealType, DerivativeOrder - 1> &evaluate() const { return value; }
+};
+
+template<typename T, size_t N, typename>
+using evaluated_t = evaluated<T, N>;
+
+// The value of the expression e, from its operands' values if the operation is one of this library.
+template<typename Operation, bool = std::is_base_of<unread_value, Operation>::value || std::is_base_of<value_partials, Operation>::value>
+struct value_of
+{
+    template<typename E, typename... Operands>
+    static auto get(const E &e, const Operands &...) { return e.evaluate(); }
+};
+template<template<typename, size_t, typename...> class Operation, typename T, size_t N, typename... Args>
+struct value_of<Operation<T, N, Args...>, true>
+{
+    using on_values = Operation<T, N, evaluated_t<T, N, Args>...>;
+    template<typename E, typename... Operands>
+    static auto get(const E &, const Operands &...operands) { return on_values(operands...).evaluate(); }
+};
+
+// The values of all nodes of the expression E, each computed once, for the time of one assignment.
+template<typename E>
+struct evaluation
+{
+    decltype(std::declval<const E &>().evaluate()) value;
+    explicit evaluation(const E &e) : value(e.evaluate()) {}
+    template<size_t arg_index, typename Node, typename Adjoint>
+    BOOST_MATH_RVAR_INLINE void propagate(const E &e, Node *node, const Adjoint &adj) const
+    {
+        propagate<arg_index>(std::integral_constant<bool, (count_rvars<E, E::order_v> > 0)>{}, e, node, adj);
+    }
+
+private:
+    template<size_t arg_index, typename Node, typename Adjoint>
+    static BOOST_MATH_RVAR_INLINE void propagate(std::true_type, const E &e, Node *node, const Adjoint &adj)
+    {
+        e.template propagatex<arg_index>(node, adj);
+    }
+    template<size_t, typename Node, typename Adjoint>
+    static void propagate(std::false_type, const E &, Node *, const Adjoint &) {}
+};
+template<typename RealType, size_t DerivativeOrder, typename ARG, typename Operation>
+struct evaluation<abstract_unary_expression<RealType, DerivativeOrder, ARG, Operation>>
+{
+    using E       = abstract_unary_expression<RealType, DerivativeOrder, ARG, Operation>;
+    using inner_t = typename E::inner_t;
+    const evaluation<ARG> arg;
+    const inner_t         value;
+    BOOST_MATH_RVAR_INLINE explicit evaluation(const E &e) : arg(e.arg), value(value_of<Operation>::get(e, evaluated<RealType, DerivativeOrder>(arg.value), e.constant)) {}
+    template<size_t arg_index, typename Node>
+    BOOST_MATH_RVAR_INLINE void propagate(const E &e, Node *node, const inner_t &adj) const
+    {
+        const inner_t partial = Operation::derivative(arg.value, value, e.constant);
+        arg.template propagate<arg_index>(e.arg, node, unrecorded<inner_t>::chain_product(adj, partial));
+    }
+};
+template<typename RealType, size_t DerivativeOrder, typename LHS, typename RHS, typename Operation>
+struct evaluation<abstract_binary_expression<RealType, DerivativeOrder, LHS, RHS, Operation>>
+{
+    using E       = abstract_binary_expression<RealType, DerivativeOrder, LHS, RHS, Operation>;
+    using inner_t = typename E::inner_t;
+    const evaluation<LHS> lhs;
+    const evaluation<RHS> rhs;
+    const inner_t         value;
+    using leaf = evaluated<RealType, DerivativeOrder>;
+    BOOST_MATH_RVAR_INLINE explicit evaluation(const E &e)
+        : lhs(e.lhs), rhs(e.rhs), value(value_of<Operation>::get(e, leaf(lhs.value), leaf(rhs.value)))
+    {}
+    template<size_t arg_index, typename Node>
+    BOOST_MATH_RVAR_INLINE void propagate(const E &e, Node *node, const inner_t &adj) const
+    {
+        const inner_t partial_l = Operation::left_derivative(lhs.value, rhs.value, value);
+        const inner_t partial_r = Operation::right_derivative(lhs.value, rhs.value, value);
+        lhs.template propagate<arg_index>(e.lhs, node, unrecorded<inner_t>::chain_product(adj, partial_l));
+        rhs.template propagate<arg_index + count_rvars<LHS, DerivativeOrder>>(e.rhs, node, unrecorded<inner_t>::chain_product(adj, partial_r));
+    }
+};
+} // namespace detail
 } // namespace reverse_mode
 } // namespace differentiation
 BOOST_MATH_NAMESPACE_END
