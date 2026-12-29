@@ -245,6 +245,25 @@ void test_large_a_reduction()
    }
 }
 
+// For a real a the rounding of the exponentials in the contour integral was larger than its estimate, and these points were returned
+// outside the tolerance (1.0e-10 to 3.5e-10). The references are from arb.
+template <class T>
+void test_contour_rounding_real_a()
+{
+   struct row { double z_re, z_im; long double v_re, v_im; };
+   const row data[] = {
+      {1.406680452001491, -0.36706831216209074, -44639751.1879215584089L, -129282976.419624179211L},
+      {2.5315403898529087, 0.7679343816799186, 964659988990.124947887L, 2426183676923.08037481L},
+      {4.72280705528645, -7.377753211833429, 0.759659048180229481224L, -1.01835645581225312300L},
+   };
+   for (const auto& r : data)
+   {
+      const std::complex<T> v = lerch_phi(std::complex<T>(static_cast<T>(r.z_re), static_cast<T>(r.z_im)), std::complex<T>(T(-12), T(4)), T(2), ignore_all());
+      const std::complex<T> ref(static_cast<T>(r.v_re), static_cast<T>(r.v_im));
+      CHECK_LE(static_cast<double>(std::abs(v - ref) / std::abs(ref)), tolerance<T>());
+   }
+}
+
 // The same reduction took about 0.3 microseconds per unit of a: minutes for a = 1e9, and it never ended in float, where a - 1 == a above 2^24.
 // The call must return (the value is a refusal here, and is not checked).
 template <class T>
@@ -359,6 +378,7 @@ int main()
    test_euler_maclaurin<double>();
    test_large_s<double>();
    test_large_a_reduction<double>();
+   test_contour_rounding_real_a<double>();
    test_large_a_returns<float>();
    test_large_a_returns<double>();
    test_float_large_a();

@@ -87,8 +87,8 @@ all 2500 are answered in `double` and in 80-bit `long double`, none above the to
 above it.
 
 Over a wider range, 6000 random points with real `a`, `abs(s)` up to 100 with any sign of `Re s`, `abs(z)` up to 100
-and `a` up to 100: 5724 are answered in `double`, 1 of them above the tolerance (1.2e-10); 5709 in 80-bit `long double`,
-none above it; in `float`, 3056 of the 4700 values in the range of the type, 1 above it (1.9e-5).
+and `a` up to 100: 5724 are answered in `double` and 5709 in 80-bit `long double`,
+none above the tolerance; in `float`, 3056 of the 4700 values in the range of the type, 1 above it (1.9e-5).
 
 For `float` and `abs(s) > 20` a method listed below before the Euler-Maclaurin formula is accepted only when its estimate is 16 times
 below the tolerance.
@@ -104,28 +104,35 @@ none above the tolerance, the slowest in 8 s.
 
 The function chooses between:
 
-* the defining series, for `abs(z) < 1`;
+* the defining series (DLMF 25.14.1), for `abs(z) < 1`;
 * an expansion in `ln z` with [link math_toolkit.zetas.hurwitz_zeta Hurwitz zeta] coefficients, for `z` near 1;
 * a uniform expansion for large `a` (`a >= 250` and `abs(s) <= a / 4`);
-* a Mellin-Barnes contour integral with 64-point Gauss-Legendre panels, checked on a finer grid; above 64 bits of mantissa,
+* a Mellin-Barnes contour integral (DLMF 25.14.8) with 64-point Gauss-Legendre panels, checked on a finer grid; above 64 bits of mantissa,
 with the trapezoidal rule in `v`, where `y = 2 sinh(v)` is the height on the line: the nodes gather next to the poles and spread
 out on the tails, the step is a power of two, so the nodes are the same in every call and their values that do not depend on the arguments are
 kept, per thread and type, and a halving of the step keeps the values already computed;
-* for `abs(z) > 1`, the inversion formula that maps the point to two evaluations on the unit circle;
+* for `abs(z) > 1`, the inversion formula (DLMF 25.14.7) that maps the point to two evaluations on the unit circle, after `a`
+has been reduced by the recurrence (DLMF 25.14.4);
 * where all of these refuse, the Euler-Maclaurin formula with an incomplete gamma function, checked with two numbers of terms;
 * for a complex `a`, a small `Re a` shifted by one, `Phi(z, s, a) = a^(-s) + z Phi(z, s, a + 1)`;
 * then, for `Re s > 1`, the series stopped at the term where its remainder is bounded below the tolerance. From the integral
-representation of `Phi(z, s, a + N)`, the remainder after `N` terms is at most
+representation of `Phi(z, s, a + N)` (DLMF 25.14.5), the remainder after `N` terms is at most
 `abs(z)^N (a + N)^(-Re s) Gamma(Re s) / (abs(Gamma(s)) d)`, with `d` the distance from 1 to the segment from 0 to `z`;
-* for `Re s < -0.5` and a type other than `float`, Lerch's transformation formula, which gives `Phi` from two values of
+* for `Re s < -0.5` and a type other than `float`, Lerch's transformation formula (DLMF 25.14.7), which gives `Phi` from two values of
 `Phi` at `1 - s` with arguments on the unit circle, summed by their series.
 * the expansion in `ln z` again, without the limits that it has for `z` near 1, for `abs(ln z) < 2 pi`;
 
+For `15 < abs(s) <= 40` the line of the contour integral is moved to `c = N - 1/2`, `N = min(60, round(2 abs(s) / 3))`, and the
+residues passed on the way are added: `Phi(z, s, a) = sum_{k < N} z^k (a + k)^(-s) + I(N - 1/2)`, where `I(c)` is the integral on
+`Re u = c`. On that line `sin(pi u) = (-1)^(N - 1) cosh(pi Im u)`, so the kernel neither oscillates nor gets small.
+
 A result is returned when its error estimate is within the tolerance. The estimate of the contour integral is multiplied by 16 in `float` and for a complex `a`, where errors up to 33 and 2.9 times the estimate were
-measured; the estimate of the expansion in `ln z` is multiplied by 16 where it is used without its limits, where it was up to 4 times too low.
+measured; for a real `a` in the other types its rounding part alone is multiplied by 4. Likewise, the estimate of the expansion in `ln z` is multiplied by 16 where it is used without its limits, where it was up to 4 times too low.
 
 [h4 References]
 
+* NIST Digital Library of Mathematical Functions, section 25.14, Lerch's transcendent,
+[@https://dlmf.nist.gov/25.14 https://dlmf.nist.gov/25.14]: the equations cited above.
 * A. Erdelyi, W. Magnus, F. Oberhettinger and F. G. Tricomi, /Higher Transcendental Functions/, vol. 1, McGraw-Hill, 1953,
 section 1.11: the definition, the branch cut, the expansion in `ln z` and, equation (7), the transformation formula.
 * G. H. Hardy, /Ramanujan: Twelve Lectures on Subjects Suggested by His Life and Work/, Cambridge University Press, 1940,

@@ -8,7 +8,8 @@
 //
 //    Phi(z, s, a) = -(1/(2 pi i)) int_{c - i inf}^{c + i inf} (-z)^u (a + u)^(-s) pi / sin(pi u) du,   -min(1, Re a) < c < 0.
 //
-// The kernel 1/sin(pi u) has a simple pole at every integer u = k with residue (-1)^k / pi, so that closing the contour to the
+// This is NIST DLMF 25.14.8 (https://dlmf.nist.gov/25.14.E8) at -z, with Gamma(1 + u) Gamma(-u) = -pi / sin(pi u).
+// The kernel pi / sin(pi u) has a simple pole at every integer u = k with residue (-1)^k, so that closing the contour to the
 // right, for abs(z) < 1 and abs(arg(-z)) < pi, gives back the defining series. The integral converges for every z off the branch
 // cut and is its analytic continuation there. The residue device is the one of Hardy's proof of Ramanujan's master theorem
 // (G. H. Hardy, Ramanujan, 1940, chapter XI).
