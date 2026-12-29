@@ -24,9 +24,15 @@ bool comparator(Real r1, Real r2) {
 }
 
 template<typename Real>
-std::array<Real, 4> polish_and_sort(Real a, Real b, Real c, Real d, Real e, std::array<Real, 4>& roots) {
+std::array<Real, 4> polish_and_sort(Real a, Real b, Real c, Real d, Real e, std::array<Real, 4>& roots, int n = 0) {
     using std::fma;
     using std::abs;
+    using std::ldexp;
+    using std::sqrt;
+    // The roots were found divided by 2^n:
+    for (auto& r : roots) {
+        r = ldexp(r, n);
+    }
     // As in cubic_roots, recover the smaller roots by dividing out the largest, if
     // that loses no real roots and its real roots solve the quartic to rounding
     // error, or the smaller roots found before don't:
@@ -66,8 +72,9 @@ std::array<Real, 4> polish_and_sort(Real a, Real b, Real c, Real d, Real e, std:
             roots = {r0, cbrts[0], cbrts[1], cbrts[2]};
         }
     }
-    // Polish the roots with a Halley iterate.
-    for (auto &r : roots) {
+    // Polish the roots with Halley iterates; splitting the quartic can leave spread roots far off.
+    for (auto &r : roots)
+    for (int i = 0; i < 8; ++i) {
         Real df = fma(4*a, r, 3*b);
         df = fma(df, r, 2*c);
         df = fma(df, r, d);
@@ -77,10 +84,27 @@ std::array<Real, 4> polish_and_sort(Real a, Real b, Real c, Real d, Real e, std:
         f = fma(f,r,c);
         f = fma(f,r,d);
         f = fma(f,r,e);
-        Real denom = 2*df*df - f*d2f;
-        if (abs(denom) > (std::numeric_limits<Real>::min)())
-        {
-            r -= 2*f*df/denom;
+        // Halley's step, without df^2, which can overflow:
+        Real t = f/df;
+        Real step = t/(1 - t*(d2f/df)/2);
+        if (!(BOOST_MATH_NAMESPACE::isfinite)(step)) {
+            break;
+        }
+        Real x = r - step;
+        // At a multiple root, f and df are rounding noise, and so is the step:
+        if (!(abs(fma(fma(fma(fma(a, x, b), x, c), x, d), x, e)) < abs(f))) {
+            break;
+        }
+        r = x;
+        if (abs(step) <= sqrt(std::numeric_limits<Real>::epsilon())*abs(r)) {
+            break;
+        }
+    }
+    // Rounding can make a complex pair look real, so drop what isn't a root:
+    for (auto &r : roots) {
+        Real s = (((abs(a)*abs(r) + abs(b))*abs(r) + abs(c))*abs(r) + abs(d))*abs(r) + abs(e);
+        if (abs(fma(fma(fma(fma(a, r, b), r, c), r, d), r, e)) > sqrt(std::numeric_limits<Real>::epsilon())*s) {
+            r = std::numeric_limits<Real>::quiet_NaN();
         }
     }
     std::sort(roots.begin(), roots.end(), detail::comparator<Real>);
@@ -94,6 +118,7 @@ std::array<Real, 4> polish_and_sort(Real a, Real b, Real c, Real d, Real e, std:
 BOOST_MATH_EXPORT template<typename Real>
 std::array<Real, 4> quartic_roots(Real a, Real b, Real c, Real d, Real e) {
     using std::abs;
+    using std::ldexp;
     using std::sqrt;
     auto nan = std::numeric_limits<Real>::quiet_NaN();
     std::array<Real, 4> roots{nan, nan, nan, nan};
@@ -120,6 +145,12 @@ std::array<Real, 4> quartic_roots(Real a, Real b, Real c, Real d, Real e) {
     Real B = c/a;
     Real C = d/a;
     Real D = e/a;
+    // The resolvent cubic has coefficients up to the 6th power of the roots, so solve for x/2^n:
+    int n = detail::root_exponent<Real>({A, B, C, D});
+    A = ldexp(A, -n);
+    B = ldexp(B, -2*n);
+    C = ldexp(C, -3*n);
+    D = ldexp(D, -4*n);
     Real Asq = A*A;
     // Let x = y - A/4:
     // Mathematica: Expand[(y - A/4)^4 + A*(y - A/4)^3 + B*(y - A/4)^2 + C*(y - A/4) + D]
@@ -136,10 +167,10 @@ std::array<Real, 4> quartic_roots(Real a, Real b, Real c, Real d, Real e) {
         roots[1] = r2;
         roots[2] = r3;
         roots[3] = -A/4;
-        return detail::polish_and_sort(a, b, c, d, e, roots);
+        return detail::polish_and_sort(a, b, c, d, e, roots, n);
     }
-    // Biquadratic case:
-    if (abs(q) <= (std::numeric_limits<Real>::min)()) {
+    // Biquadratic case; the scaled coefficients are of order 1, so a tiny q is negligible:
+    if (abs(q) <= std::numeric_limits<Real>::epsilon()) {
         auto [r1, r2] = quadratic_roots(Real(1), p, r);
         if (r1 >= 0) {
            Real rtr = sqrt(r1);
@@ -151,7 +182,7 @@ std::array<Real, 4> quartic_roots(Real a, Real b, Real c, Real d, Real e) {
            roots[2] = rtr - A/4;
            roots[3] = -rtr - A/4;
         }
-        return detail::polish_and_sort(a, b, c, d, e, roots);
+        return detail::polish_and_sort(a, b, c, d, e, roots, n);
     }
 
     // Now split the depressed quartic into two quadratics:
@@ -172,7 +203,7 @@ std::array<Real, 4> quartic_roots(Real a, Real b, Real c, Real d, Real e) {
     }
     // No real roots:
     if (largest_root <= 0) {
-      return detail::polish_and_sort(a, b, c, d, e, roots);
+      return detail::polish_and_sort(a, b, c, d, e, roots, n);
     }
     Real s = sqrt(largest_root);
     // s is nonzero, because we took care of the biquadratic case.
@@ -191,7 +222,7 @@ std::array<Real, 4> quartic_roots(Real a, Real b, Real c, Real d, Real e) {
     for (auto& r : roots) {
         r -= A/4;
     }
-    return detail::polish_and_sort(a, b, c, d, e, roots);
+    return detail::polish_and_sort(a, b, c, d, e, roots, n);
 }
 
 } BOOST_MATH_NAMESPACE_END

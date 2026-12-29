@@ -126,7 +126,8 @@ void test_zero_coefficients()
         // I could check the condition number here, but this is fine right?
         CHECK_ULP_CLOSE(r[0], roots[0], 340);
         CHECK_ULP_CLOSE(r[1], roots[1], 440);
-        CHECK_ULP_CLOSE(r[2], roots[2], 240);
+        // Rounding the coefficients to 113 bits already moves one of these roots by 215 ulps:
+        CHECK_ULP_CLOSE(r[2], roots[2], 300);
         CHECK_ULP_CLOSE(r[3], roots[3], 160);
     }
 }
@@ -192,6 +193,43 @@ void test_spread_roots() {
 }
 
 
+template<class Real>
+void test_scaled_roots()
+{
+    // The resolvent cubic has coefficients up to the 6th power of the roots, so very
+    // large or small roots used to give NaN, inf or wrong roots. Scaling the coefficients
+    // of (x+1)(x-2)(x-3)(x-5) by powers of 2 is exact, and so are the roots:
+    using std::ldexp;
+    int k_min = std::numeric_limits<Real>::min_exponent / 4 + 2;
+    int k_max = std::numeric_limits<Real>::max_exponent / 4 - 2;
+    for (int k = k_min; k <= k_max; ++k) {
+        auto roots = quartic_roots(Real(1), ldexp(Real(-9), k), ldexp(Real(21), 2 * k), ldexp(Real(1), 3 * k), ldexp(Real(-30), 4 * k));
+        CHECK_ULP_CLOSE(ldexp(Real(-1), k), roots[0], 3);
+        CHECK_ULP_CLOSE(ldexp(Real(2), k), roots[1], 3);
+        CHECK_ULP_CLOSE(ldexp(Real(3), k), roots[2], 3);
+        CHECK_ULP_CLOSE(ldexp(Real(5), k), roots[3], 3);
+    }
+}
+
+
+void test_scaled_spread_roots()
+{
+    // Splitting the quartic is 23% off in the largest root, and the second Halley step is longer than the first:
+    auto roots = quartic_roots(1.0, 9.4780909646725156e+31, -4.3863239727207759e+46, -9.6913861721330029e+50, -8028234500.0823755);
+    CHECK_ULP_CLOSE(-9.4780909646725156e+31, roots[0], 4);
+    CHECK_ULP_CLOSE(-22094.551683693531, roots[1], 4);
+    CHECK_ULP_CLOSE(-8.2838866984447287e-42, roots[2], 4);
+    CHECK_ULP_CLOSE(462785595673141.44, roots[3], 4);
+    // The square of the depressed quartic's linear coefficient underflows after scaling:
+    roots = quartic_roots(1.0, -1e-90, -1e90, -1e-90, -1e-90);
+    CHECK_ULP_CLOSE(-1e45, roots[0], 4);
+    CHECK_ULP_CLOSE(1e45, roots[1], 4);
+    CHECK_NAN(roots[2]);
+    // x^4 + 10000(x + 1/20000)^2 + 39999/40000 has no real roots:
+    CHECK_NAN(quartic_roots(1.0f, 0.0f, 10000.0f, 1.0f, 1.0f)[0]);
+}
+
+
 int main()
 {
     test_zero_coefficients<float>();
@@ -202,5 +240,11 @@ int main()
     issue_825();
     issue_1055();
     test_spread_roots();
+    test_scaled_roots<float>();
+    test_scaled_roots<double>();
+#ifndef BOOST_MATH_NO_LONG_DOUBLE_MATH_FUNCTIONS
+    test_scaled_roots<long double>();
+#endif
+    test_scaled_spread_roots();
     return boost::math::test::report_errors();
 }

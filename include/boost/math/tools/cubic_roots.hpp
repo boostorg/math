@@ -7,6 +7,8 @@
 #ifndef BOOST_MATH_BUILD_MODULE
 #include <algorithm>
 #include <array>
+#include <initializer_list>
+#include <limits>
 #endif
 #include <boost/math/special_functions/fpclassify.hpp>
 #include <boost/math/special_functions/sign.hpp>
@@ -33,6 +35,25 @@ bool roots_less(const Real& lhs, const Real& rhs)
     return lhs < rhs;
 }
 
+// The largest n = exponent(c_i)/i, so that the roots of x^m + c_1 x^(m-1) + ... + c_m
+// are at most a small multiple of 2^n:
+template <typename Real>
+int root_exponent(std::initializer_list<Real> coefficients)
+{
+    using std::frexp;
+    int n = (std::numeric_limits<int>::min)();
+    int i = 0;
+    for (Real c : coefficients) {
+        ++i;
+        if (c != 0 && (BOOST_MATH_NAMESPACE::isfinite)(c)) {
+            int e = 0;
+            frexp(c, &e);
+            n = (std::max)(n, e / i);
+        }
+    }
+    return n == (std::numeric_limits<int>::min)() ? 0 : n;
+}
+
 } // namespace detail
 
 // Solves ax^3 + bx^2 + cx + d = 0.
@@ -48,6 +69,7 @@ std::array<Real, 3> cubic_roots(Real a, Real b, Real c, Real d) {
     using std::cbrt;
     using std::cos;
     using std::fma;
+    using std::ldexp;
     using std::sqrt;
     std::array<Real, 3> roots = {std::numeric_limits<Real>::quiet_NaN(),
                                  std::numeric_limits<Real>::quiet_NaN(),
@@ -85,6 +107,11 @@ std::array<Real, 3> cubic_roots(Real a, Real b, Real c, Real d) {
     Real p = b / a;
     Real q = c / a;
     Real r = d / a;
+    // Q^3 and R^2 grow like the 6th power of the roots, so solve for x/2^n:
+    int n = detail::root_exponent<Real>({p, q, r});
+    p = ldexp(p, -n);
+    q = ldexp(q, -2 * n);
+    r = ldexp(r, -3 * n);
     Real Q = (p * p - 3 * q) / 9;
     Real R = (2 * p * p * p - 9 * p * q + 27 * r) / 54;
     Real arg = R * R - Q * Q * Q;
@@ -114,9 +141,13 @@ std::array<Real, 3> cubic_roots(Real a, Real b, Real c, Real d) {
         // Any perturbation pushes the roots into the complex plane; out of the
         // bailiwick of this routine.
         if (A == B || arg == 0) {
-            roots[1] = -A - p / 3;
-            roots[2] = -A - p / 3;
+            // -A = R/Q, without the rounding error of cbrt:
+            roots[1] = (Q != 0 ? Real(R / Q) : Real(0)) - p / 3;
+            roots[2] = roots[1];
         }
+    }
+    for (auto &x : roots) {
+        x = ldexp(x, n);
     }
     // When the root magnitudes are far apart, the smaller roots found above can be
     // wrong or missing, so recover them from the quadratic left by dividing out the
@@ -161,11 +192,12 @@ std::array<Real, 3> cubic_roots(Real a, Real b, Real c, Real d) {
         df = fma(df, r, c);
         if (df != 0) {
             Real d2f = fma(6 * a, r, 2 * b);
-            Real denom = 2 * df * df - f * d2f;
-            if (denom != 0) {
-                r -= 2 * f * df / denom;
-            } else {
-                r -= f / df;
+            // Halley's step, without df^2, which can overflow:
+            Real t = f / df;
+            Real h = t * (d2f / df) / 2;
+            // At an m-fold root h = (m-1)/(2m), so anything larger is rounding noise:
+            if (abs(h) < Real(1) / 2) {
+                r -= t / (1 - h);
             }
         }
     }
