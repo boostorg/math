@@ -90,7 +90,12 @@ std::array<Real, 4> polish_and_sort(Real a, Real b, Real c, Real d, Real e, std:
         if (!(BOOST_MATH_NAMESPACE::isfinite)(step)) {
             break;
         }
-        r -= step;
+        Real x = r - step;
+        // At a multiple root, f and df are rounding noise, and so is the step:
+        if (!(abs(fma(fma(fma(fma(a, x, b), x, c), x, d), x, e)) < abs(f))) {
+            break;
+        }
+        r = x;
         if (abs(step) <= sqrt(std::numeric_limits<Real>::epsilon())*abs(r)) {
             break;
         }

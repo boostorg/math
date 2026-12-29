@@ -141,8 +141,9 @@ std::array<Real, 3> cubic_roots(Real a, Real b, Real c, Real d) {
         // Any perturbation pushes the roots into the complex plane; out of the
         // bailiwick of this routine.
         if (A == B || arg == 0) {
-            roots[1] = -A - p / 3;
-            roots[2] = -A - p / 3;
+            // -A = R/Q, without the rounding error of cbrt:
+            roots[1] = (Q != 0 ? Real(R / Q) : Real(0)) - p / 3;
+            roots[2] = roots[1];
         }
     }
     for (auto &x : roots) {
@@ -194,7 +195,11 @@ std::array<Real, 3> cubic_roots(Real a, Real b, Real c, Real d) {
             // Halley's step, without df^2, which can overflow:
             Real t = f / df;
             Real denom = 1 - t * (d2f / df) / 2;
-            r -= denom != 0 ? Real(t / denom) : t;
+            Real x = r - (denom != 0 ? Real(t / denom) : t);
+            // At a multiple root, f and df are rounding noise, and so is the step:
+            if (abs(fma(fma(fma(a, x, b), x, c), x, d)) < abs(f)) {
+                r = x;
+            }
         }
     }
     std::sort(roots.begin(), roots.end(), detail::roots_less<Real>);
