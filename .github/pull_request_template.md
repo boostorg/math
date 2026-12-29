@@ -49,3 +49,4 @@ Write "none added", or give that review here: the methods, their references, and
 - [ ] I opened every reference that I cite, and measured every number that I report.
 - [ ] New tests fail before this change, pass after it, and are listed in `test/Jamfile.v2`.
 - [ ] The documentation is updated, or no public behavior changed.
+- [ ] Huge arguments are tested up to |x|<(DBL_MAX)^1/3, and no heroic workarounds for |x| > (DBL_MAX)^1/3 are implemented unless it induces a security concern (SEGFAULT, hang, etc).
