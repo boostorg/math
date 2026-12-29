@@ -469,7 +469,7 @@ BOOST_MATH_NAMESPACE_BEGIN
       RealType x = xx;
 
       // Argument checks:
-      RealType result; 
+      RealType result = 0;
       if (!arcsine_detail::check_dist_and_x(
         "boost::math::pdf(arcsine_distribution<%1%> const&, %1%)",
         x_min,

@@ -3,14 +3,15 @@
 //  (See accompanying file LICENSE_1_0.txt or copy at
 //  https://www.boost.org/LICENSE_1_0.txt)
 //
-// logcdf for the distributions whose cdf is a regularised incomplete gamma or beta function: these use
-// lgamma_p/lgamma_q and libeta/libetac, so they stay finite and accurate deep in the tails, where
+// logcdf for the distributions whose cdf is a regularised incomplete gamma or beta function, and the normal:
+// these use lgamma_p/lgamma_q and libeta/libetac, so they stay finite and accurate deep in the tails, where
 // log(cdf) underflows to -infinity. References: mpmath at 80 digits, printed to 40 for 128-bit long double, at
 // the double values of the arguments, each tail computed directly and the larger one's log through log1p.
 
 #include "math_unit_test.hpp"
 #include <boost/math/distributions/beta.hpp>
 #include <boost/math/distributions/binomial.hpp>
+#include <boost/math/distributions/cauchy.hpp>
 #include <boost/math/distributions/chi_squared.hpp>
 #include <boost/math/distributions/extreme_value.hpp>
 #include <boost/math/distributions/fisher_f.hpp>
@@ -20,6 +21,7 @@
 #include <boost/math/distributions/laplace.hpp>
 #include <boost/math/distributions/logistic.hpp>
 #include <boost/math/distributions/negative_binomial.hpp>
+#include <boost/math/distributions/normal.hpp>
 #include <boost/math/distributions/poisson.hpp>
 #include <boost/math/distributions/students_t.hpp>
 #include <boost/math/distributions/weibull.hpp>
@@ -103,6 +105,20 @@ void test_logcdf()
    check(students_t_distribution<T>(0.5), T(-1e300), -346.5250100798783758198490653831970251013L, -3.207009754142228919211973798954086743678e-151L);
    compare(logcdf(students_t_distribution<T>(1e300), T(-1e200)), -1.151292546497022901892142285621235491416e+302L);
    check(students_t_distribution<T>(1e300), T(-40), -804.6084420137537881666068329186099362001L, -3.655893540915029703748985802688283665054e-350L);
+   // erfc is replaced by lgamma_q at |x| = 26.6 in double, and 106.6 in 80 and 128-bit long double:
+   check(normal_distribution<T>(0, 1), T(-107), -5730.091854692475239023735140461900044998L, -2.836133751848002929004138231468209251659e-2489L);
+   check(normal_distribution<T>(0, 1), T(-106), -5623.582466607167088709356783368771203194L, -5.118777173812741410833258528109200694525e-2443L);
+   check(normal_distribution<T>(0, 1), T(-38.5), -745.695270290411081329610250352042399256L, -1.408182463170517461770099630245198387354e-324L);
+   check(normal_distribution<T>(0, 1), T(-38), -726.5572160188201300965035175171332508453L, -2.885428360068784308350970481566904094662e-316L);
+   check(normal_distribution<T>(0, 1), T(-27), -368.716142468656352574140103019270579194L, -7.389481006885018257517944005216002239903e-161L);
+   check(normal_distribution<T>(0, 1), T(-26), -342.1785089299278316893200157637452212348L, -2.476063315503389285786930595570606815842e-149L);
+   check(normal_distribution<T>(0, 1), T(-1), -1.841021645009263505770783073232529021548L, -0.1727537790234498895264831735208007300094L);
+   check(normal_distribution<T>(0, 1), T(0), -0.6931471805599453094172321214581765680755L, -0.6931471805599453094172321214581765680755L);
+   check(normal_distribution<T>(0, 1), T(10), -7.619853024160526065973372282679363267661e-24L, -53.23128515051247057834702735413120987892L);
+   check(normal_distribution<T>(0, 1), T(100), -1.344179076744198305073080167135252846623e-2174L, -5005.52420869420508862630245733002553134L);
+   check(normal_distribution<T>(5, 2), T(-200), -5258.673896490584616523039273318911506163L, -1.537958531053308376217165653920102191236e-2284L);
+   check(normal_distribution<T>(5, 2), T(4.5), -0.9130617648111350551662139587607870202104L, -0.5129840754094304321281509323411794042759L);
+   compare(logcdf(normal_distribution<T>(0, 1), T(-1e10)), -50000000000000000023.94478946314512958197L);
 }
 
 // At an infinite x, the log of the tail that vanishes is an exact -infinity, which goes to the overflow
@@ -121,6 +137,57 @@ void test_infinite_x()
    CHECK_THROW(boost::math::logcdf(boost::math::complement(Dist(), inf)), std::overflow_error);
 }
 
+template <class T, class Arg>
+void test_mixed_args_for()
+{
+   const normal_distribution<T> norm;
+   compare(logcdf(norm, Arg(-40)), -804.6084420137537881666068329186099362001L);
+   compare(logcdf(complement(norm, Arg(40))), -804.6084420137537881666068329186099362001L);
+   compare(logcdf(norm, Arg(-200)), -20006.2172808981904020931021903081381725L);
+   compare(logcdf(complement(norm, Arg(200))), -20006.2172808981904020931021903081381725L);
+   compare(logpdf(norm, Arg(-40)), -800.9189385332046727417803297364056176399L);
+
+   const laplace_distribution<T> lap;
+   compare(logcdf(lap, Arg(-1000)), -1000.693147180559945309417232121458176568L);
+   compare(logcdf(complement(lap, Arg(1000))), -1000.693147180559945309417232121458176568L);
+   compare(logpdf(lap, Arg(-1000)), -1000.693147180559945309417232121458176568L);
+
+   // cauchy_distribution has no logcdf or logpdf overload; verify generic fallback for both
+   // same-type and mixed-type arguments without infinite recursion:
+   const cauchy_distribution<T> cauchy;
+   compare(logcdf(cauchy, Arg(-1)), -1.386294361119890618834464242916353136151L);
+   compare(logcdf(complement(cauchy, Arg(-1))), -0.2876820724517809274392190059938274315035L);
+   compare(logpdf(cauchy, Arg(-1)), -1.837877066409345483560659472811235279723L);
+}
+
+template <class T>
+void test_mixed_args()
+{
+   test_mixed_args_for<T, int>();
+   test_mixed_args_for<T, float>();
+   test_mixed_args_for<T, double>();
+   test_mixed_args_for<T, long double>();
+}
+
+void test_mixed_args_overflow()
+{
+   using ThrowPolicy = boost::math::policies::policy<boost::math::policies::overflow_error<boost::math::policies::throw_on_error>>;
+   const float finf = std::numeric_limits<float>::infinity();
+   const double dinf = std::numeric_limits<double>::infinity();
+
+   // The normal distribution returns -infinity whatever the policy, also when a finite x overflows:
+   const normal_distribution<double, ThrowPolicy> norm;
+   CHECK_EQUAL(logcdf(norm, -finf), -dinf);
+   CHECK_EQUAL(logcdf(complement(norm, finf)), -dinf);
+   CHECK_EQUAL(logcdf(norm, -1e200), -dinf);
+   CHECK_EQUAL(logcdf(complement(norm, 1e200)), -dinf);
+   CHECK_EQUAL(logcdf(norm, finf), 0.0);
+   CHECK_EQUAL(logcdf(complement(norm, -finf)), 0.0);
+
+   CHECK_THROW(logcdf(laplace_distribution<double, ThrowPolicy>(), -finf), std::overflow_error);
+   CHECK_THROW(logcdf(complement(laplace_distribution<double, ThrowPolicy>(), finf)), std::overflow_error);
+}
+
 int main()
 {
    test_logcdf<double>();
@@ -128,6 +195,14 @@ int main()
    test_infinite_x<boost::math::extreme_value_distribution, double>();
    test_infinite_x<boost::math::laplace_distribution, double>();
    test_infinite_x<boost::math::logistic_distribution, double>();
+   // Mixed-argument forwarding regression tests:
+   normal_distribution<double> d;
+   compare(logcdf(d, -40), -804.6084420137537881666068329186099362001L);
+   compare(logcdf(complement(d, 40)), -804.6084420137537881666068329186099362001L);
+   test_mixed_args<float>();
+   test_mixed_args<double>();
+   test_mixed_args<long double>();
+   test_mixed_args_overflow();
    // The Weibull pdf vanishes at 0 for shape > 1:
    CHECK_THROW(boost::math::logpdf(boost::math::weibull_distribution<double>(2), 0.0), std::overflow_error);
    return boost::math::test::report_errors();
