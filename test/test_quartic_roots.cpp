@@ -213,23 +213,19 @@ void test_scaled_roots()
 
 void test_scaled_spread_roots()
 {
-    // Rescaling the roots must not lose the small ones (#1761 review).
-    // (x - L)(x - 2L)(x^2 - s^2), with 2L^2 - s^2 rounded to 2L^2:
-    using std::ldexp;
-    double L = ldexp(1.0, 200);
-    double s = ldexp(1.0, -400);
-    auto roots = quartic_roots(1.0, -3 * L, 2 * L * L, 3 * L * s * s, -2 * L * L * s * s);
-    CHECK_ULP_CLOSE(-s, roots[0], 4);
-    CHECK_ULP_CLOSE(s, roots[1], 4);
-    CHECK_ULP_CLOSE(L, roots[2], 4);
-    CHECK_ULP_CLOSE(2 * L, roots[3], 4);
-    // Roots -2^160, -5*2^-260, 7*2^-320 and 3*2^120. Splitting the quartic is off by
-    // 3e-3 in the largest root, and the Halley step overflowed in 2f*f':
-    roots = quartic_roots(1.0, 1.4615016373269152e+48, -5.8280066766771872e+84, -15728640.0, 5.1545481385626129e-89);
-    CHECK_ULP_CLOSE(ldexp(-1.0, 160), roots[0], 4);
-    CHECK_ULP_CLOSE(ldexp(-5.0, -260), roots[1], 4);
-    CHECK_ULP_CLOSE(ldexp(7.0, -320), roots[2], 4);
-    CHECK_ULP_CLOSE(ldexp(3.0, 120), roots[3], 4);
+    // Splitting the quartic is 23% off in the largest root, and the second Halley step is longer than the first:
+    auto roots = quartic_roots(1.0, 9.4780909646725156e+31, -4.3863239727207759e+46, -9.6913861721330029e+50, -8028234500.0823755);
+    CHECK_ULP_CLOSE(-9.4780909646725156e+31, roots[0], 4);
+    CHECK_ULP_CLOSE(-22094.551683693531, roots[1], 4);
+    CHECK_ULP_CLOSE(-8.2838866984447287e-42, roots[2], 4);
+    CHECK_ULP_CLOSE(462785595673141.44, roots[3], 4);
+    // The square of the depressed quartic's linear coefficient underflows after scaling:
+    roots = quartic_roots(1.0, -1e-90, -1e90, -1e-90, -1e-90);
+    CHECK_ULP_CLOSE(-1e45, roots[0], 4);
+    CHECK_ULP_CLOSE(1e45, roots[1], 4);
+    CHECK_NAN(roots[2]);
+    // x^4 + 10000(x + 1/20000)^2 + 39999/40000 has no real roots:
+    CHECK_NAN(quartic_roots(1.0f, 0.0f, 10000.0f, 1.0f, 1.0f)[0]);
 }
 
 

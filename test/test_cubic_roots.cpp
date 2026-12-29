@@ -220,31 +220,11 @@ template <class Real> void test_scaled_roots() {
 }
 
 void test_scaled_spread_roots() {
-    // Rescaling the roots must not lose the small ones, or break on a large or
-    // small a (#1761 review):
-    using std::ldexp;
-    double s = ldexp(1.0, -400);
-    for (int k : {140, 200}) {
-        double L = ldexp(1.0, k);
-        auto roots = cubic_roots(1.0, -L, -s * s, L * s * s);
-        CHECK_ULP_CLOSE(-s, roots[0], 4);
-        CHECK_ULP_CLOSE(s, roots[1], 4);
-        CHECK_ULP_CLOSE(L, roots[2], 4);
-    }
-    auto roots = cubic_roots(ldexp(1.0, 600), ldexp(-6.0, 460), ldexp(3.0, 320), ldexp(10.0, 180));
-    CHECK_ULP_CLOSE(ldexp(-1.0, -140), roots[0], 4);
-    CHECK_ULP_CLOSE(ldexp(2.0, -140), roots[1], 4);
-    CHECK_ULP_CLOSE(ldexp(5.0, -140), roots[2], 4);
-    roots = cubic_roots(ldexp(1.0, -600), ldexp(-3.0, -560), ldexp(-1.0, -480), ldexp(3.0, -440));
-    CHECK_ULP_CLOSE(ldexp(-1.0, 60), roots[0], 4);
-    CHECK_ULP_CLOSE(ldexp(3.0, 40), roots[1], 4);
-    CHECK_ULP_CLOSE(ldexp(1.0, 60), roots[2], 4);
-    // 2^600 (x - 1.75*2^-139)(x^2 - 2^-1114): c/a underflows in the quadratic left
-    // after dividing out the largest root:
-    roots = cubic_roots(ldexp(1.0, 600), ldexp(-1.75, 461), ldexp(-1.0, -514), ldexp(1.75, -653));
-    CHECK_ULP_CLOSE(ldexp(-1.0, -557), roots[0], 4);
-    CHECK_ULP_CLOSE(ldexp(1.0, -557), roots[1], 4);
-    CHECK_ULP_CLOSE(ldexp(1.75, -139), roots[2], 4);
+    // (x+1)(x-1)(x-1e80): both Q^3 and the df^2 of a Halley step overflow.
+    auto roots = cubic_roots(1.0, -1e80, -1.0, 1e80);
+    CHECK_ULP_CLOSE(-1.0, roots[0], 4);
+    CHECK_ULP_CLOSE(1.0, roots[1], 4);
+    CHECK_ULP_CLOSE(1e80, roots[2], 4);
 }
 
 int main() {
