@@ -3,7 +3,7 @@ Read https://github.com/boostorg/math/blob/develop/CONTRIBUTING.md first.
 Target the develop branch. Fill in every section, or write "not applicable" and why.
 -->
 
-## What this changes, and why
+## What this changes and why
 
 <!-- What was wrong or missing, for which inputs and types? Link the issue. -->
 
