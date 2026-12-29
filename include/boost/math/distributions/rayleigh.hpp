@@ -284,11 +284,10 @@ BOOST_MATH_GPU_ENABLED inline RealType logcdf(const complemented2_type<rayleigh_
    {
       return -BOOST_MATH_NAMESPACE::numeric_limits<RealType>::infinity();
    }
-   RealType ea = x * x / (2 * sigma * sigma);
-   // Fix for VC11/12 x64 bug in exp(float):
-   if (ea >= tools::max_value<RealType>())
-      return 0;
-   result = -ea;
+   RealType t = x / sigma; // x * x and t * t may overflow when the result does not
+   result = -t * (t / 2);
+   if (result < -tools::max_value<RealType>())
+      return -policies::raise_overflow_error<RealType>(function, nullptr, Policy());
    return result;
 } // logcdf complement
 

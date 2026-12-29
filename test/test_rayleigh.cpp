@@ -276,6 +276,20 @@ void test_spots(RealType T)
          tolerance* 100);
    // logcdf for small x, where log1p(-exp(-x^2/2)) cancels; value from mpmath:
    BOOST_CHECK_CLOSE_FRACTION(logcdf(rayleigh_distribution<RealType>(1), static_cast<RealType>(1e-6L)), static_cast<RealType>(-28.32416829648874351763312956725388039262L), 100 * boost::math::tools::epsilon<RealType>());
+   // The log of the complement is -(x/sigma)^2/2, also where x^2 overflows:
+   BOOST_CHECK_EQUAL(logcdf(complement(rayleigh_distribution<RealType>(boost::math::tools::max_value<RealType>() / 4), boost::math::tools::max_value<RealType>() / 2)), RealType(-2));
+   // The result is finite for x / sigma up to sqrt(2 * max_value), here it is -0.72 * max_value:
+   BOOST_CHECK_CLOSE_FRACTION(logcdf(complement(rayleigh_distribution<RealType>(1), RealType(1.2L) * sqrt(boost::math::tools::max_value<RealType>()))), RealType(-0.72L) * boost::math::tools::max_value<RealType>(), 10 * boost::math::tools::epsilon<RealType>());
+   typedef boost::math::policies::policy<boost::math::policies::overflow_error<boost::math::policies::throw_on_error> > throw_overflow;
+   BOOST_CHECK_THROW(logcdf(complement(rayleigh_distribution<RealType, throw_overflow>(1), boost::math::tools::max_value<RealType>())), std::overflow_error);
+   BOOST_IF_CONSTEXPR (std::numeric_limits<RealType>::has_infinity)
+   {
+      // log(0) is an exact -infinity, which goes to the overflow policy:
+      RealType inf = std::numeric_limits<RealType>::infinity();
+      BOOST_CHECK_THROW(logcdf(complement(rayleigh_distribution<RealType, throw_overflow>(1), inf)), std::overflow_error);
+      typedef boost::math::policies::policy<boost::math::policies::overflow_error<boost::math::policies::ignore_error> > ignore_overflow;
+      BOOST_CHECK_EQUAL(logcdf(complement(rayleigh_distribution<RealType, ignore_overflow>(1), inf)), -inf);
+   }
    return;
 
 } // template <class RealType>void test_spots(RealType)

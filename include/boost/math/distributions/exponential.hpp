@@ -265,10 +265,9 @@ BOOST_MATH_GPU_ENABLED inline RealType logcdf(const complemented2_type<exponenti
       return result;
    if(0 == detail::verify_exp_x(function, c.param, &result, Policy()))
       return result;
-   // Workaround for VC11/12 bug:
-   if (c.param >= tools::max_value<RealType>())
-      return 0;
    result = -c.param * lambda;
+   if (result < -tools::max_value<RealType>())
+      return -policies::raise_overflow_error<RealType>(function, nullptr, Policy());
 
    return result;
 }
