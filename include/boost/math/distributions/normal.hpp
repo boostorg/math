@@ -28,7 +28,6 @@
 #include <boost/math/distributions/detail/common_error_handling.hpp>
 #include <boost/math/constants/constants.hpp>
 #include <boost/math/policies/policy.hpp>
-#include <boost/math/policies/error_handling.hpp>
 
 BOOST_MATH_NAMESPACE_BEGIN
 
@@ -275,6 +274,10 @@ BOOST_MATH_GPU_ENABLED RealType normal_log_upper_tail(const RealType& z, const P
       return BOOST_MATH_NAMESPACE::log1p(-BOOST_MATH_NAMESPACE::erfc(-z / constants::root_two<RealType>(), pol) / 2, pol);
    }
    const RealType y = z * (z / 2); // Overflows only if the result does.
+   if((BOOST_MATH_NAMESPACE::isinf)(y))
+   {
+      return -y; // As log(cdf) would, without a call to the overflow policy.
+   }
    if(y < tools::log_max_value<RealType>() / 2)
    {
       return log(BOOST_MATH_NAMESPACE::erfc(z / constants::root_two<RealType>(), pol) / 2);
@@ -304,8 +307,7 @@ BOOST_MATH_GPU_ENABLED inline RealType logcdf(const normal_distribution<RealType
    }
    if((BOOST_MATH_NAMESPACE::isinf)(x))
    {
-      // The log of the cdf at -infinity is an exact -infinity, which goes to the overflow policy:
-      return x < 0 ? -policies::raise_overflow_error<RealType>(function, nullptr, Policy()) : RealType(0);
+      return x < 0 ? x : RealType(0); // cdf is 0 or 1, so logcdf is -infinity or 0
    }
    if(false == detail::check_x(function, x, &result, Policy()))
    {
@@ -385,8 +387,7 @@ BOOST_MATH_GPU_ENABLED inline RealType logcdf(const complemented2_type<normal_di
    }
    if((BOOST_MATH_NAMESPACE::isinf)(x))
    {
-      // The log of the complement at +infinity is an exact -infinity, which goes to the overflow policy:
-      return x < 0 ? RealType(0) : -policies::raise_overflow_error<RealType>(function, nullptr, Policy());
+      return x < 0 ? RealType(0) : RealType(-x); // the complement is 1 or 0, so its log is 0 or -infinity
    }
    if(false == detail::check_x(function, x, &result, Policy()))
    {

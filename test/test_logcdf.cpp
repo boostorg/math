@@ -145,16 +145,19 @@ void test_mixed_args_for()
    compare(logcdf(complement(norm, Arg(40))), -804.6084420137537881666068329186099362001L);
    compare(logcdf(norm, Arg(-200)), -20006.2172808981904020931021903081381725L);
    compare(logcdf(complement(norm, Arg(200))), -20006.2172808981904020931021903081381725L);
+   compare(logpdf(norm, Arg(-40)), -800.9189385332046727417803297364056176399L);
 
    const laplace_distribution<T> lap;
    compare(logcdf(lap, Arg(-1000)), -1000.693147180559945309417232121458176568L);
    compare(logcdf(complement(lap, Arg(1000))), -1000.693147180559945309417232121458176568L);
+   compare(logpdf(lap, Arg(-1000)), -1000.693147180559945309417232121458176568L);
 
-   // cauchy_distribution has no logcdf overload; verify generic fallback for both
+   // cauchy_distribution has no logcdf or logpdf overload; verify generic fallback for both
    // same-type and mixed-type arguments without infinite recursion:
    const cauchy_distribution<T> cauchy;
    compare(logcdf(cauchy, Arg(-1)), -1.386294361119890618834464242916353136151L);
    compare(logcdf(complement(cauchy, Arg(-1))), -0.2876820724517809274392190059938274315035L);
+   compare(logpdf(cauchy, Arg(-1)), -1.837877066409345483560659472811235279723L);
 }
 
 template <class T>
@@ -169,14 +172,17 @@ void test_mixed_args()
 void test_mixed_args_overflow()
 {
    using ThrowPolicy = boost::math::policies::policy<boost::math::policies::overflow_error<boost::math::policies::throw_on_error>>;
-   using QuietPolicy = boost::math::policies::policy<boost::math::policies::overflow_error<boost::math::policies::ignore_error>>;
    const float finf = std::numeric_limits<float>::infinity();
    const double dinf = std::numeric_limits<double>::infinity();
 
-   CHECK_THROW(logcdf(normal_distribution<double, ThrowPolicy>(), -finf), std::overflow_error);
-   CHECK_THROW(logcdf(complement(normal_distribution<double, ThrowPolicy>(), finf)), std::overflow_error);
-   CHECK_EQUAL(logcdf(normal_distribution<double, QuietPolicy>(), -finf), -dinf);
-   CHECK_EQUAL(logcdf(complement(normal_distribution<double, QuietPolicy>(), finf)), -dinf);
+   // The normal distribution returns -infinity whatever the policy, also when a finite x overflows:
+   const normal_distribution<double, ThrowPolicy> norm;
+   CHECK_EQUAL(logcdf(norm, -finf), -dinf);
+   CHECK_EQUAL(logcdf(complement(norm, finf)), -dinf);
+   CHECK_EQUAL(logcdf(norm, -1e200), -dinf);
+   CHECK_EQUAL(logcdf(complement(norm, 1e200)), -dinf);
+   CHECK_EQUAL(logcdf(norm, finf), 0.0);
+   CHECK_EQUAL(logcdf(complement(norm, -finf)), 0.0);
 
    CHECK_THROW(logcdf(laplace_distribution<double, ThrowPolicy>(), -finf), std::overflow_error);
    CHECK_THROW(logcdf(complement(laplace_distribution<double, ThrowPolicy>(), finf)), std::overflow_error);
@@ -189,7 +195,6 @@ int main()
    test_infinite_x<boost::math::extreme_value_distribution, double>();
    test_infinite_x<boost::math::laplace_distribution, double>();
    test_infinite_x<boost::math::logistic_distribution, double>();
-   test_infinite_x<boost::math::normal_distribution, double>();
    // Mixed-argument forwarding regression tests:
    normal_distribution<double> d;
    compare(logcdf(d, -40), -804.6084420137537881666068329186099362001L);

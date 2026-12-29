@@ -110,10 +110,13 @@ BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type coefficient_of_v
 // Next follow overloads of some of the standard accessors with mixed
 // argument types. We just use a typecast to forward on to the "real"
 // implementation with all arguments of the same type.
-// For logcdf, these templates are also the default for distributions
+// For logpdf and logcdf, these templates are also the default for distributions
 // without their own overload, so they forward only when RealType differs
 // from value_type:
 //
+BOOST_MATH_EXPORT template <class Distribution, class RealType>
+BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type logpdf(const Distribution& dist, const RealType& x);
+
 BOOST_MATH_EXPORT template <class Distribution, class RealType>
 BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type logcdf(const Distribution& dist, const RealType& x);
 
@@ -121,6 +124,20 @@ BOOST_MATH_EXPORT template <class Distribution, class RealType>
 BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type logcdf(const complemented2_type<Distribution, RealType>& c);
 
 namespace detail {
+
+template <class Distribution, class RealType>
+BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type logpdf_imp(const Distribution& dist, const RealType& x, const true_type&)
+{
+   BOOST_MATH_STD_USING
+   return log(pdf(dist, x));
+}
+
+template <class Distribution, class RealType>
+BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type logpdf_imp(const Distribution& dist, const RealType& x, const false_type&)
+{
+   typedef typename Distribution::value_type value_type;
+   return logpdf(dist, static_cast<value_type>(x));
+}
 
 template <class Distribution, class RealType>
 BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type logcdf_imp(const Distribution& dist, const RealType& x, const true_type&)
@@ -161,9 +178,8 @@ BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type pdf(const Distri
 BOOST_MATH_EXPORT template <class Distribution, class RealType>
 BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type logpdf(const Distribution& dist, const RealType& x)
 {
-   using std::log;
    typedef typename Distribution::value_type value_type;
-   return log(pdf(dist, static_cast<value_type>(x)));
+   return detail::logpdf_imp(dist, x, is_same<RealType, value_type>());
 }
 BOOST_MATH_EXPORT template <class Distribution, class RealType>
 BOOST_MATH_GPU_ENABLED inline typename Distribution::value_type cdf(const Distribution& dist, const RealType& x)
