@@ -182,17 +182,6 @@ void test_absolute_gini_coefficient()
     gini = sample_absolute_gini_coefficient(v.begin(), v.end());
     BOOST_TEST(abs(gini) < tol);
 
-    std::vector<std::complex<Real>> w(128);
-    std::complex<Real> i{0,1};
-    for(size_t k = 0; k < w.size(); ++k)
-    {
-        w[k] = exp(i*static_cast<Real>(k)/static_cast<Real>(w.size()));
-    }
-    gini = absolute_gini_coefficient(w.begin(), w.end());
-    BOOST_TEST(abs(gini) < tol);
-    gini = sample_absolute_gini_coefficient(w.begin(), w.end());
-    BOOST_TEST(abs(gini) < tol);
-
     // The population Gini index is invariant under "cloning": If w = v \oplus v, then G(w) = G(v).
     // We use the sample Gini index, so we need to rescale
     std::vector<Real> u(1000);

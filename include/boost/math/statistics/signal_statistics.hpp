@@ -31,11 +31,10 @@ auto absolute_gini_coefficient(ForwardIterator first, ForwardIterator last)
     using std::abs;
     using T = typename std::iterator_traits<ForwardIterator>::value_type;
     // Integer data is computed in double:
-    using RealOrComplex = std::conditional_t<std::is_integral<T>::value, double, T>;
-    using Real = decltype(abs(RealOrComplex()));
+    using Real = std::conditional_t<std::is_integral<T>::value, double, T>;
     BOOST_MATH_ASSERT_MSG(first != last && std::next(first) != last, "Computation of the Gini coefficient requires at least two samples.");
 
-    std::sort(first, last,  [](RealOrComplex a, RealOrComplex b) { return abs(b) > abs(a); });
+    std::sort(first, last,  [](Real a, Real b) { return abs(b) > abs(a); });
 
 
     Real i = 1;
@@ -43,7 +42,7 @@ auto absolute_gini_coefficient(ForwardIterator first, ForwardIterator last)
     Real denom = 0;
     for (auto it = first; it != last; ++it)
     {
-        Real tmp = abs(static_cast<RealOrComplex>(*it));
+        Real tmp = abs(static_cast<Real>(*it));
         num += tmp*i;
         denom += tmp;
         ++i;
