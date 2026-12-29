@@ -4,6 +4,7 @@
 // (See accompanying file LICENSE_1_0.txt
 // or copy at http://www.boost.org/LICENSE_1_0.txt)
 
+#include <iomanip>
 #include <iostream>
 #include <cmath>
 #include <boost/math/quadrature/tanh_sinh.hpp>
@@ -29,9 +30,9 @@ int main()
     std::cout << std::setprecision(std::numeric_limits<double>::digits10);
     double tol = sqrt(std::numeric_limits<double>::epsilon());
     // For an integral over a finite domain, use tanh_sinh:
-    tanh_sinh<double> tanh_integrator(tol, 10);
+    tanh_sinh<double> tanh_integrator(10);
     auto f1 = [](double x) { return log(x)*log(1-x); };
-    double Q = tanh_integrator.integrate(f1, (double) 0, (double) 1);
+    double Q = tanh_integrator.integrate(f1, 0.0, 1.0, tol);
     double Q_expected = 2 - pi<double>()*pi<double>()*half<double>()*third<double>();
 
     std::cout << "tanh_sinh quadrature of log(x)log(1-x) gives " << Q << std::endl;

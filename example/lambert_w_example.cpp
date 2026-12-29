@@ -18,7 +18,9 @@
 // For lambert_w function.
 #include <boost/math/special_functions/lambert_w.hpp>
 
+#include <cmath>
 #include <iostream>
+#include <sstream>
 // using std::cout;
 // using std::endl;
 #include <exception>
@@ -51,7 +53,7 @@ std::string show_versions()
   message << "\n  MSVC version " << BOOST_STRINGIZE(_MSC_FULL_VER) << ".";
 #endif
 #ifdef __WIN64
-  mess age << "\n WIN64" << std::endl;
+  message << "\n WIN64" << std::endl;
 #endif // __WIN64
 #ifdef _WIN32
   message << "\n WIN32" << std::endl;
@@ -85,23 +87,25 @@ int main()
     //std::cout << exp(-1) << std::endl; // 0.367879
     //std::cout << std::numeric_limits<double>::epsilon() / 2 << std::endl; // 1.11022e-16
 
-    using namespace boost::math;
+    using boost::math::lambert_w0;
     using boost::math::constants::exp_minus_one;
+    using std::exp;
+    using std::sqrt;
     double x = 1.;
 
-    double W1 = lambert_w(1.);
-    // Note, NOT integer X, for example: lambert_w(1); or will get message like
+    double W1 = lambert_w0(1.);
+    // Note, NOT integer X, for example: lambert_w0(1); or will get message like
     // error C2338: Must be floating-point, not integer type, for example W(1.), not W(1)!
     //
 
-    std::cout << "Lambert W (" << x << ") = " << lambert_w(x) << std::endl; // 0.567143
+    std::cout << "Lambert W (" << x << ") = " << lambert_w0(x) << std::endl; // 0.567143
     // This 'golden ratio' for exponentials is http://mathworld.wolfram.com/OmegaConstant.html
     // since exp[-W(1)] = W(1)
     // A030178    Decimal expansion of LambertW(1): the solution to x*exp(x)
     // = 0.5671432904097838729999686622103555497538157871865125081351310792230457930866
       // http://oeis.org/A030178
 
-    double expplogone = exp(-lambert_w(1.));
+    double expplogone = exp(-lambert_w0(1.));
     if (expplogone != W1)
     {
       std::cout << expplogone << " " << W1 << std::endl; //
@@ -111,12 +115,12 @@ int main()
 //[lambert_w_example_1
 
     x = 0.01;
-    std::cout << "Lambert W (" << x << ") = " << lambert_w(x) << std::endl; // 0.00990147
+    std::cout << "Lambert W (" << x << ") = " << lambert_w0(x) << std::endl; // 0.00990147
 //] [/lambert_w_example_1]
     x = -0.01;
-    std::cout << "Lambert W (" << x << ") = " << lambert_w(x) << std::endl; // -0.0101015
+    std::cout << "Lambert W (" << x << ") = " << lambert_w0(x) << std::endl; // -0.0101015
     x = -0.1;
-    std::cout << "Lambert W (" << x << ") = " << lambert_w(x) << std::endl; //
+    std::cout << "Lambert W (" << x << ") = " << lambert_w0(x) << std::endl; //
     /**/
 
     for (double xd = 1.; xd < 1e20; xd *= 10)
@@ -135,47 +139,47 @@ int main()
 
       // 1e19 40.058769161984308
       //      40.05876916198431163898797971203180915622644925765346546858291325452428038208071849105889199253335063
-      std::cout << "Lambert W (" << xd << ") = " << lambert_w(xd) << std::endl; //
+      std::cout << "Lambert W (" << xd << ") = " << lambert_w0(xd) << std::endl; //
    }
     //
     // Test near singularity.
 
   // http://www.wolframalpha.com/input/?i=N%5Blambert_w%5B-0.367879%5D,17%5D test value N[lambert_w[-0.367879],17]
   //  -0.367879441171442321595523770161460867445811131031767834
-    x = -0.367879; // < -exp(1) = -0.367879
-    std::cout << "Lambert W (" << x << ") = " << lambert_w(x) << std::endl; // Lambert W (-0.36787900000000001) = -0.99845210378080340
+    x = -0.367879; // Just above -1/e.
+    std::cout << "Lambert W (" << x << ") = " << lambert_w0(x) << std::endl; // Lambert W (-0.36787900000000001) = -0.99845210378080340
     //  -0.99845210378080340
     //  -0.99845210378072726  N[lambert_w[-0.367879],17] wolfram  so very close.
 
     x = -0.3678794; // expect -0.99952696660756813
-    std::cout << "Lambert W (" << x << ") = " << lambert_w(x) << std::endl; // 0.0
+    std::cout << "Lambert W (" << x << ") = " << lambert_w0(x) << std::endl; // 0.0
     x = -0.36787944; // expect -0.99992019848408340
-    std::cout << "Lambert W (" << x << ") = " << lambert_w(x) << std::endl; // 0.0
+    std::cout << "Lambert W (" << x << ") = " << lambert_w0(x) << std::endl; // 0.0
     x = -0.367879441; // -0.99996947070054883
-    std::cout << "Lambert W (" << x << ") = " << lambert_w(x) << std::endl; // 0.0
+    std::cout << "Lambert W (" << x << ") = " << lambert_w0(x) << std::endl; // 0.0
     x = -0.36787944117; // -0.99999719977527159
-    std::cout << "Lambert W (" << x << ") = " << lambert_w(x) << std::endl; // 0.0
+    std::cout << "Lambert W (" << x << ") = " << lambert_w0(x) << std::endl; // 0.0
     x = -0.367879441171; // -0.99999844928821992
-    std::cout << "Lambert W (" << x << ") = " << lambert_w(x) << std::endl; // 0.0
+    std::cout << "Lambert W (" << x << ") = " << lambert_w0(x) << std::endl; // 0.0
 
     x = -exp_minus_one<double>() + std::numeric_limits<double>::epsilon();
     //  Lambert W (-0.36787944117144211)       = -0.99999996349975895
     // N[lambert_w[-0.36787944117144211],17] == -0.99999996608315303
-    std::cout << "Lambert W (" << x << ") = " << lambert_w(x) << std::endl; // 0.0
+    std::cout << "Lambert W (" << x << ") = " << lambert_w0(x) << std::endl; // 0.0
     std::cout << " 1 - sqrt(eps) = " << static_cast<double>(1) - sqrt(std::numeric_limits<double>::epsilon()) << std::endl;
     x = -exp_minus_one<double>();
     // N[lambert_w[-0.36787944117144233],17] == -1.000000000000000 + 6.7595465843924897*10^-9i
-    std::cout << "Lambert W (" << x << ") = " << lambert_w(x) << std::endl; // 0.0
+    std::cout << "Lambert W (" << x << ") = " << lambert_w0(x) << std::endl; // 0.0
     // At Singularity - 0.36787944117144233 == -0.36787944117144233 returned - 1.0000000000000000
     // Lambert W(-0.36787944117144233) = -1.0000000000000000
 
 
     x = (std::numeric_limits<double>::max)()/4;
-    std::cout << "Lambert W (" << x << ") = " << lambert_w(x) << std::endl; // OK  702.023799146706
+    std::cout << "Lambert W (" << x << ") = " << lambert_w0(x) << std::endl; // OK  702.023799146706
     x = (std::numeric_limits<double>::max)()/2;
-   std::cout << "Lambert W (" << x << ") = " << lambert_w(x) << std::endl; //
+   std::cout << "Lambert W (" << x << ") = " << lambert_w0(x) << std::endl; //
     x = (std::numeric_limits<double>::max)();
-    std::cout << "Lambert W (" << x << ") = " << lambert_w(x) << std::endl; //
+    std::cout << "Lambert W (" << x << ") = " << lambert_w0(x) << std::endl; //
     // Error in function boost::math::log1p<double>(double): numeric overflow
     /* */
 
