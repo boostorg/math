@@ -68,6 +68,12 @@ inline void add_expected_result(
    re += "(?:";
    re += group_name;
    re += ")";
+   //
+   // Callers, Boost.Multiprecision among them, may still write the Perl flag (?i),
+   // which ECMAScript rejects. Matching already ignores case, so drop it:
+   //
+   for(std::string::size_type pos = re.find("(?i)"); pos != std::string::npos; pos = re.find("(?i)", pos))
+      re.erase(pos, 4);
    get_expected_data().push_back(
       std::make_pair(std::regex(re, std::regex::ECMAScript | std::regex::icase), 
          std::make_pair(max_peek_error, max_mean_error)));
