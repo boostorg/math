@@ -25,6 +25,7 @@ expected value.
 * Discuss a new function, a new algorithm, or a large refactor in an issue first.
 * Branch from `develop` and open the pull request against `develop`, never `master`.
 * Make one logical change per pull request, and leave unrelated code alone.
+* Exhort your AI to _extreme_ brevity.
 
 ## Numerical rules
 
