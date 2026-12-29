@@ -126,7 +126,8 @@ void test_zero_coefficients()
         // I could check the condition number here, but this is fine right?
         CHECK_ULP_CLOSE(r[0], roots[0], 340);
         CHECK_ULP_CLOSE(r[1], roots[1], 440);
-        CHECK_ULP_CLOSE(r[2], roots[2], 240);
+        // Rounding the coefficients to 113 bits already moves one of these roots by 215 ulps:
+        CHECK_ULP_CLOSE(r[2], roots[2], 300);
         CHECK_ULP_CLOSE(r[3], roots[3], 160);
     }
 }
