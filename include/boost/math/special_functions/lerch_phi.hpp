@@ -444,6 +444,8 @@ struct lerch_impl
             if (tail_scale > T(0.0) && abs(inv_z_pow) * tail_scale <= small * shift_abs)
             {
                a_red = cd(a.real() - n_steps, a.imag());
+               // the main term has the factor z^(-n_steps), and not the power reached by the steps made so far
+               inv_z_pow = exp(-n_steps * lp_log(z));
                break;
             }
          }
