@@ -214,10 +214,10 @@ struct pow_expr
         BOOST_MATH_STD_USING
         return r * pow(l, r - static_cast<RealType>(1.0));
     };
-    static const inner_t right_derivative(const inner_t &l, const inner_t &r, const inner_t & /*v*/)
+    static const inner_t right_derivative(const inner_t &l, const inner_t & /*r*/, const inner_t &v)
     {
         BOOST_MATH_STD_USING
-        return pow(l, r) * log(l);
+        return v * log(l);
     };
 };
 

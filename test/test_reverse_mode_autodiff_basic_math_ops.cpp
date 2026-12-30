@@ -515,6 +515,7 @@ struct counted
     friend counted operator+(counted a, counted b) { return a.v + b.v; }
     friend counted operator*(counted a, counted b) { return a.v * b.v; }
     friend counted operator/(counted a, counted b) { return a.v / b.v; }
+    friend counted operator-(counted a, counted b) { return a.v - b.v; }
     friend counted operator-(counted a) { return -a.v; }
     friend bool    operator==(counted a, counted b) { return a.v == b.v; }
     friend counted exp(counted a) { ++calls; return std::exp(a.v); }
@@ -545,6 +546,7 @@ void values_are_computed_once()
     CHECK_EQUAL(count_calls([](const auto &x, const auto &y) { return sin(exp(x) * y); }), 1);
     CHECK_EQUAL(count_calls([](const auto &x, const auto &y) { return exp(x) * sqrt(exp(y) + x); }), 3);
     CHECK_EQUAL(count_calls([](const auto &x, const auto &y) { return sin(pow(counted(2), x * y)) / sqrt(y); }), 2);
+    CHECK_EQUAL(count_calls([](const auto &x, const auto &y) { return pow(x, y); }), 2);
     CHECK_EQUAL(first_order_nodes([](const auto &x, const auto &) { return exp(x); }), std::ptrdiff_t(2));
 }
 
