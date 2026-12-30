@@ -1,0 +1,34 @@
+# Copyright 2026 Matt Borland
+# Distributed under the Boost Software License, Version 1.0.
+# (See accompanying file LICENSE_1_0.txt or copy at http://boost.org/LICENSE_1_0.txt)
+#
+# Runs the Boost.Multiprecision CI against every commit pushed to master, so a change here that
+# breaks multiprecision shows up on the commit that caused it. The jobs are defined in the
+# multiprecision repository, and its master branch is the one tested.
+#
+# The ref after the @ cannot be an expression, and a ref whose workflow lacks workflow_call fails
+# the whole run at startup, so each branch has its own file: see multiprecision_develop.yml.
+
+name: Multiprecision (master)
+on:
+  push:
+    branches:
+      - master
+
+# A new push cancels the older runs of this workflow:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The called jobs only read public repositories
+permissions:
+  contents: read
+
+jobs:
+  multiprecision:
+    # Not in forks: the math commit is fetched from boostorg/math
+    if: github.repository == 'boostorg/math'
+    uses: boostorg/multiprecision/.github/workflows/multiprecision.yml@master
+    with:
+      math_ref: ${{ github.sha }}
+      multiprecision_ref: master
