@@ -81,3 +81,6 @@ body:
         - label: I ran the reproducer myself, and it gives the actual result shown above.
           required: true
         - label: If the inputs are astronomically large, I found the problem in applied practice.
+          required: true
+        - label: If an accuracy problem, I have stated the error as a multiple of the appropriate condition number.
+          required: true
