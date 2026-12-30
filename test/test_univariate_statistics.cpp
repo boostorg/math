@@ -559,6 +559,20 @@ void test_median(ExecutionPolicy&& exec)
     BOOST_TEST_EQ(m, 2);
 }
 
+template<class Z, class ExecutionPolicy>
+void test_integer_median_absolute_deviation(ExecutionPolicy&& exec)
+{
+    using boost::math::statistics::median_absolute_deviation;
+    std::vector<Z> v{1, 2, 3, 4, 100};
+    static_assert(std::is_same<decltype(median_absolute_deviation(exec, v)), Z>::value, "Integer data gives an integer.");
+    BOOST_TEST_EQ(median_absolute_deviation(exec, v), Z(1));
+    // Both the median, 5/2, and the median of the deviations, 3/2, truncate:
+    v = {6, 1, 4, 1};
+    BOOST_TEST_EQ(median_absolute_deviation(exec, v.begin(), v.end()), Z(1));
+    // An explicit center of zero is not mistaken for the default:
+    BOOST_TEST_EQ(median_absolute_deviation(exec, v, 0), Z(2));
+}
+
 template<class Real, class ExecutionPolicy>
 void test_median_absolute_deviation(ExecutionPolicy&& exec)
 {
@@ -1087,6 +1101,10 @@ int main()
     test_median_absolute_deviation<long double>(std::execution::par);
     test_median_absolute_deviation<cpp_bin_float_50>(std::execution::seq);
     test_median_absolute_deviation<cpp_bin_float_50>(std::execution::par);
+    test_integer_median_absolute_deviation<int>(std::execution::seq);
+    test_integer_median_absolute_deviation<int>(std::execution::par);
+    test_integer_median_absolute_deviation<unsigned>(std::execution::seq);
+    test_integer_median_absolute_deviation<unsigned>(std::execution::par);
 
     test_gini_coefficient<float>(std::execution::seq);
     test_gini_coefficient<float>(std::execution::par);

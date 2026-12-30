@@ -330,6 +330,8 @@ use the following:
     double mu = boost::math::statistics::mean(v);
     double mad = boost::math::statistics::median_absolute_deviation(v, mu);
 
+For integer data the result is an integer: the center, and the mean of two middle elements, are truncated.
+
 /Nota bene:/ The input vector is modified.
 Again the vector is passed into a call to [@https://en.cppreference.com/w/cpp/algorithm/nth_element `nth_element`].
 

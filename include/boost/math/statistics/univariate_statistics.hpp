@@ -34,6 +34,10 @@ using is_sortable_iterator = std::integral_constant<bool,
     std::is_assignable<typename std::iterator_traits<ForwardIterator>::reference,
                        typename std::iterator_traits<ForwardIterator>::value_type>::value>;
 
+// Integers have no NaN to mark the default center of median_absolute_deviation, so they take it as a double:
+template<typename T>
+using center_t = typename std::conditional<std::is_integral<T>::value, double, T>::type;
+
 }} BOOST_MATH_NAMESPACE_END // namespace boost::math::statistics::detail
 
 #ifdef BOOST_MATH_EXEC_COMPATIBLE
@@ -536,50 +540,47 @@ inline auto sample_gini_coefficient(RandomAccessContainer & v)
 
 BOOST_MATH_EXPORT template<class ExecutionPolicy, class RandomAccessIterator>
 auto median_absolute_deviation(ExecutionPolicy&& exec, RandomAccessIterator first, RandomAccessIterator last,
-    typename std::iterator_traits<RandomAccessIterator>::value_type center=std::numeric_limits<typename std::iterator_traits<RandomAccessIterator>::value_type>::quiet_NaN())
+    detail::center_t<typename std::iterator_traits<RandomAccessIterator>::value_type> center=std::numeric_limits<detail::center_t<typename std::iterator_traits<RandomAccessIterator>::value_type>>::quiet_NaN())
 {
-    using std::abs;
-    using Real = typename std::iterator_traits<RandomAccessIterator>::value_type;
     using std::isnan;
-    if (isnan(center))
-    {
-        center = BOOST_MATH_NAMESPACE::statistics::median(exec, first, last);
-    }
+    using T = typename std::iterator_traits<RandomAccessIterator>::value_type;
     const auto num_elems = std::distance(first, last);
     BOOST_MATH_ASSERT_MSG(num_elems > 0, "The median of a zero-length vector is undefined.");
-    auto comparator = [&center](Real a, Real b) { return abs(a-center) < abs(b-center);};
+    const T c = isnan(center) ? static_cast<T>(BOOST_MATH_NAMESPACE::statistics::median(exec, first, last)) : static_cast<T>(center);
+    auto deviation = [&c](const T& x) { return static_cast<T>(x > c ? x - c : c - x); };
+    auto comparator = [&deviation](const T& a, const T& b) { return deviation(a) < deviation(b); };
     if (num_elems & 1)
     {
         auto middle = first + (num_elems - 1)/2;
         std::nth_element(exec, first, middle, last, comparator);
-        return abs(*middle-center);
+        return deviation(*middle);
     }
     else
     {
         auto middle = first + num_elems/2 - 1;
         std::nth_element(exec, first, middle, last, comparator);
         std::nth_element(exec, middle, middle+1, last, comparator);
-        return (abs(*middle-center) + abs(*(middle+1)-center))/abs(static_cast<Real>(2));
+        return static_cast<T>((deviation(*middle) + deviation(*(middle+1)))/2);
     }
 }
 
 BOOST_MATH_EXPORT template<class ExecutionPolicy, class RandomAccessContainer>
 inline auto median_absolute_deviation(ExecutionPolicy&& exec, RandomAccessContainer & v,
-    typename RandomAccessContainer::value_type center=std::numeric_limits<typename RandomAccessContainer::value_type>::quiet_NaN())
+    detail::center_t<typename RandomAccessContainer::value_type> center=std::numeric_limits<detail::center_t<typename RandomAccessContainer::value_type>>::quiet_NaN())
 {
     return median_absolute_deviation(exec, std::begin(v), std::end(v), center);
 }
 
 BOOST_MATH_EXPORT template<class RandomAccessIterator>
 inline auto median_absolute_deviation(RandomAccessIterator first, RandomAccessIterator last,
-    typename RandomAccessIterator::value_type center=std::numeric_limits<typename RandomAccessIterator::value_type>::quiet_NaN())
+    detail::center_t<typename std::iterator_traits<RandomAccessIterator>::value_type> center=std::numeric_limits<detail::center_t<typename std::iterator_traits<RandomAccessIterator>::value_type>>::quiet_NaN())
 {
     return median_absolute_deviation(std::execution::seq, first, last, center);
 }
 
 BOOST_MATH_EXPORT template<class RandomAccessContainer>
 inline auto median_absolute_deviation(RandomAccessContainer & v,
-    typename RandomAccessContainer::value_type center=std::numeric_limits<typename RandomAccessContainer::value_type>::quiet_NaN())
+    detail::center_t<typename RandomAccessContainer::value_type> center=std::numeric_limits<detail::center_t<typename RandomAccessContainer::value_type>>::quiet_NaN())
 {
     return median_absolute_deviation(std::execution::seq, std::begin(v), std::end(v), center);
 }
@@ -1081,37 +1082,35 @@ inline Real sample_gini_coefficient(RandomAccessContainer& c)
     return sample_gini_coefficient(std::begin(c), std::end(c));
 }
 
-BOOST_MATH_EXPORT template<class RandomAccessIterator, typename Real = typename std::iterator_traits<RandomAccessIterator>::value_type>
-Real median_absolute_deviation(RandomAccessIterator first, RandomAccessIterator last,
-    typename std::iterator_traits<RandomAccessIterator>::value_type center=std::numeric_limits<typename std::iterator_traits<RandomAccessIterator>::value_type>::quiet_NaN())
+BOOST_MATH_EXPORT template<class RandomAccessIterator>
+auto median_absolute_deviation(RandomAccessIterator first, RandomAccessIterator last,
+    detail::center_t<typename std::iterator_traits<RandomAccessIterator>::value_type> center=std::numeric_limits<detail::center_t<typename std::iterator_traits<RandomAccessIterator>::value_type>>::quiet_NaN())
 {
-    using std::abs;
     using std::isnan;
-    if (isnan(center))
-    {
-        center = BOOST_MATH_NAMESPACE::statistics::median(first, last);
-    }
+    using T = typename std::iterator_traits<RandomAccessIterator>::value_type;
     const auto num_elems = std::distance(first, last);
     BOOST_MATH_ASSERT_MSG(num_elems > 0, "The median of a zero-length vector is undefined.");
-    auto comparator = [&center](Real a, Real b) { return abs(a-center) < abs(b-center);};
+    const T c = isnan(center) ? static_cast<T>(BOOST_MATH_NAMESPACE::statistics::median(first, last)) : static_cast<T>(center);
+    auto deviation = [&c](const T& x) { return static_cast<T>(x > c ? x - c : c - x); };
+    auto comparator = [&deviation](const T& a, const T& b) { return deviation(a) < deviation(b); };
     if (num_elems & 1)
     {
         auto middle = first + (num_elems - 1)/2;
         std::nth_element(first, middle, last, comparator);
-        return abs(*middle-center);
+        return deviation(*middle);
     }
     else
     {
         auto middle = first + num_elems/2 - 1;
         std::nth_element(first, middle, last, comparator);
         std::nth_element(middle, middle+1, last, comparator);
-        return (abs(*middle-center) + abs(*(middle+1)-center))/abs(static_cast<Real>(2));
+        return static_cast<T>((deviation(*middle) + deviation(*(middle+1)))/2);
     }
 }
 
-BOOST_MATH_EXPORT template<class RandomAccessContainer, typename Real = typename RandomAccessContainer::value_type>
-inline Real median_absolute_deviation(RandomAccessContainer& c,
-    typename RandomAccessContainer::value_type center=std::numeric_limits<typename RandomAccessContainer::value_type>::quiet_NaN())
+BOOST_MATH_EXPORT template<class RandomAccessContainer>
+inline auto median_absolute_deviation(RandomAccessContainer& c,
+    detail::center_t<typename RandomAccessContainer::value_type> center=std::numeric_limits<detail::center_t<typename RandomAccessContainer::value_type>>::quiet_NaN())
 {
     return median_absolute_deviation(std::begin(c), std::end(c), center);
 }

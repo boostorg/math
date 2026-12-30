@@ -68,24 +68,22 @@ These routines are usable in float, double, long double, and Boost.Multiprecisio
 The Gini coefficient, first used to measure wealth inequality, is also one of the best measures of the sparsity of an expansion in a basis.
 A sparse expansion has most of its norm concentrated in just a few coefficients, making the connection with wealth inequality obvious.
 See [@https://arxiv.org/pdf/0811.4706.pdf Hurley and Rickard] for details.
-However, for measuring sparsity, the phase of the numbers is irrelevant, so we provide the `absolute_gini_coefficient`:
+However, for measuring sparsity, the sign of the numbers is irrelevant, so we provide the `absolute_gini_coefficient`:
 
     using boost::math::statistics::sample_absolute_gini_coefficient;
     using boost::math::statistics::absolute_gini_coefficient;
-    std::vector<std::complex<double>> v{{0,1}, {0,0}, {0,0}, {0,0}};
+    std::vector<double> v{-1, 0, 0, 0};
     double abs_gini = sample_absolute_gini_coefficient(v);
     // now abs_gini = 1; maximally unequal
 
-    std::vector<std::complex<double>> w{{0,1}, {1,0}, {0,-1}, {-1,0}};
-    abs_gini = absolute_gini_coefficient(w);
-    // now abs_gini = 0; every element of the vector has equal magnitude
-
     std::vector<double> u{-1, 1, -1};
     abs_gini = absolute_gini_coefficient(u);
-    // now abs_gini = 0
+    // now abs_gini = 0; every element of the vector has equal magnitude
     // Alternative call useful for computing over subset of the input:
     abs_gini = absolute_gini_coefficient(u.begin(), u.begin() + 1);
 
+Complex data is not supported.
+If the input is an integral type, the output is a double precision float.
 
 The sample Gini coefficient returns unity for a vector which has only one nonzero coefficient.
 The population Gini coefficient of a vector with one non-zero element is dependent on the length of the input.

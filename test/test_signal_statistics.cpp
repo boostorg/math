@@ -96,6 +96,16 @@ void test_hoyer_sparsity()
 }
 
 template<class Z>
+void test_integer_absolute_gini_coefficient()
+{
+    using std::abs;
+    std::vector<Z> v{1, 0, 0};
+    double tol = 5*std::numeric_limits<double>::epsilon();
+    BOOST_TEST(abs(boost::math::statistics::absolute_gini_coefficient(v) - 2.0/3.0) < tol);
+    BOOST_TEST(abs(boost::math::statistics::sample_absolute_gini_coefficient(v) - 1.0) < tol);
+}
+
+template<class Z>
 void test_integer_hoyer_sparsity()
 {
     using std::sqrt;
@@ -170,17 +180,6 @@ void test_absolute_gini_coefficient()
     gini = absolute_gini_coefficient(v.begin(), v.end());
     BOOST_TEST(abs(gini) < tol);
     gini = sample_absolute_gini_coefficient(v.begin(), v.end());
-    BOOST_TEST(abs(gini) < tol);
-
-    std::vector<std::complex<Real>> w(128);
-    std::complex<Real> i{0,1};
-    for(size_t k = 0; k < w.size(); ++k)
-    {
-        w[k] = exp(i*static_cast<Real>(k)/static_cast<Real>(w.size()));
-    }
-    gini = absolute_gini_coefficient(w.begin(), w.end());
-    BOOST_TEST(abs(gini) < tol);
-    gini = sample_absolute_gini_coefficient(w.begin(), w.end());
     BOOST_TEST(abs(gini) < tol);
 
     // The population Gini index is invariant under "cloning": If w = v \oplus v, then G(w) = G(v).
@@ -341,6 +340,8 @@ int main()
     test_absolute_gini_coefficient<float>();
     test_absolute_gini_coefficient<double>();
     test_absolute_gini_coefficient<long double>();
+    test_integer_absolute_gini_coefficient<int>();
+    test_integer_absolute_gini_coefficient<unsigned>();
 
     test_hoyer_sparsity<float>();
     test_hoyer_sparsity<double>();
