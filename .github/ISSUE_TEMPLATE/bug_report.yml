@@ -47,6 +47,8 @@ body:
       placeholder: |
         Actual: 0.03648997397857645
         Expected: 0.03648997397857652 (mpmath, 50 digits)
+        Relative condition number of function evaluation: 1e6
+        Error as multiple of the relative condition number: 1e-3
     validations:
       required: true
   - type: input
