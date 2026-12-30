@@ -199,8 +199,8 @@ struct abstract_binary_expression
         constexpr size_t num_lhs_args = detail::count_rvars<LHS, DerivativeOrder>;
         constexpr size_t num_rhs_args = detail::count_rvars<RHS, DerivativeOrder>;
 
-        propagate_lhs<num_lhs_args, arg_index>(node, detail::unrecorded<inner_t>::chain_product(adj, partial_l));
-        propagate_rhs<num_rhs_args, arg_index + num_lhs_args>(node, detail::unrecorded<inner_t>::chain_product(adj, partial_r));
+        propagate_lhs<num_lhs_args, arg_index>(node, adj * partial_l);
+        propagate_rhs<num_rhs_args, arg_index + num_lhs_args>(node, adj * partial_r);
     }
 
 private:
@@ -264,7 +264,7 @@ struct abstract_unary_expression
         inner_t v           = evaluate();
         inner_t partial_arg = ConcreteUnaryOperation::derivative(argv, v, constant);
 
-        arg.template propagatex<arg_index>(node, detail::unrecorded<inner_t>::chain_product(adj, partial_arg));
+        arg.template propagatex<arg_index>(node, adj * partial_arg);
     }
 };
 
