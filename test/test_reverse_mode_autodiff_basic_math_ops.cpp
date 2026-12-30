@@ -447,8 +447,29 @@ struct user_exp_expr : public abstract_unary_expression<T, N, ARG, user_exp_expr
     }
     static const inner_t derivative(const inner_t &, const inner_t &v, const T &) { return v; }
 };
+template<typename T, size_t N, typename ARG>
+struct user_scaled_exp_expr : public abstract_unary_expression<T, N, ARG, user_scaled_exp_expr<T, N, ARG>>,
+                              public reusable_operation
+{
+    using inner_t = rvar_t<T, N - 1>;
+    user_scaled_exp_expr(const expression<T, N, ARG> &arg, const T &scale)
+        : abstract_unary_expression<T, N, ARG, user_scaled_exp_expr<T, N, ARG>>(arg, scale)
+    {}
+    inner_t evaluate() const
+    {
+        using std::exp;
+        return exp(this->constant * this->arg.evaluate());
+    }
+    static const inner_t derivative(const inner_t &, const inner_t &v, const T &scale) { return scale * v; }
+};
+template<typename T, size_t N, typename ARG>
+user_scaled_exp_expr<T, N, ARG> scaled_exp(const expression<T, N, ARG> &arg, const T &scale)
+{
+    return user_scaled_exp_expr<T, N, ARG>(arg, scale);
+}
 template<typename T, size_t N, typename LHS, typename RHS>
-struct user_div_expr : public abstract_binary_expression<T, N, LHS, RHS, user_div_expr<T, N, LHS, RHS>>
+struct user_div_expr : public abstract_binary_expression<T, N, LHS, RHS, user_div_expr<T, N, LHS, RHS>>,
+                       public reusable_operation
 {
     using inner_t = rvar_t<T, N - 1>;
     user_div_expr(const expression<T, N, LHS> &l, const expression<T, N, RHS> &r)
@@ -458,6 +479,11 @@ struct user_div_expr : public abstract_binary_expression<T, N, LHS, RHS, user_di
     static const inner_t left_derivative(const inner_t &, const inner_t &r, const inner_t &) { return T(1) / r; }
     static const inner_t right_derivative(const inner_t &, const inner_t &r, const inner_t &v) { return -v / r; }
 };
+template<typename T, size_t N, typename LHS, typename RHS>
+user_div_expr<T, N, LHS, RHS> user_div(const expression<T, N, LHS> &l, const expression<T, N, RHS> &r)
+{
+    return user_div_expr<T, N, LHS, RHS>(l, r);
+}
 // An operand without variables, which needs no propagatex.
 template<typename T, size_t N>
 struct user_constant : public expression<T, N, user_constant<T, N>>
@@ -500,6 +526,9 @@ void user_defined_expressions()
     rvar<T, 2> n = exp(user_exp_expr<T, 2, rvar<T, 2>>(x)) * user_constant<T, 2>();
     CHECK_ULP_CLOSE(T(3 * exp(exp(T(1.5)))), n.item(), 5);
     CHECK_ULP_CLOSE(T(3 * exp(exp(T(1.5))) * exp(T(1.5))), grad(n, &x)[0].item(), 10);
+    rvar<T, 2> s  = scaled_exp(x, T(-2));
+    CHECK_ULP_CLOSE(T(exp(T(-3))), s.item(), 5);
+    CHECK_ULP_CLOSE(T(4 * exp(T(-3))), hess(s, &x)[0][0], 10);
     rvar<T, 2> t  = twice(exp(x) * y);
     const auto ht = hess(t, &x, &y);
     CHECK_ULP_CLOSE(T(2 * exp(T(1.5)) * T(0.75)), ht[0][0], 10);
@@ -523,7 +552,8 @@ struct counted
     friend counted pow(counted a, counted b) { ++calls; return std::pow(a.v, b.v); }
     friend counted log(counted a) { return std::log(a.v); }
     friend counted sin(counted a) { return std::sin(a.v); }
-    friend counted cos(counted a) { return std::cos(a.v); }
+    friend counted cos(counted a) { ++calls; return std::cos(a.v); }
+    friend counted tan(counted a) { ++calls; return std::tan(a.v); }
 };
 int counted::calls = 0;
 
@@ -543,10 +573,13 @@ void values_are_computed_once()
 {
     CHECK_EQUAL(count_calls([](const auto &x, const auto &) { return exp(x); }), 1);
     CHECK_EQUAL(count_calls([](const auto &x, const auto &) { return exp(exp(exp(x))); }), 3);
-    CHECK_EQUAL(count_calls([](const auto &x, const auto &y) { return sin(exp(x) * y); }), 1);
+    CHECK_EQUAL(count_calls([](const auto &x, const auto &y) { return sin(exp(x) * y); }), 2);
     CHECK_EQUAL(count_calls([](const auto &x, const auto &y) { return exp(x) * sqrt(exp(y) + x); }), 3);
-    CHECK_EQUAL(count_calls([](const auto &x, const auto &y) { return sin(pow(counted(2), x * y)) / sqrt(y); }), 2);
+    CHECK_EQUAL(count_calls([](const auto &x, const auto &y) { return sin(pow(counted(2), x * y)) / sqrt(y); }), 3);
     CHECK_EQUAL(count_calls([](const auto &x, const auto &y) { return pow(x, y); }), 2);
+    CHECK_EQUAL(count_calls([](const auto &x, const auto &) { return tan(x); }), 1);
+    CHECK_EQUAL(count_calls([](const auto &x, const auto &) { return scaled_exp(scaled_exp(scaled_exp(x, counted(-1)), counted(-1)), counted(-1)); }), 3);
+    CHECK_EQUAL(count_calls([](const auto &x, const auto &y) { return user_div(exp(x), exp(y)); }), 2);
     CHECK_EQUAL(first_order_nodes([](const auto &x, const auto &) { return exp(x); }), std::ptrdiff_t(2));
 }
 
@@ -570,11 +603,14 @@ void derivatives_from_the_value()
     using std::log;
     using std::pow;
     using std::sqrt;
+    using std::tan;
     const T x = T(0.375);
     check_derivatives<T>([](const auto &a) { return exp(a); }, x, exp(x), exp(x));
     check_derivatives<T>([](const auto &a) { return sqrt(a); }, x, 1 / (2 * sqrt(x)), -1 / (4 * x * sqrt(x)));
     check_derivatives<T>([](const auto &a) { return pow(T(5), a); }, x, pow(T(5), x) * log(T(5)),
                          pow(T(5), x) * log(T(5)) * log(T(5)));
+    const T t = tan(x);
+    check_derivatives<T>([](const auto &a) { return tan(a); }, x, 1 + t * t, 2 * t * (1 + t * t));
     const T half_root_pi = boost::math::constants::root_pi<T>() / 2;
     const T p            = boost::math::erf_inv(x);
     const T dp           = half_root_pi * exp(p * p);

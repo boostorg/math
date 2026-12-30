@@ -38,13 +38,13 @@ struct abstract_unary_expression;
 template<typename RealType, size_t DerivativeOrder>
 class gradient_node; // forward declaration for tape
 
+// Base of an operation whose value depends on nothing but its operands, and which can be constructed from others.
+struct reusable_operation
+{};
+
 namespace detail {
 template<typename T>
 struct unrecorded;
-
-// Base of the operations of this library: they can be rebuilt on operands whose values are known.
-struct library_operation
-{};
 
 template<typename...>
 using void_t = void;
@@ -271,18 +271,18 @@ struct abstract_unary_expression
 namespace detail {
 // An operand whose value is known.
 template<typename RealType, size_t DerivativeOrder>
-struct evaluated : public expression<RealType, DerivativeOrder, evaluated<RealType, DerivativeOrder>>
+struct known_operand : public expression<RealType, DerivativeOrder, known_operand<RealType, DerivativeOrder>>
 {
     const rvar_t<RealType, DerivativeOrder - 1> &value;
-    explicit evaluated(const rvar_t<RealType, DerivativeOrder - 1> &v) : value(v) {}
+    explicit known_operand(const rvar_t<RealType, DerivativeOrder - 1> &v) : value(v) {}
     const rvar_t<RealType, DerivativeOrder - 1> &evaluate() const { return value; }
 };
 
 template<typename T, size_t N, typename>
-using evaluated_t = evaluated<T, N>;
+using known_operand_t = known_operand<T, N>;
 
-// The value of the expression e, from its operands' values if the operation is one of this library.
-template<typename Operation, bool = std::is_base_of<library_operation, Operation>::value>
+// The value of the expression e, from its operands' values if the operation is reusable.
+template<typename Operation, bool = std::is_base_of<reusable_operation, Operation>::value>
 struct value_of
 {
     template<typename E, typename... Operands>
@@ -291,7 +291,7 @@ struct value_of
 template<template<typename, size_t, typename...> class Operation, typename T, size_t N, typename... Args>
 struct value_of<Operation<T, N, Args...>, true>
 {
-    using on_values = Operation<T, N, evaluated_t<T, N, Args>...>;
+    using on_values = Operation<T, N, known_operand_t<T, N, Args>...>;
     template<typename E, typename... Operands>
     static auto get(const E &, const Operands &...operands) { return on_values(operands...).evaluate(); }
 };
@@ -317,7 +317,7 @@ struct evaluation<abstract_unary_expression<RealType, DerivativeOrder, ARG, Oper
     using inner_t = typename E::inner_t;
     const evaluation<ARG> arg;
     const inner_t         value;
-    explicit evaluation(const E &e) : arg(e.arg), value(value_of<Operation>::get(e, evaluated<RealType, DerivativeOrder>(arg.value), e.constant)) {}
+    explicit evaluation(const E &e) : arg(e.arg), value(value_of<Operation>::get(e, known_operand<RealType, DerivativeOrder>(arg.value), e.constant)) {}
     template<size_t arg_index, typename Node>
     void propagate(const E &e, Node *node, const inner_t &adj) const
     {
@@ -333,7 +333,7 @@ struct evaluation<abstract_binary_expression<RealType, DerivativeOrder, LHS, RHS
     const evaluation<LHS> lhs;
     const evaluation<RHS> rhs;
     const inner_t         value;
-    using leaf = evaluated<RealType, DerivativeOrder>;
+    using leaf = known_operand<RealType, DerivativeOrder>;
     explicit evaluation(const E &e)
         : lhs(e.lhs), rhs(e.rhs), value(value_of<Operation>::get(e, leaf(lhs.value), leaf(rhs.value)))
     {}

@@ -24,7 +24,7 @@ namespace differentiation {
 namespace reverse_mode {
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct fabs_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, fabs_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief
     * |x|
@@ -58,7 +58,7 @@ struct fabs_expr : public abstract_unary_expression<RealType, DerivativeOrder, A
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct ceil_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, ceil_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief ceil(1.11) = 2.0
     *
@@ -91,7 +91,7 @@ struct ceil_expr : public abstract_unary_expression<RealType, DerivativeOrder, A
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct floor_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, floor_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief floor(1.11) = 1.0, floor(-1.11) = 2
     *
@@ -125,7 +125,7 @@ struct floor_expr : public abstract_unary_expression<RealType, DerivativeOrder, 
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct trunc_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, trunc_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief trunc(1.11) = 1.0, trunc(-1.11) = -1.0
     *
@@ -159,7 +159,7 @@ struct trunc_expr : public abstract_unary_expression<RealType, DerivativeOrder, 
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct exp_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, exp_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief exp(x)
     *
@@ -190,7 +190,7 @@ struct exp_expr : public abstract_unary_expression<RealType, DerivativeOrder, AR
 template<typename RealType, size_t DerivativeOrder, typename LHS, typename RHS>
 struct pow_expr
     : public abstract_binary_expression<RealType, DerivativeOrder, LHS, RHS, pow_expr<RealType, DerivativeOrder, LHS, RHS>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief pow(x,y)
      *  d/dx pow(x,y) = y pow (x, y-1)
@@ -224,7 +224,7 @@ struct pow_expr
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct expr_pow_float_expr
     : public abstract_unary_expression<RealType, DerivativeOrder, ARG, expr_pow_float_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief pow(rvar,float)
       */
@@ -253,7 +253,7 @@ struct expr_pow_float_expr
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct float_pow_expr_expr
     : public abstract_unary_expression<RealType, DerivativeOrder, ARG, float_pow_expr_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief pow(float, rvar)
       * */
@@ -281,7 +281,7 @@ struct float_pow_expr_expr
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct sqrt_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, sqrt_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief  sqrt(x)
      *  d/dx sqrt(x) = 1/(2 sqrt(x))
@@ -309,7 +309,7 @@ struct sqrt_expr : public abstract_unary_expression<RealType, DerivativeOrder, A
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct log_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, log_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief log(x)
      *  d/dx log(x) = 1/x
@@ -337,7 +337,7 @@ struct log_expr : public abstract_unary_expression<RealType, DerivativeOrder, AR
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct cos_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, cos_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief cos(x)
      *  d/dx cos(x) = -sin(x)
@@ -366,7 +366,7 @@ struct cos_expr : public abstract_unary_expression<RealType, DerivativeOrder, AR
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct sin_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, sin_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief sin(x)
      *  d/dx sin(x) = cos(x)
@@ -397,10 +397,10 @@ struct sin_expr : public abstract_unary_expression<RealType, DerivativeOrder, AR
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct tan_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, tan_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief tan(x)
-     *  d/dx tan(x) = 1/cos^2(x)
+     *  d/dx tan(x) = 1 + tan^2(x)
       * */
     using inner_t    = rvar_t<RealType, DerivativeOrder - 1>;
 
@@ -412,18 +412,17 @@ struct tan_expr : public abstract_unary_expression<RealType, DerivativeOrder, AR
         BOOST_MATH_STD_USING
         return tan(this->arg.evaluate());
     }
-    static const inner_t derivative(const inner_t &argv,
-                                    const inner_t & /*v*/,
+    static const inner_t derivative(const inner_t & /*argv*/,
+                                    const inner_t &v,
                                     const RealType & /*constant*/)
     {
-        BOOST_MATH_STD_USING
-        return static_cast<RealType>(1.0) / (cos(argv) * cos(argv));
+        return static_cast<RealType>(1.0) + v * v;
     }
 };
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct acos_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, acos_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief acos(x)
      *  d/dx acos(x) = -1/sqrt(1-x^2)
@@ -449,7 +448,7 @@ struct acos_expr : public abstract_unary_expression<RealType, DerivativeOrder, A
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct asin_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, asin_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief asin(x)
      *  d/dx asin =  1/sqrt(1-x^2)
@@ -477,7 +476,7 @@ struct asin_expr : public abstract_unary_expression<RealType, DerivativeOrder, A
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct atan_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, atan_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief atan(x)
      *  d/dx atan(x) = 1/x^2+1
@@ -503,7 +502,7 @@ struct atan_expr : public abstract_unary_expression<RealType, DerivativeOrder, A
 template<typename RealType, size_t DerivativeOrder, typename LHS, typename RHS>
 struct atan2_expr
     : public abstract_binary_expression<RealType, DerivativeOrder, LHS, RHS, atan2_expr<RealType, DerivativeOrder, LHS, RHS>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief atan2(x,y)
     * */
@@ -533,7 +532,7 @@ struct atan2_expr
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct atan2_left_float_expr
     : public abstract_unary_expression<RealType, DerivativeOrder, ARG, atan2_left_float_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief atan2(float,rvar) 
       * */
@@ -557,7 +556,7 @@ struct atan2_left_float_expr
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct atan2_right_float_expr
     : public abstract_unary_expression<RealType, DerivativeOrder, ARG, atan2_right_float_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief atan2(rvar,float) 
       * */
@@ -580,7 +579,7 @@ struct atan2_right_float_expr
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct round_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, round_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief round(x)
      *  d/dx round = 0
@@ -605,7 +604,7 @@ struct round_expr : public abstract_unary_expression<RealType, DerivativeOrder, 
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct sinh_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, sinh_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief sinh(x)
      *  d/dx sinh(x) = cosh
@@ -631,7 +630,7 @@ struct sinh_expr : public abstract_unary_expression<RealType, DerivativeOrder, A
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct cosh_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, cosh_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief cosh(x)
      *  d/dx cosh(x) = sinh
@@ -656,7 +655,7 @@ struct cosh_expr : public abstract_unary_expression<RealType, DerivativeOrder, A
 };
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct tanh_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, tanh_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief tanh(x)
      *  d/dx tanh(x) = 1/cosh^2
@@ -682,7 +681,7 @@ struct tanh_expr : public abstract_unary_expression<RealType, DerivativeOrder, A
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct log10_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, log10_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief log10(x)
      *  d/dx log10(x) = 1/(x * log(10))
@@ -708,7 +707,7 @@ struct log10_expr : public abstract_unary_expression<RealType, DerivativeOrder, 
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct acosh_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, acosh_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief acosh(x)
      *  d/dx acosh(x) = 1/(sqrt(x-1)sqrt(x+1)
@@ -735,7 +734,7 @@ struct acosh_expr : public abstract_unary_expression<RealType, DerivativeOrder, 
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct asinh_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, asinh_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief asinh(x)
      *  d/dx asinh(x) = 1/(sqrt(1+x^2))
@@ -761,7 +760,7 @@ struct asinh_expr : public abstract_unary_expression<RealType, DerivativeOrder, 
 
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct atanh_expr : public abstract_unary_expression<RealType, DerivativeOrder, ARG, atanh_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief atanh(x)
      *  d/dx atanh(x) = 1/(1-x^2)
@@ -787,7 +786,7 @@ struct atanh_expr : public abstract_unary_expression<RealType, DerivativeOrder, 
 template<typename RealType, size_t DerivativeOrder, typename LHS, typename RHS>
 struct fmod_expr
     : public abstract_binary_expression<RealType, DerivativeOrder, LHS, RHS, fmod_expr<RealType, DerivativeOrder, LHS, RHS>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief 
     * */
@@ -820,7 +819,7 @@ struct fmod_expr
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct fmod_left_float_expr
     : public abstract_unary_expression<RealType, DerivativeOrder, ARG, fmod_left_float_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief 
       * */
@@ -845,7 +844,7 @@ struct fmod_left_float_expr
 template<typename RealType, size_t DerivativeOrder, typename ARG>
 struct fmod_right_float_expr
     : public abstract_unary_expression<RealType, DerivativeOrder, ARG, fmod_right_float_expr<RealType,DerivativeOrder, ARG>>,
-      public detail::library_operation
+      public reusable_operation
 {
     /** @brief
       * */

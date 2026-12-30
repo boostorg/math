@@ -714,6 +714,40 @@ When in doubt, its always preferrable to compute higher order derivatives with:
 
   auto g4 = grad_nd<4>(f, &x,&y,&z)
 
+[h2:user-defined-operations User-defined operations]
+An operation is a class that derives from `abstract_unary_expression` or `abstract_binary_expression`, with `evaluate()` for its value and static functions for its derivatives, which get the values of the operands and `v`, the value of the operation:
+
+  template<typename T, size_t N, typename ARG>
+  struct scaled_exp_expr : public abstract_unary_expression<T, N, ARG, scaled_exp_expr<T, N, ARG>>,
+                           public reusable_operation
+  {
+      using inner_t = rvar_t<T, N - 1>;
+      scaled_exp_expr(const expression<T, N, ARG> &arg, const T &scale)
+          : abstract_unary_expression<T, N, ARG, scaled_exp_expr<T, N, ARG>>(arg, scale)
+      {}
+      inner_t evaluate() const
+      {
+          using std::exp;
+          return exp(this->constant * this->arg.evaluate());
+      }
+      static const inner_t derivative(const inner_t & /*argv*/, const inner_t &v, const T &scale)
+      {
+          return scale * v;
+      }
+  };
+
+  template<typename T, size_t N, typename ARG>
+  scaled_exp_expr<T, N, ARG> scaled_exp(const expression<T, N, ARG> &arg, const T &scale)
+  {
+      return scaled_exp_expr<T, N, ARG>(arg, scale);
+  }
+
+The base `reusable_operation` is optional. With it, an assignment computes the value from the values of the operands, which it already has, instead of evaluating the operands again. It requires that
+
+* the template parameters are the type, the order, and the types of the operands, as above;
+* the constructor takes the operand and the constant, or the two operands;
+* the value depends on nothing else. Other members are not copied.
+
 [h2:expression-templates-and-auto Expression Templates and auto]
 Reverse mode autodiff is expression template (`BOOST_MATH_REVERSE_MODE_ET_ON`) based by default. If you'd like to disable expression templates (for debugging, benchmarking, or simplify integration with other systems), you must define the following macro at compile time:
 
