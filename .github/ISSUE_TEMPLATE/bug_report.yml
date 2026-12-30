@@ -43,7 +43,7 @@ body:
     id: results
     attributes:
       label: Actual and expected results
-      description: Give the output or the full error message, and what you expected instead. For a wrong value, name the source of the expected one (mpmath, Wolfram Alpha, a paper, and so on).
+      description: Give the output or the full error message, and what you expected instead. For a wrong value, name the source of the expected one (mpmath, Wolfram Alpha, a paper, and so on). Report the conditioning of the problem as well (e.g., the condtion number of function evaluation), and show that the "wrong" value is a inaccurate beyond the expected conditioning.
       placeholder: |
         Actual: 0.03648997397857645
         Expected: 0.03648997397857652 (mpmath, 50 digits)
