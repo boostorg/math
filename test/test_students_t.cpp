@@ -701,6 +701,43 @@ void test_spots(RealType)
           static_cast<RealType>(2),
           static_cast<RealType>(1.1)),
        std::domain_error);
+    // For nonzero t, p must lie between 0.5 and the normal-limit CDF.
+    BOOST_MATH_CHECK_THROW(
+       students_t_distribution<RealType>::find_degrees_of_freedom(
+          static_cast<RealType>(2),
+          static_cast<RealType>(0.49)),
+       std::domain_error);
+    BOOST_MATH_CHECK_THROW(
+       students_t_distribution<RealType>::find_degrees_of_freedom(
+          static_cast<RealType>(2),
+          static_cast<RealType>(0.5)),
+       std::domain_error);
+    BOOST_MATH_CHECK_THROW(
+       students_t_distribution<RealType>::find_degrees_of_freedom(
+          static_cast<RealType>(2),
+          static_cast<RealType>(0.99)),
+       std::domain_error);
+    BOOST_MATH_CHECK_THROW(
+       students_t_distribution<RealType>::find_degrees_of_freedom(
+          static_cast<RealType>(-2),
+          static_cast<RealType>(0.51)),
+       std::domain_error);
+    BOOST_MATH_CHECK_THROW(
+       students_t_distribution<RealType>::find_degrees_of_freedom(
+          static_cast<RealType>(-2),
+          static_cast<RealType>(0.5)),
+       std::domain_error);
+    BOOST_MATH_CHECK_THROW(
+       students_t_distribution<RealType>::find_degrees_of_freedom(
+          static_cast<RealType>(-2),
+          static_cast<RealType>(0.01)),
+       std::domain_error);
+    // At infinite t, only p=1 (positive) or p=0 (negative) is attainable.
+    BOOST_MATH_CHECK_THROW(
+       students_t_distribution<RealType>::find_degrees_of_freedom(
+          std::numeric_limits<RealType>::infinity(),
+          static_cast<RealType>(0.9)),
+       std::domain_error);
     // x == 0, p != 0.5: no df can satisfy CDF(0; df) == p -> domain error
     BOOST_MATH_CHECK_THROW(
        students_t_distribution<RealType>::find_degrees_of_freedom(
