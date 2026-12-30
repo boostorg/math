@@ -465,26 +465,16 @@ public:
    * before it is created, as it may be the first of a new batch.) */
   std::uint64_t last_number() const { return next_number() - 1; }
   /** @brief whether the element with this number is still here */
-  bool contains(std::uint64_t number) const { return find_number(number) != nullptr; }
-  /** @brief the element with this number, nullptr if it is no longer here */
-  RealType* find_number(std::uint64_t number)
-  {
-    return const_cast<RealType*>(static_cast<const flat_linear_allocator&>(*this).find_number(number));
-  }
-  const RealType* find_number(std::uint64_t number) const
+  bool contains(std::uint64_t number) const
   {
     size_t end = total_size_;
     for (auto run = runs_.rbegin(); run != runs_.rend(); ++run) {
       if (number >= run->second) {
-        if (number - run->second >= end - run->first) {
-          return nullptr;
-        }
-        const size_t i = run->first + static_cast<size_t>(number - run->second);
-        return &(*data_[i / buffer_size])[i % buffer_size];
+        return number - run->second < end - run->first;
       }
       end = run->first;
     }
-    return nullptr;
+    return false;
   }
 
   /** @brief number of elements */

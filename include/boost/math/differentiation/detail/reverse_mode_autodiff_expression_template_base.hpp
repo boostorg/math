@@ -12,13 +12,6 @@
 #endif
 #include <boost/math/tools/config.hpp>
 
-// clang does not inline the propagation through an expression by itself; forcing it slows gcc down
-#ifdef __clang__
-#define BOOST_MATH_RVAR_INLINE BOOST_MATH_FORCEINLINE
-#else
-#define BOOST_MATH_RVAR_INLINE
-#endif
-
 BOOST_MATH_NAMESPACE_BEGIN
 namespace differentiation {
 namespace reverse_mode {
@@ -171,7 +164,7 @@ struct expression
     inner_t evaluate() const { return static_cast<const DerivedExpression *>(this)->evaluate(); }
 
     template<size_t arg_index>
-    BOOST_MATH_RVAR_INLINE void propagatex(gradient_node<RealType, DerivativeOrder> *node, inner_t adj) const
+    void propagatex(gradient_node<RealType, DerivativeOrder> *node, inner_t adj) const
     {
         return static_cast<const DerivedExpression *>(this)->template propagatex<arg_index>(node,
                                                                                             adj);
@@ -210,7 +203,7 @@ struct abstract_binary_expression
     };
 
     template<size_t arg_index>
-    BOOST_MATH_RVAR_INLINE void propagatex(gradient_node<RealType, DerivativeOrder> *node, inner_t adj) const
+    void propagatex(gradient_node<RealType, DerivativeOrder> *node, inner_t adj) const
     {
         constexpr std::is_base_of<detail::constant_partials, ConcreteBinaryOperation> constant_partials{};
         constexpr std::is_base_of<detail::unread_value, ConcreteBinaryOperation>      unread_value{};
@@ -234,7 +227,7 @@ private:
     template<std::size_t num_args,
              std::size_t arg_index_,
              typename std::enable_if<(num_args > 0), int>::type = 0>
-    BOOST_MATH_RVAR_INLINE void propagate_lhs(gradient_node<RealType, DerivativeOrder> *node, inner_t adj) const
+    void propagate_lhs(gradient_node<RealType, DerivativeOrder> *node, inner_t adj) const
     {
         lhs.template propagatex<arg_index_>(node, adj);
     }
@@ -242,13 +235,13 @@ private:
     template<std::size_t num_args,
              std::size_t arg_index_,
              typename std::enable_if<(num_args == 0), int>::type = 0>
-    BOOST_MATH_RVAR_INLINE void propagate_lhs(gradient_node<RealType, DerivativeOrder> *, inner_t) const
+    void propagate_lhs(gradient_node<RealType, DerivativeOrder> *, inner_t) const
     {}
 
     template<std::size_t num_args,
              std::size_t arg_index_,
              typename std::enable_if<(num_args > 0), int>::type = 0>
-    BOOST_MATH_RVAR_INLINE void propagate_rhs(gradient_node<RealType, DerivativeOrder> *node, inner_t adj) const
+    void propagate_rhs(gradient_node<RealType, DerivativeOrder> *node, inner_t adj) const
     {
         rhs.template propagatex<arg_index_>(node, adj);
     }
@@ -256,7 +249,7 @@ private:
     template<std::size_t num_args,
              std::size_t arg_index_,
              typename std::enable_if<(num_args == 0), int>::type = 0>
-    BOOST_MATH_RVAR_INLINE void propagate_rhs(gradient_node<RealType, DerivativeOrder> *, inner_t) const
+    void propagate_rhs(gradient_node<RealType, DerivativeOrder> *, inner_t) const
     {}
 };
 template<typename RealType, size_t DerivativeOrder, typename ARG, typename ConcreteUnaryOperation>
@@ -283,7 +276,7 @@ struct abstract_unary_expression
     };
 
     template<size_t arg_index>
-    BOOST_MATH_RVAR_INLINE void propagatex(gradient_node<RealType, DerivativeOrder> *node, inner_t adj) const
+    void propagatex(gradient_node<RealType, DerivativeOrder> *node, inner_t adj) const
     {
         constexpr std::is_base_of<detail::constant_partials, ConcreteUnaryOperation> constant_partials{};
         constexpr std::is_base_of<detail::unread_value, ConcreteUnaryOperation>      unread_value{};
@@ -331,14 +324,14 @@ struct evaluation
     decltype(std::declval<const E &>().evaluate()) value;
     explicit evaluation(const E &e) : value(e.evaluate()) {}
     template<size_t arg_index, typename Node, typename Adjoint>
-    BOOST_MATH_RVAR_INLINE void propagate(const E &e, Node *node, const Adjoint &adj) const
+    void propagate(const E &e, Node *node, const Adjoint &adj) const
     {
         propagate<arg_index>(std::integral_constant<bool, (count_rvars<E, E::order_v> > 0)>{}, e, node, adj);
     }
 
 private:
     template<size_t arg_index, typename Node, typename Adjoint>
-    static BOOST_MATH_RVAR_INLINE void propagate(std::true_type, const E &e, Node *node, const Adjoint &adj)
+    static void propagate(std::true_type, const E &e, Node *node, const Adjoint &adj)
     {
         e.template propagatex<arg_index>(node, adj);
     }
@@ -352,9 +345,9 @@ struct evaluation<abstract_unary_expression<RealType, DerivativeOrder, ARG, Oper
     using inner_t = typename E::inner_t;
     const evaluation<ARG> arg;
     const inner_t         value;
-    BOOST_MATH_RVAR_INLINE explicit evaluation(const E &e) : arg(e.arg), value(value_of<Operation>::get(e, evaluated<RealType, DerivativeOrder>(arg.value), e.constant)) {}
+    explicit evaluation(const E &e) : arg(e.arg), value(value_of<Operation>::get(e, evaluated<RealType, DerivativeOrder>(arg.value), e.constant)) {}
     template<size_t arg_index, typename Node>
-    BOOST_MATH_RVAR_INLINE void propagate(const E &e, Node *node, const inner_t &adj) const
+    void propagate(const E &e, Node *node, const inner_t &adj) const
     {
         const inner_t partial = Operation::derivative(arg.value, value, e.constant);
         arg.template propagate<arg_index>(e.arg, node, unrecorded<inner_t>::chain_product(adj, partial));
@@ -369,11 +362,11 @@ struct evaluation<abstract_binary_expression<RealType, DerivativeOrder, LHS, RHS
     const evaluation<RHS> rhs;
     const inner_t         value;
     using leaf = evaluated<RealType, DerivativeOrder>;
-    BOOST_MATH_RVAR_INLINE explicit evaluation(const E &e)
+    explicit evaluation(const E &e)
         : lhs(e.lhs), rhs(e.rhs), value(value_of<Operation>::get(e, leaf(lhs.value), leaf(rhs.value)))
     {}
     template<size_t arg_index, typename Node>
-    BOOST_MATH_RVAR_INLINE void propagate(const E &e, Node *node, const inner_t &adj) const
+    void propagate(const E &e, Node *node, const inner_t &adj) const
     {
         const inner_t partial_l = Operation::left_derivative(lhs.value, rhs.value, value);
         const inner_t partial_r = Operation::right_derivative(lhs.value, rhs.value, value);
@@ -385,6 +378,5 @@ struct evaluation<abstract_binary_expression<RealType, DerivativeOrder, LHS, RHS
 } // namespace reverse_mode
 } // namespace differentiation
 BOOST_MATH_NAMESPACE_END
-#undef BOOST_MATH_RVAR_INLINE
 
 #endif // REVERSE_MODE_AUTODIFF_EXPRESSION_TEMPLATE_BASE_HPP
