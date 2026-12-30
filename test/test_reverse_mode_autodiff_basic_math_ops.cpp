@@ -412,33 +412,6 @@ void fourth_derivative()
     }
 }
 
-// An expression held in auto is evaluated when it is assigned, not when it is built.
-template<typename T>
-void held_expression_after_rewind()
-{
-    rvar<T, 2> x      = T(1.5);
-    rvar<T, 2> y      = T(0.75);
-    auto      &tape   = get_active_tape<T, 2>();
-    auto      &tape_1 = get_active_tape<T, 1>();
-    tape.add_checkpoint();
-    tape_1.add_checkpoint();
-    const auto expr = (x * y + T(2)) * (x - y) / (x * x + T(1));
-    rvar<T, 2> z    = expr;
-    const auto want = hess(z, &x, &y);
-    tape.rewind_to_last_checkpoint();
-    tape_1.rewind_to_last_checkpoint();
-    rvar<T, 2> w   = expr;
-    const auto got = hess(w, &x, &y);
-    CHECK_EQUAL(w.item(), z.item());
-    for (int i = 0; i < 2; ++i) {
-        for (int j = 0; j < 2; ++j) {
-            CHECK_EQUAL(got[i][j], want[i][j]);
-        }
-    }
-    tape.pop_checkpoint();
-    tape_1.pop_checkpoint();
-}
-
 // How many nodes recording f(x, y) at order 2 puts on the order 1 tape.
 template<typename F>
 std::ptrdiff_t first_order_nodes(F f)
@@ -491,6 +464,26 @@ struct user_constant : public expression<T, N, user_constant<T, N>>
 {
     rvar_t<T, N - 1> evaluate() const { return rvar_t<T, N - 1>(T(3)); }
 };
+// A node that is not an abstract expression, and forwards propagatex to its operand.
+template<typename T, size_t N, typename ARG>
+struct user_twice : public expression<T, N, user_twice<T, N, ARG>>
+{
+    using arg_type = ARG;
+    using inner_t  = rvar_t<T, N - 1>;
+    const ARG arg;
+    explicit user_twice(const expression<T, N, ARG> &a) : arg(static_cast<const ARG &>(a)) {}
+    inner_t evaluate() const { return T(2) * arg.evaluate(); }
+    template<size_t arg_index>
+    void propagatex(gradient_node<T, N> *node, inner_t adj) const
+    {
+        arg.template propagatex<arg_index>(node, T(2) * adj);
+    }
+};
+template<typename T, size_t N, typename ARG>
+user_twice<T, N, ARG> twice(const expression<T, N, ARG> &arg)
+{
+    return user_twice<T, N, ARG>(arg);
+}
 template<typename T>
 void user_defined_expressions()
 {
@@ -507,6 +500,10 @@ void user_defined_expressions()
     rvar<T, 2> n = exp(user_exp_expr<T, 2, rvar<T, 2>>(x)) * user_constant<T, 2>();
     CHECK_ULP_CLOSE(T(3 * exp(exp(T(1.5)))), n.item(), 5);
     CHECK_ULP_CLOSE(T(3 * exp(exp(T(1.5))) * exp(T(1.5))), grad(n, &x)[0].item(), 10);
+    rvar<T, 2> t  = twice(exp(x) * y);
+    const auto ht = hess(t, &x, &y);
+    CHECK_ULP_CLOSE(T(2 * exp(T(1.5)) * T(0.75)), ht[0][0], 10);
+    CHECK_ULP_CLOSE(T(2 * exp(T(1.5))), ht[0][1], 10);
 }
 
 // A double that counts the calls to its functions.
@@ -585,9 +582,9 @@ void derivatives_from_the_value()
     check_derivatives<T>([](const auto &a) { return erfc_inv(a); }, x, dq, 2 * q * dq * dq);
 }
 
-// As held_expression_after_rewind, for expressions that keep values: these are nodes of the lower order tapes.
-template<typename T, size_t N>
-void held_values_after_rewind(bool rewind_all)
+// An expression held in auto is evaluated when it is assigned, not when it is built.
+template<typename T, size_t N, typename F>
+void held_expression_after_rewind(F f, bool rewind_all)
 {
     rvar<T, N> x      = T(1.5);
     rvar<T, N> y      = T(0.75);
@@ -597,7 +594,7 @@ void held_values_after_rewind(bool rewind_all)
     tape.add_checkpoint();
     tape_2.add_checkpoint();
     tape_1.add_checkpoint();
-    const auto expr = exp(sqrt(x * y) * y) * sin(exp(x));
+    const auto expr = f(x, y);
     rvar<T, N> z    = expr;
     const auto want = hess(z, &x, &y);
     std::vector<T> want_values;
@@ -637,12 +634,16 @@ int main()
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) { derivatives_from_the_value<typename decltype(t)::type>(); });
    boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) { user_defined_expressions<typename decltype(t)::type>(); });
 #ifdef BOOST_MATH_REVERSE_MODE_ET_ON
-   boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) { held_expression_after_rewind<typename decltype(t)::type>(); });
+   boost::mp11::mp_for_each<boost::mp11::mp_transform<boost::mp11::mp_identity, all_float_types>>([](auto t) {
+       using T = typename decltype(t)::type;
+       held_expression_after_rewind<T, 2>([](const auto &x, const auto &y) { return (x * y + T(2)) * (x - y) / (x * x + T(1)); }, true);
+   });
    second_order_tape_size();
    values_are_computed_once();
+   const auto f = [](const auto &x, const auto &y) { return exp(sqrt(x * y) * y) * sin(exp(x)); };
    for (const bool rewind_all : {false, true}) {
-       held_values_after_rewind<double, 2>(rewind_all);
-       held_values_after_rewind<double, 3>(rewind_all);
+       held_expression_after_rewind<double, 2>(f, rewind_all);
+       held_expression_after_rewind<double, 3>(f, rewind_all);
    }
 #endif
    return boost::math::test::report_errors();

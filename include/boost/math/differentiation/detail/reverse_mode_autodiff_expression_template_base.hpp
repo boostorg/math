@@ -10,6 +10,7 @@
 #include <type_traits>
 #include <utility>
 #endif
+#include <boost/math/differentiation/detail/reverse_mode_autodiff_utilities.hpp>
 #include <boost/math/tools/config.hpp>
 
 BOOST_MATH_NAMESPACE_BEGIN
@@ -41,25 +42,9 @@ namespace detail {
 template<typename T>
 struct unrecorded;
 
-// Base of the expressions whose derivatives do not read the value v: it is not evaluated for them.
-struct unread_value
+// Base of the operations of this library: they can be rebuilt on operands whose values are known.
+struct library_operation
 {};
-// Base of the expressions whose partials are constant: their operands are not evaluated again either.
-struct constant_partials : unread_value
-{};
-// Base of the unary expressions whose derivative reads only the value v.
-struct value_partials
-{};
-template<typename T, typename E>
-T operand_value(std::false_type, const E &operand)
-{
-    return operand.evaluate();
-}
-template<typename T, typename E>
-T operand_value(std::true_type, const E &)
-{
-    return unrecorded<T>::make();
-}
 
 template<typename...>
 using void_t = void;
@@ -205,12 +190,9 @@ struct abstract_binary_expression
     template<size_t arg_index>
     void propagatex(gradient_node<RealType, DerivativeOrder> *node, inner_t adj) const
     {
-        constexpr std::is_base_of<detail::constant_partials, ConcreteBinaryOperation> constant_partials{};
-        constexpr std::is_base_of<detail::unread_value, ConcreteBinaryOperation>      unread_value{};
-
-        const inner_t lv        = detail::operand_value<inner_t>(constant_partials, lhs);
-        const inner_t rv        = detail::operand_value<inner_t>(constant_partials, rhs);
-        const inner_t v         = detail::operand_value<inner_t>(unread_value, *this);
+        const inner_t lv        = lhs.evaluate();
+        const inner_t rv        = rhs.evaluate();
+        const inner_t v         = evaluate();
         const inner_t partial_l = ConcreteBinaryOperation::left_derivative(lv, rv, v);
         const inner_t partial_r = ConcreteBinaryOperation::right_derivative(lv, rv, v);
 
@@ -278,11 +260,8 @@ struct abstract_unary_expression
     template<size_t arg_index>
     void propagatex(gradient_node<RealType, DerivativeOrder> *node, inner_t adj) const
     {
-        constexpr std::is_base_of<detail::constant_partials, ConcreteUnaryOperation> constant_partials{};
-        constexpr std::is_base_of<detail::unread_value, ConcreteUnaryOperation>      unread_value{};
-
-        inner_t argv        = detail::operand_value<inner_t>(constant_partials, arg);
-        inner_t v           = detail::operand_value<inner_t>(unread_value, *this);
+        inner_t argv        = arg.evaluate();
+        inner_t v           = evaluate();
         inner_t partial_arg = ConcreteUnaryOperation::derivative(argv, v, constant);
 
         arg.template propagatex<arg_index>(node, detail::unrecorded<inner_t>::chain_product(adj, partial_arg));
@@ -303,7 +282,7 @@ template<typename T, size_t N, typename>
 using evaluated_t = evaluated<T, N>;
 
 // The value of the expression e, from its operands' values if the operation is one of this library.
-template<typename Operation, bool = std::is_base_of<unread_value, Operation>::value || std::is_base_of<value_partials, Operation>::value>
+template<typename Operation, bool = std::is_base_of<library_operation, Operation>::value>
 struct value_of
 {
     template<typename E, typename... Operands>
@@ -326,17 +305,10 @@ struct evaluation
     template<size_t arg_index, typename Node, typename Adjoint>
     void propagate(const E &e, Node *node, const Adjoint &adj) const
     {
-        propagate<arg_index>(std::integral_constant<bool, (count_rvars<E, E::order_v> > 0)>{}, e, node, adj);
+        if_functional_dispatch<(count_rvars<E, E::order_v> > 0)>(
+            [](const auto &x, Node *n, const Adjoint &a) { x.template propagatex<arg_index>(n, a); },
+            [](const auto &, Node *, const Adjoint &) {}, e, node, adj);
     }
-
-private:
-    template<size_t arg_index, typename Node, typename Adjoint>
-    static void propagate(std::true_type, const E &e, Node *node, const Adjoint &adj)
-    {
-        e.template propagatex<arg_index>(node, adj);
-    }
-    template<size_t, typename Node, typename Adjoint>
-    static void propagate(std::false_type, const E &, Node *, const Adjoint &) {}
 };
 template<typename RealType, size_t DerivativeOrder, typename ARG, typename Operation>
 struct evaluation<abstract_unary_expression<RealType, DerivativeOrder, ARG, Operation>>

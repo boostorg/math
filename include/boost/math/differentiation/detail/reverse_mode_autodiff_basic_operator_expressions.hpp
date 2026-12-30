@@ -19,7 +19,7 @@ struct add_expr : public abstract_binary_expression<RealType,
                                                     LHS,
                                                     RHS,
                                                     add_expr<RealType, DerivativeOrder, LHS, RHS>>,
-      public detail::constant_partials
+      public detail::library_operation
 {
     /* @brief addition
    * rvar+rvar
@@ -56,7 +56,7 @@ struct add_const_expr
                                        DerivativeOrder,
                                        ARG,
                                        add_const_expr<RealType, DerivativeOrder, ARG>>,
-      public detail::constant_partials
+      public detail::library_operation
 {
     /* @brief
    * rvar+float or float+rvar
@@ -83,7 +83,7 @@ struct mult_expr : public abstract_binary_expression<RealType,
                                                      LHS,
                                                      RHS,
                                                      mult_expr<RealType, DerivativeOrder, LHS, RHS>>,
-      public detail::unread_value
+      public detail::library_operation
 {
     /* @brief multiplication
    * rvar * rvar
@@ -119,7 +119,7 @@ struct mult_const_expr
                                        DerivativeOrder,
                                        ARG,
                                        mult_const_expr<RealType, DerivativeOrder, ARG>>,
-      public detail::constant_partials
+      public detail::library_operation
 {
     /* @brief
    * rvar+float or float+rvar
@@ -148,7 +148,7 @@ struct sub_expr : public abstract_binary_expression<RealType,
                                                     LHS,
                                                     RHS,
                                                     sub_expr<RealType, DerivativeOrder, LHS, RHS>>,
-      public detail::constant_partials
+      public detail::library_operation
 {
     /* @brief addition
    * rvar-rvar
@@ -187,7 +187,7 @@ struct div_expr : public abstract_binary_expression<RealType,
                                                     LHS,
                                                     RHS,
                                                     div_expr<RealType, DerivativeOrder, LHS, RHS>>,
-      public detail::unread_value
+      public detail::library_operation
 {
     /* @brief multiplication
    * rvar / rvar
@@ -222,7 +222,7 @@ struct div_by_const_expr
                                        DerivativeOrder,
                                        ARG,
                                        div_by_const_expr<RealType, DerivativeOrder, ARG>>,
-      public detail::constant_partials
+      public detail::library_operation
 {
     /* @brief
    * rvar/float
@@ -252,7 +252,7 @@ struct const_div_by_expr
                                        DerivativeOrder,
                                        ARG,
                                        const_div_by_expr<RealType, DerivativeOrder, ARG>>,
-      public detail::unread_value
+      public detail::library_operation
 {
     /** @brief
     * float/rvar
