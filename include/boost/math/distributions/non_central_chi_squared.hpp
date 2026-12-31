@@ -658,6 +658,13 @@ BOOST_MATH_NAMESPACE_BEGIN
             RealType v, RealType x, RealType p, RealType q, const Policy& pol)
          {
             constexpr auto function = "non_central_chi_squared<%1%>::find_non_centrality";
+            RealType error_result;
+            if(!check_probability(function, p, &error_result, pol))
+               return error_result;
+            if(!check_df(function, v, &error_result, pol))
+               return error_result;
+            if(!check_positive_x(function, x, &error_result, pol))
+               return error_result;
             if((p == 0) || (q == 0))
             {
                //
@@ -665,6 +672,31 @@ BOOST_MATH_NAMESPACE_BEGIN
                //
                return policies::raise_evaluation_error<RealType>(function, "Can't find non centrality parameter when the probability is 0 or 1, only possible answer is %1%", // LCOV_EXCL_LINE
                   RealType(BOOST_MATH_NAMESPACE::numeric_limits<RealType>::quiet_NaN()), Policy()); // LCOV_EXCL_LINE
+            }
+            chi_squared_distribution<RealType, Policy> central(v);
+            RealType central_p = cdf(central, x);
+            RealType central_q = cdf(complement(central, x));
+            if(p < q)
+            {
+               if(p > central_p)
+               {
+                  return policies::raise_domain_error<RealType>(function,
+                     "Probability %1% exceeds the central chi-squared CDF; no non-centrality parameter can satisfy it.",
+                     p, pol);
+               }
+               if(p == central_p)
+                  return RealType(0);
+            }
+            else
+            {
+               if(q < central_q)
+               {
+                  return policies::raise_domain_error<RealType>(function,
+                     "Complement probability %1% is below the central chi-squared complement; no non-centrality parameter can satisfy it.",
+                     q, pol);
+               }
+               if(q == central_q)
+                  return RealType(0);
             }
             non_centrality_finder<RealType, Policy> f(v, x, p < q ? p : q, p < q ? false : true);
             tools::eps_tolerance<RealType> tol(policies::digits<RealType, Policy>());
@@ -762,6 +794,13 @@ BOOST_MATH_NAMESPACE_BEGIN
          BOOST_MATH_GPU_ENABLED static RealType find_non_centrality(RealType v, RealType x, RealType p)
          {
             constexpr auto function = "non_central_chi_squared<%1%>::find_non_centrality";
+            if((p > 0) && (p < 1) && (v > 0) && (v < tools::max_value<RealType>())
+               && (x > 0) && (x < tools::max_value<RealType>()))
+            {
+               chi_squared_distribution<RealType, Policy> central(v);
+               if(p == cdf(central, x))
+                  return RealType(0);
+            }
             typedef typename policies::evaluation<RealType, Policy>::type eval_type;
             typedef typename policies::normalise<
                Policy,
@@ -783,6 +822,16 @@ BOOST_MATH_NAMESPACE_BEGIN
          BOOST_MATH_GPU_ENABLED static RealType find_non_centrality(const complemented3_type<A,B,C>& c)
          {
             constexpr auto function = "non_central_chi_squared<%1%>::find_non_centrality";
+            RealType v = static_cast<RealType>(c.dist);
+            RealType x = static_cast<RealType>(c.param1);
+            RealType q = static_cast<RealType>(c.param2);
+            if((q > 0) && (q < 1) && (v > 0) && (v < tools::max_value<RealType>())
+               && (x > 0) && (x < tools::max_value<RealType>()))
+            {
+               chi_squared_distribution<RealType, Policy> central(v);
+               if((c.dist == v) && (c.param1 == x) && (c.param2 == cdf(complement(central, x))))
+                  return RealType(0);
+            }
             typedef typename policies::evaluation<RealType, Policy>::type eval_type;
             typedef typename policies::normalise<
                Policy,

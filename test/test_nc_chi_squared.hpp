@@ -299,6 +299,25 @@ void test_spots(RealType)
    BOOST_MATH_CHECK_THROW(pdf(boost::math::non_central_chi_squared_distribution<RealType>(1, -1), 0), std::domain_error);
    BOOST_MATH_CHECK_THROW(quantile(boost::math::non_central_chi_squared_distribution<RealType>(1, 1), -1), std::domain_error);
    BOOST_MATH_CHECK_THROW(quantile(boost::math::non_central_chi_squared_distribution<RealType>(1, 1), 2), std::domain_error);
+   using nccs = boost::math::non_central_chi_squared_distribution<RealType>;
+   const RealType df_finder = static_cast<RealType>(4);
+   const RealType x_finder = static_cast<RealType>(2);
+   BOOST_MATH_CHECK_THROW(
+      nccs::find_non_centrality(df_finder, x_finder, static_cast<RealType>(0.99)),
+      std::domain_error);
+   BOOST_MATH_CHECK_THROW(
+      nccs::find_non_centrality(boost::math::complement(
+         df_finder, x_finder, static_cast<RealType>(0.01))),
+      std::domain_error);
+   BOOST_MATH_CHECK_THROW(
+      nccs::find_non_centrality(df_finder, x_finder, static_cast<RealType>(1.1)),
+      std::domain_error);
+   const RealType central_p = cdf(chi_squared_distribution<RealType>(df_finder), x_finder);
+   BOOST_CHECK_EQUAL(nccs::find_non_centrality(df_finder, x_finder, central_p), RealType(0));
+   BOOST_CHECK_EQUAL(
+      nccs::find_non_centrality(boost::math::complement(
+         df_finder, x_finder, cdf(complement(chi_squared_distribution<RealType>(df_finder), x_finder)))),
+      RealType(0));
    //
    // Some special error handling tests, if the non-centrality param is too large
    // then we have no evaluation method and should get a domain_error:
