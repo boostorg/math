@@ -312,12 +312,15 @@ void test_spots(RealType)
    BOOST_MATH_CHECK_THROW(
       nccs::find_non_centrality(df_finder, x_finder, static_cast<RealType>(1.1)),
       std::domain_error);
-   const RealType central_p = cdf(chi_squared_distribution<RealType>(df_finder), x_finder);
-   BOOST_CHECK_EQUAL(nccs::find_non_centrality(df_finder, x_finder, central_p), RealType(0));
-   BOOST_CHECK_EQUAL(
+   const RealType small_nc = static_cast<RealType>(0.1);
+   const nccs small_nc_dist(df_finder, small_nc);
+   BOOST_CHECK_CLOSE(
+      nccs::find_non_centrality(df_finder, x_finder, cdf(small_nc_dist, x_finder)),
+      small_nc, tolerance * 10);
+   BOOST_CHECK_CLOSE(
       nccs::find_non_centrality(boost::math::complement(
-         df_finder, x_finder, cdf(complement(chi_squared_distribution<RealType>(df_finder), x_finder)))),
-      RealType(0));
+         df_finder, x_finder, cdf(complement(small_nc_dist, x_finder)))),
+      small_nc, tolerance * 10);
    //
    // Some special error handling tests, if the non-centrality param is too large
    // then we have no evaluation method and should get a domain_error:
