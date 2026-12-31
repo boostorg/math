@@ -606,9 +606,13 @@ BOOST_MATH_GPU_ENABLED RealType students_t_distribution<RealType, Policy>::find_
          p, Policy());
    }
 
+   // Analytical case: df = infinity (normal). Checked before the range of p, as p may round past the limit.
+   BOOST_MATH_NAMESPACE::normal_distribution<RealType, Policy> norm(0, 1);
+   if (detail::analytical_df_if_cdf_matches(norm, t, p))
+      return policies::raise_overflow_error<RealType>(function, nullptr, Policy());
+
    // A finite t has CDF values strictly between 0.5 and the normal limit
    // (or between the normal limit and 0.5 when t is negative).
-   BOOST_MATH_NAMESPACE::normal_distribution<RealType, Policy> norm(0, 1);
    RealType normal_p = cdf(norm, t);
    bool impossible_p = (BOOST_MATH_NAMESPACE::isinf)(t)
       ? p != normal_p
@@ -621,9 +625,7 @@ BOOST_MATH_GPU_ENABLED RealType students_t_distribution<RealType, Policy>::find_
          "No degrees of freedom can satisfy CDF(t; df) == %1%.",
          p, Policy());
 
-   // Analytical cases: df = infinity (normal), df = 1 (cauchy)
-   if (detail::analytical_df_if_cdf_matches(norm, t, p))
-      return policies::raise_overflow_error<RealType>(function, nullptr, Policy());
+   // Analytical case: df = 1 (cauchy)
    BOOST_MATH_NAMESPACE::cauchy_distribution<RealType, Policy> cauchy_dist(0, 1);
    if (detail::analytical_df_if_cdf_matches(cauchy_dist, t, p))
       return RealType(1);

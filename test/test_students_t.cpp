@@ -758,6 +758,11 @@ void test_spots(RealType)
        BOOST_MATH_CHECK_THROW(
            students_t_distribution<RealType>::find_degrees_of_freedom(x, p),
            std::overflow_error);
+       // Also when p rounds just past the normal limit:
+       p += boost::math::tools::epsilon<RealType>();
+       BOOST_MATH_CHECK_THROW(
+           students_t_distribution<RealType>::find_degrees_of_freedom(x, p),
+           std::overflow_error);
     }
 #endif
 
