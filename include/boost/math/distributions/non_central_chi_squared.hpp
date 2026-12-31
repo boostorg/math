@@ -655,9 +655,16 @@ BOOST_MATH_NAMESPACE_BEGIN
 
          template <class RealType, class Policy>
          BOOST_MATH_GPU_ENABLED inline RealType find_non_centrality(
-            RealType v, RealType x, RealType p, RealType q, const Policy& pol)
+            RealType v, RealType x, RealType p, RealType q, bool complemented, RealType eps, const Policy& pol)
          {
             constexpr auto function = "non_central_chi_squared<%1%>::find_non_centrality";
+            RealType error_result;
+            if(!check_probability(function, p, &error_result, pol))
+               return error_result;
+            if(!check_df(function, v, &error_result, pol))
+               return error_result;
+            if(!check_positive_x(function, x, &error_result, pol))
+               return error_result;
             if((p == 0) || (q == 0))
             {
                //
@@ -666,6 +673,18 @@ BOOST_MATH_NAMESPACE_BEGIN
                return policies::raise_evaluation_error<RealType>(function, "Can't find non centrality parameter when the probability is 0 or 1, only possible answer is %1%", // LCOV_EXCL_LINE
                   RealType(BOOST_MATH_NAMESPACE::numeric_limits<RealType>::quiet_NaN()), Policy()); // LCOV_EXCL_LINE
             }
+            chi_squared_distribution<RealType, Policy> central(v);
+            // The cdf decreases from the central limit at lambda = 0. A p computed at small lambda may round past it.
+            RealType limit = complemented ? cdf(complement(central, x)) : cdf(central, x);
+            RealType excess = complemented ? RealType(limit - q) : RealType(p - limit);
+            if(excess > 128 * eps * limit)
+            {
+               return policies::raise_domain_error<RealType>(function,
+                  "No non-centrality parameter can give the requested probability: the central chi-squared limit is %1%.",
+                  limit, pol);
+            }
+            if(excess >= 0)
+               return 0;
             non_centrality_finder<RealType, Policy> f(v, x, p < q ? p : q, p < q ? false : true);
             tools::eps_tolerance<RealType> tol(policies::digits<RealType, Policy>());
             BOOST_MATH_NAMESPACE::uintmax_t max_iter = policies::get_max_root_iterations<Policy>();
@@ -774,6 +793,8 @@ BOOST_MATH_NAMESPACE_BEGIN
                static_cast<eval_type>(x),
                static_cast<eval_type>(p),
                static_cast<eval_type>(1-p),
+               false,
+               static_cast<eval_type>(tools::epsilon<RealType>()),
                forwarding_policy());
             return policies::checked_narrowing_cast<RealType, forwarding_policy>(
                result,
@@ -795,6 +816,8 @@ BOOST_MATH_NAMESPACE_BEGIN
                static_cast<eval_type>(c.param1),
                static_cast<eval_type>(1-c.param2),
                static_cast<eval_type>(c.param2),
+               true,
+               static_cast<eval_type>(tools::epsilon<RealType>()),
                forwarding_policy());
             return policies::checked_narrowing_cast<RealType, forwarding_policy>(
                result,

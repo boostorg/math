@@ -112,6 +112,9 @@ this function returns the non centrality parameter /lambda/ such that:
 
 `cdf(complement(non_central_chi_squared<RealType, Policy>(v, lambda), x)) == q`.
 
+The CDF is largest at /lambda/ = 0, so both forms call __domain_error if /p/ is above, or /q/ below,
+that of the central __chi_squared_distrib by more than rounding error.
+
 [h4 Non-member Accessors]
 
 All the [link math_toolkit.dist_ref.nmp usual non-member accessor functions]
