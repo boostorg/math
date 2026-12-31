@@ -64,7 +64,7 @@ struct erf_expr : public abstract_unary_expression<RealType,
                                                    DerivativeOrder,
                                                    ARG,
                                                    erf_expr<RealType, DerivativeOrder, ARG>>,
-      public reusable_operation
+      public detail::reusable_operation
 {
     /** @brief erf(x)
     *
@@ -100,7 +100,7 @@ struct erfc_expr : public abstract_unary_expression<RealType,
                                                     DerivativeOrder,
                                                     ARG,
                                                     erfc_expr<RealType, DerivativeOrder, ARG>>,
-      public reusable_operation
+      public detail::reusable_operation
 {
     /** @brief erfc(x)
     *
@@ -137,7 +137,7 @@ struct erf_inv_expr : public abstract_unary_expression<RealType,
                                                        DerivativeOrder,
                                                        ARG,
                                                        erf_inv_expr<RealType, DerivativeOrder, ARG>>,
-      public reusable_operation
+      public detail::reusable_operation
 {
     /** @brief erf(x)
     *
@@ -186,7 +186,7 @@ struct erfc_inv_expr
                                        DerivativeOrder,
                                        ARG,
                                        erfc_inv_expr<RealType, DerivativeOrder, ARG>>,
-      public reusable_operation
+      public detail::reusable_operation
 {
     /** @brief erfc(x)
     *

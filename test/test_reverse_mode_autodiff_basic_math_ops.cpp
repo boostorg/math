@@ -448,8 +448,7 @@ struct user_exp_expr : public abstract_unary_expression<T, N, ARG, user_exp_expr
     static const inner_t derivative(const inner_t &, const inner_t &v, const T &) { return v; }
 };
 template<typename T, size_t N, typename ARG>
-struct user_scaled_exp_expr : public abstract_unary_expression<T, N, ARG, user_scaled_exp_expr<T, N, ARG>>,
-                              public reusable_operation
+struct user_scaled_exp_expr : public abstract_unary_expression<T, N, ARG, user_scaled_exp_expr<T, N, ARG>>
 {
     using inner_t = rvar_t<T, N - 1>;
     user_scaled_exp_expr(const expression<T, N, ARG> &arg, const T &scale)
@@ -468,8 +467,7 @@ user_scaled_exp_expr<T, N, ARG> scaled_exp(const expression<T, N, ARG> &arg, con
     return user_scaled_exp_expr<T, N, ARG>(arg, scale);
 }
 template<typename T, size_t N, typename LHS, typename RHS>
-struct user_div_expr : public abstract_binary_expression<T, N, LHS, RHS, user_div_expr<T, N, LHS, RHS>>,
-                       public reusable_operation
+struct user_div_expr : public abstract_binary_expression<T, N, LHS, RHS, user_div_expr<T, N, LHS, RHS>>
 {
     using inner_t = rvar_t<T, N - 1>;
     user_div_expr(const expression<T, N, LHS> &l, const expression<T, N, RHS> &r)
@@ -535,6 +533,33 @@ void user_defined_expressions()
     CHECK_ULP_CLOSE(T(2 * exp(T(1.5))), ht[0][1], 10);
 }
 
+// A node whose evaluate() returns an expression of a multiprecision type.
+template<typename T, size_t N, typename ARG>
+struct user_shifted : public expression<T, N, user_shifted<T, N, ARG>>
+{
+    using arg_type = ARG;
+    using inner_t  = rvar_t<T, N - 1>;
+    const ARG arg;
+    const T   shift;
+    user_shifted(const expression<T, N, ARG> &a, const T &s) : arg(static_cast<const ARG &>(a)), shift(s) {}
+    auto evaluate() const { return shift * arg.evaluate() + shift; }
+    template<size_t arg_index>
+    void propagatex(gradient_node<T, N> *node, inner_t adj) const
+    {
+        arg.template propagatex<arg_index>(node, shift * adj);
+    }
+};
+void multiprecision_expression_as_value()
+{
+    using T    = bmp::number<bmp::cpp_bin_float<50>, bmp::et_on>;
+    using node = user_shifted<T, 1, rvar<T, 1>>;
+    static_assert(std::is_same<decltype(rdiff_detail::evaluation<node>::value), const T>::value, "the value must not refer to temporaries");
+    rvar<T, 1> x = T(3);
+    rvar<T, 1> z = exp(node(x, T(2))) * x;
+    CHECK_ULP_CLOSE(T(3 * exp(T(8))), z.item(), 5);
+    CHECK_ULP_CLOSE(T(7 * exp(T(8))), T(grad(z, &x)[0]), 10);
+}
+
 // A double that counts the calls to its functions.
 struct counted
 {
@@ -578,8 +603,6 @@ void values_are_computed_once()
     CHECK_EQUAL(count_calls([](const auto &x, const auto &y) { return sin(pow(counted(2), x * y)) / sqrt(y); }), 3);
     CHECK_EQUAL(count_calls([](const auto &x, const auto &y) { return pow(x, y); }), 2);
     CHECK_EQUAL(count_calls([](const auto &x, const auto &) { return tan(x); }), 1);
-    CHECK_EQUAL(count_calls([](const auto &x, const auto &) { return scaled_exp(scaled_exp(scaled_exp(x, counted(-1)), counted(-1)), counted(-1)); }), 3);
-    CHECK_EQUAL(count_calls([](const auto &x, const auto &y) { return user_div(exp(x), exp(y)); }), 2);
     CHECK_EQUAL(first_order_nodes([](const auto &x, const auto &) { return exp(x); }), std::ptrdiff_t(2));
 }
 
@@ -676,6 +699,7 @@ int main()
        using T = typename decltype(t)::type;
        held_expression_after_rewind<T, 2>([](const auto &x, const auto &y) { return (x * y + T(2)) * (x - y) / (x * x + T(1)); }, true);
    });
+   multiprecision_expression_as_value();
    second_order_tape_size();
    values_are_computed_once();
    const auto f = [](const auto &x, const auto &y) { return exp(sqrt(x * y) * y) * sin(exp(x)); };

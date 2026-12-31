@@ -87,11 +87,15 @@ pchip, cubic Hermite splines, and bilinear interpolation.
 ### Numerical Integration and Differentiation
 
 A reasonably comprehensive set of routines for integration
-(trapezoidal, Gauss-Legendre, Gauss-Kronrod, Gauss-Chebyshev, double-exponential, and Monte-Carlo)
-and differentiation (Chebyshev transform, finite difference, the complex step derivative,
-and forward-mode automatic differentiation).
-
+(trapezoidal, Gauss-Legendre, Gauss-Kronrod, Gauss-Chebyshev, double-exponential, and Monte-Carlo).
 The integration routines are usable for functions returning complex results - and hence can be used for computation of  contour integrals.
+
+Differentiation is supported both numerically and automatically:
+
+* Numerical differentiation via finite differences with error estimates, the complex step derivative,
+the Chebyshev transform, and Lanczos smoothing for noisy, equally-spaced data.
+* Forward-mode automatic differentiation, for derivatives of arbitrary order in one or more variables.
+* Reverse-mode automatic differentiation, for gradients of functions of many variables, with support for Hessians.
 
 ### Quaternions and Octonions
 

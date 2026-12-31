@@ -38,11 +38,11 @@ struct abstract_unary_expression;
 template<typename RealType, size_t DerivativeOrder>
 class gradient_node; // forward declaration for tape
 
+namespace detail {
 // Base of an operation whose value depends on nothing but its operands, and which can be constructed from others.
 struct reusable_operation
 {};
 
-namespace detail {
 template<typename T>
 struct unrecorded;
 
@@ -286,21 +286,24 @@ template<typename Operation, bool = std::is_base_of<reusable_operation, Operatio
 struct value_of
 {
     template<typename E, typename... Operands>
-    static auto get(const E &e, const Operands &...) { return e.evaluate(); }
+    static typename E::inner_t get(const E &e, const Operands &...) { return e.evaluate(); }
 };
 template<template<typename, size_t, typename...> class Operation, typename T, size_t N, typename... Args>
 struct value_of<Operation<T, N, Args...>, true>
 {
     using on_values = Operation<T, N, known_operand_t<T, N, Args>...>;
     template<typename E, typename... Operands>
-    static auto get(const E &, const Operands &...operands) { return on_values(operands...).evaluate(); }
+    static rvar_t<T, N - 1> get(const E &, const Operands &...operands) { return on_values(operands...).evaluate(); }
 };
 
 // The values of all nodes of the expression E, each computed once, for the time of one assignment.
 template<typename E>
 struct evaluation
 {
-    decltype(std::declval<const E &>().evaluate()) value;
+    using inner_t = rvar_t<typename E::value_type, E::order_v - 1>;
+    using result  = decltype(std::declval<const E &>().evaluate());
+    // evaluate() may return an expression of a multiprecision type
+    typename std::conditional<std::is_same<result, const inner_t &>::value, result, const inner_t>::type value;
     explicit evaluation(const E &e) : value(e.evaluate()) {}
     template<size_t arg_index, typename Node, typename Adjoint>
     void propagate(const E &e, Node *node, const Adjoint &adj) const
