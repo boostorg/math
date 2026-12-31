@@ -312,6 +312,12 @@ void test_spots(RealType)
    BOOST_MATH_CHECK_THROW(
       nccs::find_non_centrality(df_finder, x_finder, static_cast<RealType>(1.1)),
       std::domain_error);
+   // At, or rounded just past, the central limit the non-centrality is zero:
+   const boost::math::chi_squared_distribution<RealType> central(df_finder);
+   const RealType eps = boost::math::tools::epsilon<RealType>();
+   BOOST_CHECK_EQUAL(nccs::find_non_centrality(df_finder, x_finder, cdf(central, x_finder) * (1 + 64 * eps)), static_cast<RealType>(0));
+   BOOST_CHECK_EQUAL(nccs::find_non_centrality(boost::math::complement(
+      df_finder, x_finder, cdf(complement(central, x_finder)) * (1 - 64 * eps))), static_cast<RealType>(0));
    const RealType small_nc = static_cast<RealType>(0.1);
    const nccs small_nc_dist(df_finder, small_nc);
    BOOST_CHECK_CLOSE(
