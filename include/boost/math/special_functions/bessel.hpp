@@ -371,6 +371,10 @@ BOOST_MATH_GPU_ENABLED inline T sph_neumann_imp(unsigned v, T x, const Policy& p
    if(x < 2 * tools::min_value<T>())
       return -policies::raise_overflow_error<T>(function, nullptr, pol);
 
+   // The general method below loses accuracy near the zeros, see issue #1769:
+   if((v == 0) && (x <= tools::max_value<T>()))
+      return -cos(x) / x;
+
    T result = cyl_neumann_imp(T(T(v)+0.5f), x, bessel_no_int_tag(), pol);
    T tx = sqrt(constants::pi<T>() / (2 * x));
 
