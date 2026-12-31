@@ -371,9 +371,24 @@ BOOST_MATH_GPU_ENABLED inline T sph_neumann_imp(unsigned v, T x, const Policy& p
    if(x < 2 * tools::min_value<T>())
       return -policies::raise_overflow_error<T>(function, nullptr, pol);
 
-   // The general method below loses accuracy near the zeros, see issue #1769:
-   if((v == 0) && (x <= tools::max_value<T>()))
-      return -cos(x) / x;
+   // Upward recurrence, DLMF 10.49.5 and 10.51.1.  Faster, and more accurate near the zeros
+   // (issues #1769 and #1770), than the general method below, until that uses its large x expansion:
+   if((x <= tools::max_value<T>()) && (v < policies::get_max_series_iterations<Policy>())
+      && ((v < 50) || !asymptotic_bessel_large_x_limit(T(T(v) + 0.5f), x)))
+   {
+      T prev = sin(x) / x;
+      T current = -cos(x) / x;
+      for(unsigned k = 0; k < v; ++k)
+      {
+         T mult = (2 * static_cast<T>(k) + 1) / x;
+         if((mult > 1) && (tools::max_value<T>() / mult < fabs(current)))
+            return -policies::raise_overflow_error<T>(function, nullptr, pol);
+         T next = mult * current - prev;
+         prev = current;
+         current = next;
+      }
+      return current;
+   }
 
    T result = cyl_neumann_imp(T(T(v)+0.5f), x, bessel_no_int_tag(), pol);
    T tx = sqrt(constants::pi<T>() / (2 * x));

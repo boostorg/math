@@ -320,6 +320,12 @@ BOOST_AUTO_TEST_CASE( test_main )
    BOOST_CHECK_CLOSE_FRACTION(boost::math::sph_neumann(0, 1.5707963267948966), -3.8981718325193755985e-17, tolerance);
    BOOST_CHECK_CLOSE_FRACTION(boost::math::sph_neumann(0, 4.71238898038469), 3.8981718325193755985e-17, tolerance);
    BOOST_CHECK_CLOSE_FRACTION(boost::math::sph_neumann(0, 7.853981633974483), -3.8981718325193755985e-17, tolerance);
+   // Near zeros of higher orders, see issue #1770. Values from mpmath:
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::sph_neumann(1, 2.7983860457838876), 1.593056084864150324e-16, 0.5);
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::sph_neumann(1, 2.953125), 0.049193392754901017917, 5 * tolerance);
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::sph_neumann(2, 3.84375), -0.027144950313645364128, 5 * tolerance);
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::sph_neumann(3, 5.296875), 0.03420975377049063472, 5 * tolerance);
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::sph_neumann(100, 105.75), 0.0044241244757910115959, 20 * tolerance);
 }
 
 
