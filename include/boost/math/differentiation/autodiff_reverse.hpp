@@ -71,6 +71,31 @@ struct abstract_unary_expression;
 
 template<typename RealType, size_t DerivativeOrder>
 class gradient_node; // forward declaration for tape
+
+namespace detail {
+// Constants and placeholders that make no node on the lower order tapes.
+template<typename T>
+struct unrecorded
+{
+    static T make(const T &value = T()) { return value; }
+    static T chain_product(const T &a, const T &b) { return a * b; }
+};
+template<typename RealType, size_t DerivativeOrder>
+struct unrecorded<rvar<RealType, DerivativeOrder>>
+{
+    using var = rvar<RealType, DerivativeOrder>;
+    static var make(const RealType &value = RealType()) { return var(unrecorded{}, value); }
+    // a * b, which is unrecorded too if both are, and the other factor if one is the constant 1
+    static var chain_product(const var &a, const var &b)
+    {
+        if (a.is_unrecorded() && a.item() == 1)
+            return b;
+        if (b.is_unrecorded() && b.item() == 1)
+            return a;
+        return a.is_unrecorded() && b.is_unrecorded() ? make(a.item() * b.item()) : var(a * b);
+    }
+};
+} // namespace detail
 // manages nodes in computational graph
 template<typename RealType, size_t DerivativeOrder, size_t buffer_size = BOOST_MATH_BUFFER_SIZE>
 class gradient_tape
@@ -94,7 +119,7 @@ private:
     gradient_node<RealType, DerivativeOrder> *fill_node_at_compile_time(
         std::true_type, gradient_node<RealType, DerivativeOrder> *node_ptr)
     {
-        node_ptr->derivatives_    = derivatives_.emplace_back_contiguous(n);
+        node_ptr->derivatives_    = derivatives_.emplace_back_contiguous(n, detail::unrecorded<inner_t>::make());
         node_ptr->argument_nodes_ = argument_nodes_.emplace_back_contiguous(n);
         return node_ptr;
     }
@@ -176,7 +201,7 @@ public:
         node->n_                      = n;
         node->adjoint_                = &*adjoints_.emplace_back();
         if (n > 0) {
-            node->derivatives_    = derivatives_.emplace_back_contiguous(n);
+            node->derivatives_    = derivatives_.emplace_back_contiguous(n, detail::unrecorded<inner_t>::make());
             node->argument_nodes_ = argument_nodes_.emplace_back_contiguous(n);
         }
         return node;
@@ -370,6 +395,14 @@ private:
     std::uint64_t            number_ = 0; // of node_
     template<typename, size_t>
     friend class rvar;
+    template<typename>
+    friend struct detail::unrecorded;
+    static constexpr std::uint64_t unrecorded_number = ~std::uint64_t(0); // of no node
+    rvar(detail::unrecorded<rvar>, const RealType &value)
+        : value_(detail::unrecorded<inner_t>::make(value))
+        , number_(unrecorded_number)
+    {}
+    bool is_unrecorded() const { return number_ == unrecorded_number; }
     /*****************************************************************************************/
     /**
      * @brief implementation helpers for get_value_at
@@ -448,10 +481,16 @@ private:
     }
 
     template<typename E>
-    void make_rvar_from_expr(const expression<RealType, DerivativeOrder, E> &expr)
+    rvar(const E &expr, const detail::evaluation<E> &values)
+        : value_(values.value)
+    {
+        make_rvar_from_expr(expr, values);
+    }
+    template<typename E>
+    void make_rvar_from_expr(const E &expr, const detail::evaluation<E> &values)
     {
         make_multi_node<detail::count_rvars<E, DerivativeOrder>>();
-        expr.template propagatex<0>(node_, inner_t(static_cast<RealType>(1.0)));
+        values.template propagate<0>(expr, node_, detail::unrecorded<inner_t>::make(static_cast<RealType>(1.0)));
     }
     RealType get_item_impl(std::true_type) const
     {
@@ -501,10 +540,8 @@ public:
 
     template<class E>
     rvar(const expression<RealType, DerivativeOrder, E> &expr)
-    {
-        value_ = expr.evaluate();
-        make_rvar_from_expr(expr);
-    }
+        : rvar(static_cast<const E &>(expr), detail::evaluation<E>(static_cast<const E &>(expr)))
+    {}
 
     template<typename T,
              typename = std::enable_if_t<is_floating_point_v<T> && !is_same_v<T, RealType>>>
@@ -517,8 +554,9 @@ public:
     template<class E>
     rvar &operator=(const expression<RealType, DerivativeOrder, E> &expr)
     {
-        value_ = expr.evaluate();
-        make_rvar_from_expr(expr);
+        const detail::evaluation<E> values(static_cast<const E &>(expr));
+        value_ = values.value;
+        make_rvar_from_expr(static_cast<const E &>(expr), values);
         return *this;
     }
     /***************************************************************************************************/

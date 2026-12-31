@@ -18,7 +18,8 @@ struct add_expr : public abstract_binary_expression<RealType,
                                                     DerivativeOrder,
                                                     LHS,
                                                     RHS,
-                                                    add_expr<RealType, DerivativeOrder, LHS, RHS>>
+                                                    add_expr<RealType, DerivativeOrder, LHS, RHS>>,
+      public detail::reusable_operation
 {
     /* @brief addition
    * rvar+rvar
@@ -40,13 +41,13 @@ struct add_expr : public abstract_binary_expression<RealType,
                                          const inner_t & /*r*/,
                                          const inner_t & /*v*/)
     {
-        return inner_t(static_cast<RealType>(1.0));
+        return detail::unrecorded<inner_t>::make(static_cast<RealType>(1.0));
     }
     static const inner_t right_derivative(const inner_t & /*l*/,
                                           const inner_t & /*r*/,
                                           const inner_t & /*v*/)
     {
-        return inner_t(static_cast<RealType>(1.0));
+        return detail::unrecorded<inner_t>::make(static_cast<RealType>(1.0));
     }
 };
 template<typename RealType, size_t DerivativeOrder, typename ARG>
@@ -54,7 +55,8 @@ struct add_const_expr
     : public abstract_unary_expression<RealType,
                                        DerivativeOrder,
                                        ARG,
-                                       add_const_expr<RealType, DerivativeOrder, ARG>>
+                                       add_const_expr<RealType, DerivativeOrder, ARG>>,
+      public detail::reusable_operation
 {
     /* @brief
    * rvar+float or float+rvar
@@ -66,12 +68,12 @@ struct add_const_expr
                                     DerivativeOrder,
                                     ARG,
                                     add_const_expr<RealType, DerivativeOrder, ARG>>(arg_expr, v){};
-    inner_t              evaluate() const { return this->arg.evaluate() + inner_t(this->constant); }
+    inner_t              evaluate() const { return this->arg.evaluate() + this->constant; }
     static const inner_t derivative(const inner_t & /*argv*/,
                                     const inner_t & /*v*/,
                                     const RealType & /*constant*/)
     {
-        return inner_t(static_cast<RealType>(1.0));
+        return detail::unrecorded<inner_t>::make(static_cast<RealType>(1.0));
     }
 };
 /****************************************************************************************************************/
@@ -80,7 +82,8 @@ struct mult_expr : public abstract_binary_expression<RealType,
                                                      DerivativeOrder,
                                                      LHS,
                                                      RHS,
-                                                     mult_expr<RealType, DerivativeOrder, LHS, RHS>>
+                                                     mult_expr<RealType, DerivativeOrder, LHS, RHS>>,
+      public detail::reusable_operation
 {
     /* @brief multiplication
    * rvar * rvar
@@ -115,7 +118,8 @@ struct mult_const_expr
     : public abstract_unary_expression<RealType,
                                        DerivativeOrder,
                                        ARG,
-                                       mult_const_expr<RealType, DerivativeOrder, ARG>>
+                                       mult_const_expr<RealType, DerivativeOrder, ARG>>,
+      public detail::reusable_operation
 {
     /* @brief
    * rvar+float or float+rvar
@@ -129,12 +133,12 @@ struct mult_const_expr
                                     ARG,
                                     mult_const_expr<RealType, DerivativeOrder, ARG>>(arg_expr, v){};
 
-    inner_t              evaluate() const { return this->arg.evaluate() * inner_t(this->constant); }
+    inner_t              evaluate() const { return this->arg.evaluate() * this->constant; }
     static const inner_t derivative(const inner_t & /*argv*/,
                                     const inner_t & /*v*/,
                                     const RealType &constant)
     {
-        return inner_t(constant);
+        return detail::unrecorded<inner_t>::make(constant);
     }
 };
 /****************************************************************************************************************/
@@ -143,7 +147,8 @@ struct sub_expr : public abstract_binary_expression<RealType,
                                                     DerivativeOrder,
                                                     LHS,
                                                     RHS,
-                                                    sub_expr<RealType, DerivativeOrder, LHS, RHS>>
+                                                    sub_expr<RealType, DerivativeOrder, LHS, RHS>>,
+      public detail::reusable_operation
 {
     /* @brief addition
    * rvar-rvar
@@ -165,13 +170,13 @@ struct sub_expr : public abstract_binary_expression<RealType,
                                          const inner_t & /*r*/,
                                          const inner_t & /*v*/)
     {
-        return inner_t(static_cast<RealType>(1.0));
+        return detail::unrecorded<inner_t>::make(static_cast<RealType>(1.0));
     }
     static const inner_t right_derivative(const inner_t & /*l*/,
                                           const inner_t & /*r*/,
                                           const inner_t & /*v*/)
     {
-        return inner_t(static_cast<RealType>(-1.0));
+        return detail::unrecorded<inner_t>::make(static_cast<RealType>(-1.0));
     }
 };
 
@@ -181,7 +186,8 @@ struct div_expr : public abstract_binary_expression<RealType,
                                                     DerivativeOrder,
                                                     LHS,
                                                     RHS,
-                                                    div_expr<RealType, DerivativeOrder, LHS, RHS>>
+                                                    div_expr<RealType, DerivativeOrder, LHS, RHS>>,
+      public detail::reusable_operation
 {
     /* @brief multiplication
    * rvar / rvar
@@ -215,7 +221,8 @@ struct div_by_const_expr
     : public abstract_unary_expression<RealType,
                                        DerivativeOrder,
                                        ARG,
-                                       div_by_const_expr<RealType, DerivativeOrder, ARG>>
+                                       div_by_const_expr<RealType, DerivativeOrder, ARG>>,
+      public detail::reusable_operation
 {
     /* @brief
    * rvar/float
@@ -230,12 +237,12 @@ struct div_by_const_expr
                                     div_by_const_expr<RealType, DerivativeOrder, ARG>>(arg_expr,
                                                                                        v){};
 
-    inner_t              evaluate() const { return this->arg.evaluate() / inner_t(this->constant); }
+    inner_t              evaluate() const { return this->arg.evaluate() / this->constant; }
     static const inner_t derivative(const inner_t & /*argv*/,
                                     const inner_t & /*v*/,
                                     const RealType &constant)
     {
-        return inner_t(1.0 / constant);
+        return detail::unrecorded<inner_t>::make(static_cast<RealType>(1.0 / constant));
     }
 };
 
@@ -244,7 +251,8 @@ struct const_div_by_expr
     : public abstract_unary_expression<RealType,
                                        DerivativeOrder,
                                        ARG,
-                                       const_div_by_expr<RealType, DerivativeOrder, ARG>>
+                                       const_div_by_expr<RealType, DerivativeOrder, ARG>>,
+      public detail::reusable_operation
 {
     /** @brief
     * float/rvar
@@ -259,12 +267,12 @@ struct const_div_by_expr
                                     const_div_by_expr<RealType, DerivativeOrder, ARG>>(arg_expr,
                                                                                        v){};
 
-    inner_t              evaluate() const { return inner_t(this->constant) / this->arg.evaluate(); }
+    inner_t              evaluate() const { return this->constant / this->arg.evaluate(); }
     static const inner_t derivative(const inner_t &argv,
                                     const inner_t & /*v*/,
                                     const RealType &constant)
     {
-        return -inner_t{constant} / (argv * argv);
+        return -constant / (argv * argv);
     }
 };
 /****************************************************************************************************************/

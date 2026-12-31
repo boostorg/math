@@ -57,8 +57,8 @@
 
       // get accumulated adjoint of this variable
       // returns inner_t
-      const inner_t &adjoint() const { return *node_->get_adjoint_ptr(); }
-      inner_t       &adjoint() { return *node_->get_adjoint_ptr(); }
+      const inner_t &adjoint() const;
+      inner_t       &adjoint();
 
       // all arithmetic and comparison operators are overloaded
       template<class E>
