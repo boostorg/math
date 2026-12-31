@@ -314,6 +314,12 @@ BOOST_AUTO_TEST_CASE( test_main )
       "not available at all, or because they are too inaccurate for these tests "
       "to pass.</note>" << std::endl;
 #endif
+
+   // The doubles nearest the first three zeros of sph_neumann(0, x), see issue #1769. Values from mpmath:
+   const double tolerance = 4 * std::numeric_limits<double>::epsilon();
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::sph_neumann(0, 1.5707963267948966), -3.8981718325193755985e-17, tolerance);
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::sph_neumann(0, 4.71238898038469), 3.8981718325193755985e-17, tolerance);
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::sph_neumann(0, 7.853981633974483), -3.8981718325193755985e-17, tolerance);
 }
 
 
