@@ -116,7 +116,8 @@ NIST Engineering Statistics Handbook].
       RealType p);
 
 Returns the degrees of freedom [nu] such that CDF(/x/; [nu]) = /p/.
-Requires 0 < /p/ < 1 and /x/ [ne] 0, otherwise calls __domain_error.
+If /p/ equals the normal limit [Phi](/x/) to within rounding, calls __overflow_error.
+Otherwise requires /p/ strictly between 0.5 and [Phi](/x/), or calls __domain_error.
 
 [h4 Non-member Accessors]
 
