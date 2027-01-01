@@ -1984,9 +1984,9 @@ template <class OutputIterator, class T>\
    { return BOOST_MATH_NAMESPACE::tangent_t2n<T>(start_index, number_of_bernoullis_b2n, out_it, Policy()); }\
    \
    template <class T> inline BOOST_MATH_NAMESPACE::tools::promote_args_t<T> lambert_w0(T z) { return BOOST_MATH_NAMESPACE::lambert_w0(z, Policy()); }\
-   template <class T> inline BOOST_MATH_NAMESPACE::tools::promote_args_t<T> lambert_wm1(T z) { return BOOST_MATH_NAMESPACE::lambert_w0(z, Policy()); }\
-   template <class T> inline BOOST_MATH_NAMESPACE::tools::promote_args_t<T> lambert_w0_prime(T z) { return BOOST_MATH_NAMESPACE::lambert_w0(z, Policy()); }\
-   template <class T> inline BOOST_MATH_NAMESPACE::tools::promote_args_t<T> lambert_wm1_prime(T z) { return BOOST_MATH_NAMESPACE::lambert_w0(z, Policy()); }\
+   template <class T> inline BOOST_MATH_NAMESPACE::tools::promote_args_t<T> lambert_wm1(T z) { return BOOST_MATH_NAMESPACE::lambert_wm1(z, Policy()); }\
+   template <class T> inline BOOST_MATH_NAMESPACE::tools::promote_args_t<T> lambert_w0_prime(T z) { return BOOST_MATH_NAMESPACE::lambert_w0_prime(z, Policy()); }\
+   template <class T> inline BOOST_MATH_NAMESPACE::tools::promote_args_t<T> lambert_wm1_prime(T z) { return BOOST_MATH_NAMESPACE::lambert_wm1_prime(z, Policy()); }\
    \
    template <class T, class U>\
    inline BOOST_MATH_NAMESPACE::tools::promote_args_t<T, U> hypergeometric_1F0(const T& a, const U& z)\
