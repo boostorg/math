@@ -72,4 +72,31 @@ The error grows with the ratio between the sum of the absolute values of the ter
 For Bessel functions with /c[sub k] = 1\/(k+1)/ and up to 61 terms it stayed below 100 ulp at the seven tested values of /x/ from 0.5 to 100, the largest at /x = 100/.
 The cost grows with the starting index, which is at least as large as the argument at which the solutions stop oscillating.
 
+[h4 Solving differential equations]
+
+When the solution of a differential equation is expanded in the eigenfunctions of its operator, the vector of coefficients
+together with the recurrence of the eigenfunctions is a compact form of the solution, which `clenshaw_recurrence` evaluates at any point.
+The program [@../../example/clenshaw_ode_example.cpp clenshaw_ode_example.cpp] does this for three equations:
+
+[table
+[[Equation] [Eigenfunctions] [Coefficients needed in `double`]]
+[[/((1 - x[super 2]) u')' = f/] [Legendre] [15]]
+[[/(1 - x[super 2]) u'' - x u' - u = f/] [Chebyshev] [15]]
+[[/-u'' + x[super 2] u = f/] [Hermite functions] [50]]
+]
+
+[import ../../example/clenshaw_ode_example.cpp]
+
+The recurrences:
+
+[clenshaw_ode_recurrences]
+
+The solution rebuilt from its coefficients:
+
+[clenshaw_ode_rebuild]
+
+The coefficients, by quadrature of the right hand side:
+
+[clenshaw_ode_solve]
+
 [endsect] [/section:clenshaw]

@@ -8,6 +8,7 @@
 #include "math_unit_test.hpp"
 #include <boost/math/tools/clenshaw.hpp>
 #include <boost/math/special_functions/bessel.hpp>
+#include <boost/math/quadrature/gauss.hpp>
 #include <boost/multiprecision/cpp_bin_float.hpp>
 #include <cmath>
 #include <limits>
@@ -220,8 +221,88 @@ void test_minimal_edges()
    CHECK_THROW(clenshaw_recurrence_minimal(two, legendre_t<T>{T(0.5)}, T(1), T(0.5)), boost::math::evaluation_error);
 }
 
+// Three differential equations solved in a basis of eigenfunctions: the coefficients come from the right hand side,
+// the exact solution is used only to check the function rebuilt from them. See example/clenshaw_ode_example.cpp.
+void test_ode_legendre()
+{
+   // ((1 - x^2) u')' = f with zero mean, u = exp(x) - sinh(1)
+   const auto f = [](double x) { return std::exp(x) * (1 - x * x - 2 * x); };
+   std::vector<double> c(20, 0.0);
+   for (int k = 1; k < 20; ++k)
+   {
+      std::vector<double> unit(k + 1, 0.0);
+      unit[k] = 1;
+      const auto integrand = [&](double x) { return f(x) * clenshaw_recurrence(unit, legendre_t<double>{x}, 1.0, x); };
+      c[k] = -(2 * k + 1) / 2.0 * boost::math::quadrature::gauss<double, 60>::integrate(integrand, -1.0, 1.0) / (k * (k + 1.0));
+   }
+   for (int i = -20; i <= 20; ++i)
+   {
+      const double x = i / 20.0;
+      CHECK_ABSOLUTE_ERROR(std::exp(x) - std::sinh(1.0), clenshaw_recurrence(c, legendre_t<double>{x}, 1.0, x), 1e-13);
+   }
+}
+
+void test_ode_chebyshev()
+{
+   // (1 - x^2) u'' - x u' - u = f, u = exp(x)
+   const int m = 200;
+   std::vector<double> c(20, 0.0);
+   for (int k = 0; k < 20; ++k)
+   {
+      double fk = 0;
+      for (int j = 0; j < m; ++j)
+      {
+         const double a = boost::math::constants::pi<double>() * (j + 0.5) / m;
+         const double x = std::cos(a);
+         fk -= (x * x + x) * std::exp(x) * std::cos(k * a);
+      }
+      c[k] = -fk * (k == 0 ? 1.0 : 2.0) / m / (k * k + 1.0);
+   }
+   for (int i = -20; i <= 20; ++i)
+   {
+      const double x = i / 20.0;
+      CHECK_ABSOLUTE_ERROR(std::exp(x), clenshaw_recurrence(c, chebyshev_t<double>{x}, 1.0, x), 1e-13);
+   }
+}
+
+void test_ode_harmonic_oscillator()
+{
+   // -u'' + x^2 u = f on the real line, u = exp(-(x - 3)^2 / 2)
+   const int n = 50;
+   const double h = 0.05;
+   const double root4_pi = std::sqrt(std::sqrt(boost::math::constants::pi<double>()));
+   std::vector<double> c(n, 0.0);
+   for (int j = -400; j <= 400; ++j)
+   {
+      const double x = j * h;
+      const double f = (6 * x - 8) * std::exp(-(x - 3) * (x - 3) / 2);
+      double p0 = std::exp(-x * x / 2) / root4_pi;
+      double p1 = std::sqrt(2.0) * x * p0;
+      for (int k = 0; k < n; ++k)
+      {
+         c[k] += h * f * p0 / (2 * k + 1);
+         const auto r = hermite_function_t<double>{x}(k + 1);
+         const double p2 = r.first * p1 + r.second * p0;
+         p0 = p1;
+         p1 = p2;
+      }
+   }
+   for (int i = -20; i <= 32; ++i)
+   {
+      const double x = i / 2.0;
+      const double log_p0 = -x * x / 2 - std::log(root4_pi);
+      const double log_p1 = log_p0 + std::log(std::sqrt(2.0) * std::fabs(x));
+      const double u = clenshaw_recurrence_log(c, hermite_function_t<double>{x}, log_p0, log_p1, 1, x < 0 ? -1 : 1);
+      CHECK_ABSOLUTE_ERROR(std::exp(-(x - 3) * (x - 3) / 2), u, 1e-13);
+   }
+}
+
 int main()
 {
+   test_ode_legendre();
+   test_ode_chebyshev();
+   test_ode_harmonic_oscillator();
+
    test_families<float, cpp_bin_float_50>(100);
    test_families<double, cpp_bin_float_50>(100);
    test_families<long double, cpp_bin_float_50>(100);
