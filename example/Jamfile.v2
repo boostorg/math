@@ -48,6 +48,7 @@ test-suite examples :
    [ run neumann_zeros_example_1.cpp : : : [ check-target-builds ../config//is_ci_standalone_run "Standalone CI run" : <build>no ] <exception-handling>off:<build>no  ]
 
    [ run test_cpp_float_close_fraction.cpp ../../test/build//boost_unit_test_framework/<link>static : : : <exception-handling>off:<build>no  ]
+   [ run clenshaw_ode_example.cpp : : : [ requires cxx11_unified_initialization_syntax cxx11_auto_declarations cxx11_lambdas ] ]
    [ run binomial_coinflip_example.cpp : : : <exception-handling>off:<build>no  ]
    [ run binomial_confidence_limits.cpp  ]
    [ run binomial_example_nag.cpp  ]

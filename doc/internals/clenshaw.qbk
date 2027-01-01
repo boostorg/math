@@ -1,0 +1,102 @@
+[/
+Copyright Salvatore Pennacchio 2027.
+Distributed under the Boost Software License, Version 1.0.
+(See accompanying file LICENSE_1_0.txt or copy at
+http://www.boost.org/LICENSE_1_0.txt).
+]
+
+[section:clenshaw Clenshaw's recurrence for any three term recurrence]
+
+[h4 Synopsis]
+
+``
+#include <boost/math/tools/clenshaw.hpp>
+``
+
+   namespace boost { namespace math { namespace tools {
+
+   template <class Container, class Recurrence, class T>
+   T clenshaw_recurrence(const Container& c, Recurrence recurrence, const T& p0, const T& p1);
+
+   template <class Container, class Recurrence, class T, class ``__Policy``>
+   T clenshaw_recurrence(const Container& c, Recurrence recurrence, const T& p0, const T& p1, const ``__Policy``&);
+
+   template <class Container, class Recurrence, class T>
+   T clenshaw_recurrence_log(const Container& c, Recurrence recurrence, const T& log_p0, const T& log_p1, int sign0 = 1, int sign1 = 1);
+
+   template <class Container, class Recurrence, class T, class ``__Policy``>
+   T clenshaw_recurrence_log(const Container& c, Recurrence recurrence, const T& log_p0, const T& log_p1, int sign0, int sign1, const ``__Policy``&);
+
+   template <class Container, class Recurrence, class T>
+   T clenshaw_recurrence_minimal(const Container& c, Recurrence recurrence, const T& p0, const T& p1);
+
+   template <class Container, class Recurrence, class T, class ``__Policy``>
+   T clenshaw_recurrence_minimal(const Container& c, Recurrence recurrence, const T& p0, const T& p1, const ``__Policy``&);
+
+   }}} // namespaces
+
+[h4 Description]
+
+Computes the sum of /c[k] p[sub k]/ for /k/ from 0 to `c.size() - 1`, where the /p[sub k]/ satisfy
+
+/p[sub k+1] = alpha[sub k] p[sub k] + beta[sub k] p[sub k-1]/
+
+`recurrence(k)` returns the pair or tuple /(alpha[sub k], beta[sub k])/ for /k >= 1/, and `p0`, `p1` are the two starting values.
+Legendre, Laguerre, Hermite and Chebyshev sums are all of this form.
+
+The intermediate values of Clenshaw's backward recurrence can be far outside the range of `T` while the sum is not.
+They are kept near one, and their common power of two is kept in an integer which is applied once to the result.
+`clenshaw_recurrence_log` is for starting values that are themselves outside the range of `T`, such as
+the Hermite functions at large argument: it takes the logarithms of their absolute values and their signs.
+
+A result too large for `T` raises an __overflow_error.
+
+[h4 Accuracy]
+
+The scaling is by powers of two, and the rounding error is that of Clenshaw's recurrence itself.
+
+[important `clenshaw_recurrence` is not suitable for a minimal solution of the recurrence, the one that decays while another solution grows,
+such as the Bessel functions /J[sub k](x)/ for /k > x/. The result can then be wrong by many orders of magnitude with no error raised:
+with /c[sub k] = 1\/(k+1)/, /x = 0.5/ and 61 terms the relative error in `double` is about 10[super 97]. Use `clenshaw_recurrence_minimal`.]
+
+[h4 Minimal solutions]
+
+`clenshaw_recurrence_minimal` takes the same arguments and uses Miller's backward recurrence. It first runs the recurrence
+forward from /n = c.size() - 1/ to find an index from which to start, then runs it backward to /k = 0/, building the sum on the way,
+and normalises with `p0` or `p1`, whichever is larger in absolute value.
+
+`p0` and `p1` must be the first two values of the minimal solution: the function can not check this, and with other values
+the result is meaningless. If no solution of the recurrence grows fast enough to find a starting index within the
+maximum number of series iterations of the policy, an __evaluation_error is raised. A zero /beta[sub k]/ raises a __domain_error.
+The error grows with the ratio between the sum of the absolute values of the terms and the sum itself, as for any summation.
+For Bessel functions with /c[sub k] = 1\/(k+1)/ and up to 61 terms it stayed below 100 ulp at the seven tested values of /x/ from 0.5 to 100, the largest at /x = 100/.
+The cost grows with the starting index, which is at least as large as the argument at which the solutions stop oscillating.
+
+[h4 Solving differential equations]
+
+When the solution of a differential equation is expanded in the eigenfunctions of its operator, the vector of coefficients
+together with the recurrence of the eigenfunctions is a compact form of the solution, which `clenshaw_recurrence` evaluates at any point.
+The program [@../../example/clenshaw_ode_example.cpp clenshaw_ode_example.cpp] does this for three equations:
+
+[table
+[[Equation] [Eigenfunctions] [Coefficients needed in `double`]]
+[[/((1 - x[super 2]) u')' = f/] [Legendre] [15]]
+[[/(1 - x[super 2]) u'' - x u' - u = f/] [Chebyshev] [15]]
+[[/-u'' + x[super 2] u = f/] [Hermite functions] [50]]
+]
+
+[import ../../example/clenshaw_ode_example.cpp]
+
+The recurrences:
+
+[clenshaw_ode_recurrences]
+
+The solution rebuilt from its coefficients:
+
+[clenshaw_ode_rebuild]
+
+The coefficients, by quadrature of the right hand side:
+
+[clenshaw_ode_solve]
+
+[endsect] [/section:clenshaw]

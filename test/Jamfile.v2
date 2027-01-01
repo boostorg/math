@@ -574,6 +574,7 @@ test-suite special_fun :
    [ run test_lambert_w_derivative.cpp : : : <define>BOOST_MATH_TEST_MULTIPRECISION  $(float128_type_gcc)  ]
 
    [ run test_legendre.cpp test_instances//test_instances pch_light /boost/test//boost_unit_test_framework : : : $(float128_type)  ]
+   [ run test_clenshaw.cpp : : : [ requires cxx11_unified_initialization_syntax cxx11_hdr_tuple cxx11_auto_declarations cxx11_decltype ] ]
    [ run test_chebyshev.cpp  : : : [ requires cxx11_inline_namespaces cxx11_unified_initialization_syntax cxx11_hdr_tuple cxx11_smart_ptr cxx11_defaulted_functions cxx11_auto_declarations cxx11_range_based_for cxx11_constexpr ] $(float128_type)  ]
    [ run test_chebyshev_transform.cpp : : : <define>TEST1 [ requires cxx11_smart_ptr cxx11_defaulted_functions cxx11_auto_declarations cxx11_range_based_for ] : chebyshev_transform_test_1 ]
    [ run test_chebyshev_transform.cpp : : : <define>TEST2 [ requires cxx11_smart_ptr cxx11_defaulted_functions cxx11_auto_declarations cxx11_range_based_for ] : chebyshev_transform_test_2 ]
@@ -1808,6 +1809,7 @@ test-suite concepts :
    [ compile  compile_test/test_tools_toms748_inc.cpp   : [ check-target-builds ../config//is_ci_sanitizer_run "Sanitizer CI run" : <build>no ] ]
    [ compile  compile_test/test_tools_agm_incl.cpp   : [ check-target-builds ../config//is_ci_sanitizer_run "Sanitizer CI run" : <build>no ] ]
    [ compile  compile_test/test_tools_assert_incl.cpp   : [ check-target-builds ../config//is_ci_sanitizer_run "Sanitizer CI run" : <build>no ] ]
+   [ compile  compile_test/test_tools_clenshaw_incl.cpp   : [ check-target-builds ../config//is_ci_sanitizer_run "Sanitizer CI run" : <build>no ] ]
    [ compile  compile_test/test_tools_atomic_incl.cpp   : [ check-target-builds ../config//is_ci_sanitizer_run "Sanitizer CI run" : <build>no ] ]
    [ compile  compile_test/test_tools_big_constant_incl.cpp   : [ check-target-builds ../config//is_ci_sanitizer_run "Sanitizer CI run" : <build>no ] ]
    [ compile  compile_test/test_tools_centered_continued_fraction_incl.cpp   : [ requires cxx17_if_constexpr cxx17_std_apply ] [ check-target-builds ../config//is_ci_sanitizer_run "Sanitizer CI run" : <build>no ] ]
@@ -1950,6 +1952,7 @@ alias no_eh_tests :
    test_tools_toms748_inc
    test_tools_agm_incl
    test_tools_assert_incl
+   test_tools_clenshaw_incl
    test_tools_atomic_incl
    test_tools_big_constant_incl
    #test_tools_centered_continued_fraction_incl
