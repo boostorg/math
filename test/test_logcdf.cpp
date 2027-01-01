@@ -22,6 +22,7 @@
 #include <boost/math/distributions/logistic.hpp>
 #include <boost/math/distributions/negative_binomial.hpp>
 #include <boost/math/distributions/normal.hpp>
+#include <boost/math/distributions/pareto.hpp>
 #include <boost/math/distributions/poisson.hpp>
 #include <boost/math/distributions/students_t.hpp>
 #include <boost/math/distributions/weibull.hpp>
@@ -190,6 +191,28 @@ void test_mixed_args_overflow()
 
 int main()
 {
+   // Python decimal at 100 digits, using the exact typed inputs.
+   const pareto_distribution<float> pareto(1.0f, 0.1f);
+   CHECK_EQUAL(logcdf(pareto, 1.0f), -(std::numeric_limits<float>::infinity)());
+   CHECK_EQUAL(logcdf(pareto, 0.5f), -(std::numeric_limits<float>::infinity)());
+   CHECK_ULP_CLOSE(-11.5128145312930245762f, logcdf(pareto, 1.000100016593933f), 2);
+   const float next = std::nextafter(1.0f, 2.0f);
+   CHECK_ULP_CLOSE(-18.2449702965367327377f, logcdf(pareto, next), 2);
+   CHECK_ULP_CLOSE(-17.5518231815418868047f, logcdf(pareto, std::nextafter(next, 2.0f)), 2);
+   CHECK_ULP_CLOSE(-18.6504353827898625179f,
+      logcdf(pareto_distribution<float>(3.0f, 0.1f), std::nextafter(3.0f, 4.0f)), 2);
+   CHECK_ULP_CLOSE(-18.7871936740772366683f, logcdf(pareto_distribution<float>(1.0f, 1e-8f), 2.0f), 2);
+   const pareto_distribution<double> near(1.0, 0.1);
+   CHECK_ULP_CLOSE(-38.3462384821112018403, logcdf(near, std::nextafter(1.0, 2.0)), 2);
+   CHECK_ULP_CLOSE(-2.7035551918624045205, logcdf(near, std::nextafter(2.0, 1.0)), 3);
+   CHECK_ULP_CLOSE(-2.7035551918624043658, logcdf(near, 2.0), 3);
+   const pareto_distribution<double> middle(1.0, 2.0);
+   const double root_two = std::sqrt(2.0);
+   CHECK_ULP_CLOSE(-0.6931471805599454867, logcdf(middle, std::nextafter(root_two, 1.0)), 3);
+   CHECK_ULP_CLOSE(-0.6931471805599448587, logcdf(middle, std::nextafter(root_two, 2.0)), 3);
+   CHECK_ULP_CLOSE(-0.00000100000050000033333358, logcdf(pareto_distribution<double>(1.0, 3.0), 100.0), 3);
+   CHECK_ULP_CLOSE(-4.9458876061697543738, logcdf(pareto_distribution<double>(1e-300, 1e-5), 1e10), 3);
+
    test_logcdf<double>();
    test_logcdf<long double>();
    test_infinite_x<boost::math::extreme_value_distribution, double>();

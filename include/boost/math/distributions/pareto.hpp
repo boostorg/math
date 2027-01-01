@@ -24,6 +24,7 @@
 #include <boost/math/distributions/complement.hpp>
 #include <boost/math/distributions/detail/common_error_handling.hpp>
 #include <boost/math/special_functions/powm1.hpp>
+#include <boost/math/special_functions/expm1.hpp>
 #include <boost/math/special_functions/log1p.hpp>
 
 BOOST_MATH_NAMESPACE_BEGIN
@@ -247,7 +248,16 @@ BOOST_MATH_NAMESPACE_BEGIN
         return -BOOST_MATH_NAMESPACE::numeric_limits<RealType>::infinity();
       }
 
-      result = log1p(-pow(scale/x, shape), Policy());
+      const RealType q = pow(scale/x, shape);
+      if (q > RealType(0.5))
+      {
+        // Avoid overflow in the complement's x / scale.
+        const RealType log_q = scale < 1 && x >= (BOOST_MATH_NAMESPACE::numeric_limits<RealType>::max)() * scale
+          ? shape * (log(scale) - log(x)) : logcdf(complement(dist, x));
+        result = log(-BOOST_MATH_NAMESPACE::expm1(log_q, Policy()));
+      }
+      else
+        result = log1p(-q, Policy());
       return result;
     } // logcdf
 
