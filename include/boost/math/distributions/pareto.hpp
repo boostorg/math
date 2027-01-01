@@ -249,19 +249,15 @@ BOOST_MATH_NAMESPACE_BEGIN
       }
 
       const RealType q = pow(scale/x, shape);
-      if (q > RealType(0.5) && x - scale < scale)
+      if (q > RealType(0.5))
       {
-        const RealType log_ratio = log1p((x - scale) / scale, Policy());
-        const RealType log_q = -shape * log_ratio;
-        if (-log_q < (BOOST_MATH_NAMESPACE::numeric_limits<RealType>::min)())
-          result = log(shape) + log(log_ratio); // Avoid losing the product to underflow.
-        else
-          result = log(-BOOST_MATH_NAMESPACE::expm1(log_q, Policy()));
+        // Avoid overflow in the complement's x / scale.
+        const RealType log_q = scale < 1 && x >= (BOOST_MATH_NAMESPACE::numeric_limits<RealType>::max)() * scale
+          ? shape * (log(scale) - log(x)) : logcdf(complement(dist, x));
+        result = log(-BOOST_MATH_NAMESPACE::expm1(log_q, Policy()));
       }
       else
-      {
         result = log1p(-q, Policy());
-      }
       return result;
     } // logcdf
 
