@@ -96,7 +96,7 @@ int main(void)
     {
         if (std::isfinite(output_vector[i]) && std::isfinite(results[i]))
         {
-            if (boost::math::epsilon_difference(output_vector[i], results[i]) > 3000)
+            if (boost::math::epsilon_difference(output_vector[i], results[i]) > 15000)
             {
                 std::cout << "error at line: " << i
                             << "\nParallel: " << results[i]

@@ -183,6 +183,22 @@ BOOST_MATH_GPU_ENABLED inline T sph_bessel_j_imp(unsigned n, T x, const Policy& 
    if(x < 1)
       return sph_bessel_j_small_z_series(n, x, pol);
    //
+   // Upward recurrence, DLMF 10.49.3 and 10.51.1.  Stable for x > n, which holds all the zeros:
+   //
+   if((n < x) && (x <= tools::max_value<T>()) && (n < policies::get_max_series_iterations<Policy>())
+      && ((n < 50) || !asymptotic_bessel_large_x_limit(T(T(n) + 0.5f), x)))
+   {
+      T prev = cos(x) / x;
+      T current = sin(x) / x;
+      for(unsigned k = 0; k < n; ++k)
+      {
+         T next = (2 * static_cast<T>(k) + 1) / x * current - prev;
+         prev = current;
+         current = next;
+      }
+      return current;
+   }
+   //
    // Default case is just a naive evaluation of the definition:
    //
    return sqrt(constants::pi<T>() / (2 * x))

@@ -347,4 +347,21 @@ BOOST_AUTO_TEST_CASE( test_main )
       "not available at all, or because they are too inaccurate for these tests "
       "to pass.</note>" << std::endl;
 #endif
+   // Near zeros, see issue #1770. Values from mpmath:
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_bessel_j(0, 11.791534439014281), -6.5389948958078152852e-17, 1e-3);
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_bessel_j(0, 344.790156269244), -3.4082042019775523035e-16, 1e-6);
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_bessel_j(1, 25.903672087618382), -7.6709526081230988437e-17, 1e-3);
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_bessel_j(1, 289.8106283519944), 4.9453924027021720606e-17, 1e-6);
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_bessel_j(2, 439.03330259669247), 1.3574762268825606439e-16, 1e-6);
+   // Doubles that are unusually close to a zero, and the largest arguments supported:
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_bessel_j(1, 4349805.991261355), -4.759772289059676992e-21, 1e-6);
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_bessel_j(0, 1.788074864847133e+39), -1.7178805805804190018e-38, 1e-6);
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_bessel_j(1, 5.6e102), 3.3568519355456542496e-52, 20 * std::numeric_limits<double>::epsilon());
+   // The largest-order terms of the asymptotic series must not overflow in float:
+   using no_promotion = boost::math::policies::policy<boost::math::policies::promote_float<false> >;
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_bessel_j(3000.5f, 25504.25f, no_promotion()), 0.0050134996f, 1e-4f);
+   const double tolerance = 20 * std::numeric_limits<double>::epsilon();
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::sph_bessel(1, 4.5078125), -0.0031187309070425307321, tolerance);
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::sph_bessel(2, 5.72265625), 0.00680144312679810002, tolerance);
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::sph_bessel(3, 7.0), -0.0016120468591568731125, tolerance);
 }

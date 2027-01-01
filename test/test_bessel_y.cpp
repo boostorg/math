@@ -326,6 +326,12 @@ BOOST_AUTO_TEST_CASE( test_main )
    BOOST_CHECK_CLOSE_FRACTION(boost::math::sph_neumann(2, 3.84375), -0.027144950313645364128, 5 * tolerance);
    BOOST_CHECK_CLOSE_FRACTION(boost::math::sph_neumann(3, 5.296875), 0.03420975377049063472, 5 * tolerance);
    BOOST_CHECK_CLOSE_FRACTION(boost::math::sph_neumann(100, 105.75), 0.0044241244757910115959, 20 * tolerance);
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_neumann(1, 357.35511497310137), 1.9144362042717841662e-18, 1e-6);
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_neumann(1, 187979.55262004057), 3.4199756897767351162e-20, 1e-6);
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_neumann(0, 5.6e102), 3.3568519355456542496e-52, 20 * std::numeric_limits<double>::epsilon());
+   // In float, k + 1/4 is not representable for the zeros near this x:
+   using no_promotion = boost::math::policies::policy<boost::math::policies::promote_float<false> >;
+   BOOST_CHECK_CLOSE_FRACTION(boost::math::cyl_neumann(100000, 20000000.0f, no_promotion()), -2.8636744643784569e-5f, 1e-3f);
 }
 
 

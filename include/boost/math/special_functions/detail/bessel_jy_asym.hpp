@@ -20,6 +20,7 @@
 #include <boost/math/constants/constants.hpp>
 #include <boost/math/special_functions/factorials.hpp>
 #include <boost/math/special_functions/fpclassify.hpp>
+#include <boost/math/special_functions/detail/bessel_phase.hpp>
 
 BOOST_MATH_NAMESPACE_BEGIN namespace detail{
 
@@ -29,101 +30,97 @@ BOOST_MATH_GPU_ENABLED inline T asymptotic_bessel_amplitude(T v, T x)
    // Calculate the amplitude of J(v, x) and Y(v, x) for large
    // x: see A&S 9.2.28.
    BOOST_MATH_STD_USING
-   T s = 1;
    T mu = 4 * v * v;
-   T txq = 2 * x;
-   txq *= txq;
+   T z = 1 / (2 * x);
+   z *= z;
 
-   s += (mu - 1) / (2 * txq);
-   s += 3 * (mu - 1) * (mu - 9) / (txq * txq * 8);
-   s += 15 * (mu - 1) * (mu - 9) * (mu - 25) / (txq * txq * txq * 8 * 6);
+   T term = (mu - 1) * z / 2;
+   T s = 1 + term;
+   term *= 3 * (mu - 9) * z / 4;
+   s += term;
+   term *= 5 * (mu - 25) * z / 6;
+   s += term;
+   term *= 7 * (mu - 49) * z / 8;
+   s += term;
 
    return sqrt(s * 2 / (constants::pi<T>() * x));
 }
 
 template <class T>
-BOOST_MATH_GPU_ENABLED T asymptotic_bessel_phase_mx(T v, T x)
+BOOST_MATH_GPU_ENABLED T asymptotic_bessel_phase_tail(T v, T x)
 {
    //
    // Calculate the phase of J(v, x) and Y(v, x) for large x.
    // See A&S 9.2.29.
-   // Note that the result returned is the phase less (x - PI(v/2 + 1/4))
+   // Note that the result returned is the phase less x - PI(v/2 + 1/4) + (4v^2 - 1)/(8x),
    // which we'll factor in later when we calculate the sines/cosines of the result:
    //
    T mu = 4 * v * v;
-   T denom = 4 * x;
-   T denom_mult = denom * denom;
+   T z = 1 / (4 * x);
+   T factor = (mu - 1) * z;
+   z *= z;
+   T m = mu * z;  // m and z are small, where powers of mu could overflow
 
-   T s = 0;
-   s += (mu - 1) / (2 * denom);
-   denom *= denom_mult;
-   s += (mu - 1) * (mu - 25) / (6 * denom);
-   denom *= denom_mult;
-   s += (mu - 1) * (mu * mu - 114 * mu + 1073) / (5 * denom);
-   denom *= denom_mult;
-   s += (mu - 1) * (5 * mu * mu * mu - 1535 * mu * mu + 54703 * mu - 375733) / (14 * denom);
-   return s;
+   T s = (m - 25 * z) / 6;
+   s += (m * m - 114 * m * z + 1073 * z * z) / 5;
+   s += (5 * m * m * m - 1535 * m * m * z + 54703 * m * z * z - 375733 * z * z * z) / 14;
+   s += (m - 25 * z) * (7 * m * m * m - 4333 * m * m * z + 284357 * m * z * z - 2215391 * z * z * z) / 9;
+   return factor * s;
+}
+
+//
+// Sine and cosine of x - PI(v/2 + 1/4), using the addition rules.  One of them cancels near a zero
+// of J or Y; for integer v get that one from sin(chi) * cos(chi) = -cos(2x - PI v) / 2.
+//
+template <class T, class Policy>
+BOOST_MATH_GPU_ENABLED inline void asymptotic_bessel_sin_cos(T v, T x, T* s, T* c, const Policy& pol)
+{
+   BOOST_MATH_STD_USING
+   T cx = cos(x);
+   T sx = sin(x);
+   T ci = BOOST_MATH_NAMESPACE::cos_pi(v / 2 + 0.25f, pol);
+   T si = BOOST_MATH_NAMESPACE::sin_pi(v / 2 + 0.25f, pol);
+   *s = sx * ci - cx * si;
+   *c = cx * ci + sx * si;
+   if((floor(v) == v) && (x < tools::max_value<T>() / 2))
+   {
+      T product = cos(2 * x) / (fmod(v, T(2)) == 0 ? -2 : 2);
+      if(fabs(*s) < fabs(*c))
+         *s = product / *c;
+      else
+         *c = product / *s;
+   }
+}
+
+// The cosine (for J) or sine (for Y) of the phase:
+template <class T, class Policy>
+BOOST_MATH_GPU_ENABLED inline T asymptotic_bessel_phase_sine(T v, T x, bool neumann, const Policy& pol)
+{
+   BOOST_MATH_STD_USING
+   T phase = asymptotic_bessel_phase_tail(v, x);
+   if(x < 1 / tools::root_epsilon<T>())
+      return bessel_phase_sine(v, x, phase, neumann);
+   // The library's sine and cosine reduce larger x better than we can:
+   phase += (4 * v * v - 1) / (8 * x);
+   T s, c; // LCOV_EXCL_LINE
+   asymptotic_bessel_sin_cos(v, x, &s, &c, pol);
+   return neumann ? T(sin(phase) * c + cos(phase) * s) : T(cos(phase) * c - sin(phase) * s);
 }
 
 template <class T, class Policy>
 BOOST_MATH_GPU_ENABLED inline T asymptotic_bessel_y_large_x_2(T v, T x, const Policy& pol)
 {
    // See A&S 9.2.19.
-   BOOST_MATH_STD_USING
-   // Get the phase and amplitude:
    T ampl = asymptotic_bessel_amplitude(v, x);
-   if (0 == ampl)
-      return ampl;
-   T phase = asymptotic_bessel_phase_mx(v, x);
-   BOOST_MATH_INSTRUMENT_VARIABLE(ampl);
-   BOOST_MATH_INSTRUMENT_VARIABLE(phase);
-   //
-   // Calculate the sine of the phase, using
-   // sine/cosine addition rules to factor in
-   // the x - PI(v/2 + 1/4) term not added to the
-   // phase when we calculated it.
-   //
-   T cx = cos(x);
-   T sx = sin(x);
-   T ci = BOOST_MATH_NAMESPACE::cos_pi(v / 2 + 0.25f, pol);
-   T si = BOOST_MATH_NAMESPACE::sin_pi(v / 2 + 0.25f, pol);
-   T sin_phase = sin(phase) * (cx * ci + sx * si) + cos(phase) * (sx * ci - cx * si);
-   BOOST_MATH_INSTRUMENT_CODE(sin(phase));
-   BOOST_MATH_INSTRUMENT_CODE(cos(x));
-   BOOST_MATH_INSTRUMENT_CODE(cos(phase));
-   BOOST_MATH_INSTRUMENT_CODE(sin(x));
-   return sin_phase * ampl;
+   return ampl == 0 ? ampl : T(ampl * asymptotic_bessel_phase_sine(v, x, true, pol));
 }
 
 template <class T, class Policy>
 BOOST_MATH_GPU_ENABLED inline T asymptotic_bessel_j_large_x_2(T v, T x, const Policy& pol)
 {
    // See A&S 9.2.19.
-   BOOST_MATH_STD_USING
-   // Get the phase and amplitude:
    T ampl = asymptotic_bessel_amplitude(v, x);
-   if (0 == ampl) 
-      return ampl;  // shortcut.
-   T phase = asymptotic_bessel_phase_mx(v, x);
-   BOOST_MATH_INSTRUMENT_VARIABLE(ampl);
-   BOOST_MATH_INSTRUMENT_VARIABLE(phase);
-   //
-   // Calculate the sine of the phase, using
-   // sine/cosine addition rules to factor in
-   // the x - PI(v/2 + 1/4) term not added to the
-   // phase when we calculated it.
-   //
-   BOOST_MATH_INSTRUMENT_CODE(cos(phase));
-   BOOST_MATH_INSTRUMENT_CODE(cos(x));
-   BOOST_MATH_INSTRUMENT_CODE(sin(phase));
-   BOOST_MATH_INSTRUMENT_CODE(sin(x));
-   T cx = cos(x);
-   T sx = sin(x);
-   T ci = BOOST_MATH_NAMESPACE::cos_pi(v / 2 + 0.25f, pol);
-   T si = BOOST_MATH_NAMESPACE::sin_pi(v / 2 + 0.25f, pol);
-   T sin_phase = cos(phase) * (cx * ci + sx * si) - sin(phase) * (sx * ci - cx * si);
-   BOOST_MATH_INSTRUMENT_VARIABLE(sin_phase);
-   return sin_phase * ampl;
+   return ampl == 0 ? ampl : T(ampl * asymptotic_bessel_phase_sine(v, x, false, pol));
 }
 
 template <class T>

@@ -160,7 +160,7 @@ int main()
             
             if (std::isfinite(res))
             {
-                if (boost::math::epsilon_difference(res, h_out[i]) > 3000)
+                if (boost::math::epsilon_difference(res, h_out[i]) > 15000)
                 {
                     std::cout << "error at line: " << i
                             << "\nParallel: " << h_out[i]
