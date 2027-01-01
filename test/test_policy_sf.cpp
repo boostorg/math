@@ -46,6 +46,10 @@ BOOST_AUTO_TEST_CASE( test_main )
    TEST_POLICY_SF(lgamma(50.0));
    TEST_POLICY_SF(lgamma(50.0, &i));
    TEST_POLICY_SF(digamma(12.0));
+   TEST_POLICY_SF(lambert_w0(-0.2));
+   TEST_POLICY_SF(lambert_wm1(-0.2));
+   TEST_POLICY_SF(lambert_w0_prime(-0.2));
+   TEST_POLICY_SF(lambert_wm1_prime(-0.2));
    TEST_POLICY_SF(tgamma_ratio(12.0, 13.5));
    TEST_POLICY_SF(tgamma_delta_ratio(100.0, 0.25));
    TEST_POLICY_SF(factorial<double>(8));
