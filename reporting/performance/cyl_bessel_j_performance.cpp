@@ -7,7 +7,7 @@
 #include <boost/math/special_functions/bessel.hpp>
 
 // Arguments: n, 1000x.
-template <class Real>
+template <class Real, bool Neumann = false>
 void CylBesselJ(benchmark::State& state)
 {
    int n = static_cast<int>(state.range(0));
@@ -15,10 +15,11 @@ void CylBesselJ(benchmark::State& state)
    for (auto _ : state)
    {
       benchmark::DoNotOptimize(x);
-      benchmark::DoNotOptimize(boost::math::cyl_bessel_j(n, x));
+      benchmark::DoNotOptimize(Neumann ? boost::math::cyl_neumann(n, x) : boost::math::cyl_bessel_j(n, x));
    }
 }
 
-BENCHMARK_TEMPLATE(CylBesselJ, double)->ArgsProduct({ { 0, 1, 7 }, { 2500, 4223, 7695, 12000 } });
+BENCHMARK_TEMPLATE(CylBesselJ, double)->ArgsProduct({ { 0, 1, 7 }, { 2500, 4223, 7695, 12000, 150000, 1000000 } });
+BENCHMARK_TEMPLATE(CylBesselJ, double, true)->ArgsProduct({ { 0, 1, 7 }, { 2500, 4223, 7695, 12000, 150000, 1000000 } });
 
 BENCHMARK_MAIN();

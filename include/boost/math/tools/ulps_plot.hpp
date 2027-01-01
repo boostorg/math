@@ -1684,21 +1684,26 @@ std::string ulps_plot<F, PreciseReal, CoarseReal>::summary() const
         for (size_t& v : first) { v = static_cast<size_t>(-1); }
         size_t worst_ulps = static_cast<size_t>(-1);
         size_t worst_ratio = static_cast<size_t>(-1);
+        PreciseReal sum_ulps = 0;
+        PreciseReal sum_ratio = 0;
         for (size_t j = 0; j < cit->size(); ++j)
         {
             size_t c = static_cast<size_t>((*cit)[j]);
             if (counts[c]++ == 0) { first[c] = j; }
             if ((*cit)[j] != detail::ulps_class::ok) { continue; }
+            sum_ulps += abs(static_cast<PreciseReal>((*uit)[j]));
             if (worst_ulps == static_cast<size_t>(-1) || abs((*uit)[j]) > abs((*uit)[worst_ulps])) { worst_ulps = j; }
             if (!isnan(cond_[j]))
             {
                 PreciseReal r = abs(static_cast<PreciseReal>((*uit)[j]))/cond_[j];
+                sum_ratio += r;
                 if (worst_ratio == static_cast<size_t>(-1) || r > abs(static_cast<PreciseReal>((*uit)[worst_ratio]))/cond_[worst_ratio]) { worst_ratio = j; }
             }
         }
         os << "samples=" << cit->size() << " ok=" << counts[0] << " undefined=" << counts[1] << " overflow_handled=" << counts[2]
            << " underflow_handled=" << counts[3] << " green_nan_or_domain_error=" << counts[4] << " cyan_spurious_overflow=" << counts[5]
            << " mishandled=" << counts[6] << "\n";
+        os << "  sum_ulps=" << sum_ulps << " sum_ulps_over_envelope=" << sum_ratio << "\n";
         if (worst_ulps != static_cast<size_t>(-1))
         {
             os << "  worst_ulps=" << (*uit)[worst_ulps] << " at x=" << coarse_abscissas_[worst_ulps] << "\n";

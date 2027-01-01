@@ -701,6 +701,8 @@ std::string ulps_heatmap<F, PreciseReal, CoarseReal>::summary() const
         std::size_t over_envelope = 0;
         std::size_t worst_ulps = 0;
         std::size_t worst_ratio = 0;
+        double sum_ulps = 0;
+        double sum_ratio = 0;
         for (std::size_t k = 0; k < p.state.size(); ++k)
         {
             std::size_t c = static_cast<std::size_t>(p.state[k]);
@@ -708,6 +710,8 @@ std::string ulps_heatmap<F, PreciseReal, CoarseReal>::summary() const
             bx0[c] = (std::min)(bx0[c], k % width); bx1[c] = (std::max)(bx1[c], k % width);
             by0[c] = (std::min)(by0[c], k / width); by1[c] = (std::max)(by1[c], k / width);
             if (p.state[k] != ulps_class::ok) { continue; }
+            sum_ulps += std::abs(p.ulps[k]);
+            if (!std::isnan(p.ulps_envelope[k])) { sum_ratio += std::abs(p.ulps_envelope[k]); }
             if (std::abs(p.ulps[k]) > 0.5) { ++over_half; }
             if (std::abs(p.ulps_envelope[k]) > 1) { ++over_envelope; }
             if (!(std::abs(p.ulps[k]) <= std::abs(p.ulps[worst_ulps]))) { worst_ulps = k; }
@@ -730,6 +734,7 @@ std::string ulps_heatmap<F, PreciseReal, CoarseReal>::summary() const
                    << "], y in [" << ys_[by1[c]] << ", " << ys_[by0[c]] << "]\n";
             }
         }
+        os << "  sum_ulps=" << sum_ulps << " sum_ulps_over_envelope=" << sum_ratio << "\n";
         auto at_ulps = sample_location(worst_ulps, p.ulps_source[worst_ulps]);
         auto at_ratio = sample_location(worst_ratio, p.ulps_envelope_source[worst_ratio]);
         os << "  Worst ulps:          " << std::setprecision(4) << p.ulps[worst_ulps]
