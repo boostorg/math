@@ -585,6 +585,57 @@ hzg_result<T> hzg_zeta(const detail::hzg_complex_t<T>& s, const detail::hzg_comp
    return {z, kappa, est, 0, terms};
 }
 
+// The evaluation in the type of the policy (promote_float: float in double; promote_double: double in long double). The tolerance is the one of
+// the type of the arguments, the value is converted back, and a value beyond the range of that type, or below its smallest normal number, is
+// the overflow or underflow of the function.
+template <class Eval, class Real>
+Real hzg_narrow(const Eval& v)
+{
+   if (v != v)
+   {
+      return std::numeric_limits<Real>::quiet_NaN();
+   }
+   if (v > static_cast<Eval>((std::numeric_limits<Real>::max)()))
+   {
+      return std::numeric_limits<Real>::infinity();
+   }
+   if (v < -static_cast<Eval>((std::numeric_limits<Real>::max)()))
+   {
+      return -std::numeric_limits<Real>::infinity();
+   }
+   return static_cast<Real>(v);
+}
+
+template <class Real, class Policy>
+hzg_result<Real> hzg_run(const hzg_complex_t<Real>& s, const hzg_complex_t<Real>& a, const hzg_complex_t<Real>* eps)
+{
+   using Eval = policies::evaluation_t<Real, Policy>;
+   if constexpr (std::is_same<Eval, Real>::value)
+   {
+      return hzg_zeta<Real>(s, a, eps, hzg_default_tolerance<Real>());
+   }
+   else
+   {
+      using CE = hzg_complex_t<Eval>;
+      const CE se(static_cast<Eval>(s.real()), static_cast<Eval>(s.imag())), ae(static_cast<Eval>(a.real()), static_cast<Eval>(a.imag()));
+      const CE ee = eps ? CE(static_cast<Eval>(eps->real()), static_cast<Eval>(eps->imag())) : CE();
+      const hzg_result<Eval> r = hzg_zeta<Eval>(se, ae, eps ? &ee : nullptr, hzg_default_tolerance<Real>());
+      hzg_result<Real> out = {hzg_complex_t<Real>(hzg_narrow<Eval, Real>(r.value.real()), hzg_narrow<Eval, Real>(r.value.imag())), r.kappa, r.error, r.status, r.terms};
+      if (out.status == 0)
+      {
+         if (!(BOOST_MATH_NAMESPACE::isfinite)(out.value.real()) || !(BOOST_MATH_NAMESPACE::isfinite)(out.value.imag()))
+         {
+            out.status = 4;
+         }
+         else if (hzg_abs(out.value) < (std::numeric_limits<Real>::min)())
+         {
+            out.status = 5;
+         }
+      }
+      return out;
+   }
+}
+
 template <class RealType, class Policy>
 detail::hzg_complex_t<RealType> hzg_finish(const hzg_result<RealType>& r, const char* function, const RealType& s, const Policy& pol)
 {
@@ -632,12 +683,12 @@ T hurwitz_zeta(const T& s, const T& a, const Policy& pol)
    if constexpr (tools::is_complex_type<T>::value)
    {
       using Real = tools::detail::real_from_complex_t<T>;
-      return detail::hzg_finish<Real>(detail::hzg_zeta<Real>(s, a, nullptr, detail::hzg_default_tolerance<Real>()), function, Real(s.real()), pol);
+      return detail::hzg_finish<Real>(detail::hzg_run<Real, Policy>(s, a, nullptr), function, Real(s.real()), pol);
    }
    else
    {
       using C = detail::hzg_complex_t<T>;
-      return detail::hzg_finish<T>(detail::hzg_zeta<T>(C(s, T(0)), C(a, T(0)), nullptr, detail::hzg_default_tolerance<T>()), function, s, pol).real();
+      return detail::hzg_finish<T>(detail::hzg_run<T, Policy>(C(s, T(0)), C(a, T(0)), nullptr), function, s, pol).real();
    }
 }
 
@@ -654,7 +705,7 @@ Complex hurwitz_zeta_1p(const Complex& eps, const Complex& a, const Policy& pol)
 {
    constexpr const char* function = "boost::math::hurwitz_zeta_1p<%1%>(%1%, %1%)";
    using Real = tools::detail::real_from_complex_t<Complex>;
-   return detail::hzg_finish<Real>(detail::hzg_zeta<Real>(Complex(Real(1) + eps), a, &eps, detail::hzg_default_tolerance<Real>()), function, Real(1 + eps.real()), pol);
+   return detail::hzg_finish<Real>(detail::hzg_run<Real, Policy>(Complex(Real(1) + eps), a, &eps), function, Real(1 + eps.real()), pol);
 }
 
 BOOST_MATH_EXPORT template <class Complex>
