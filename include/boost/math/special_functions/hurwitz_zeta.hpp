@@ -411,9 +411,17 @@ std::complex<T> hzg_hermite(std::complex<T> s, std::complex<T> a, T* abs_sum, T*
    };
    T l1 = std::numeric_limits<T>::infinity();  // stays infinite, so the result is refused, if the integrator gives up early
    const C integral = integrator.integrate(f, std::sqrt(std::numeric_limits<T>::epsilon()) / 1024, error, &l1);
+   // In single precision the quadrature can stop on a false convergence: the integrand underflows near the origin, the first levels miss its
+   // peak at r = abs(s) / (2 pi), and two of them agree on a value that is not the integral, with an error estimate of zero or far below
+   // the unit roundoff. The L1 norm of the integral is then far below the integrand at the peak, and the integral is refused.
+   bool converged = true;
+   if (std::numeric_limits<T>::digits <= 24)
+   {
+      converged = !(l1 < abs(f(abs(s) / (2 * constants::pi<T>()))) / 8);
+   }
    const C half = std::exp(-s * std::log(a)) / T(2), pole = T(2) * half * a / (s - T(1));
    C value = half + pole + integral;
-   *abs_sum = in_range ? abs(half) + abs(pole) + l1 : std::numeric_limits<T>::infinity();
+   *abs_sum = (in_range && converged) ? abs(half) + abs(pole) + l1 : std::numeric_limits<T>::infinity();
    for (int j = (std::min)(m, 0); j < (std::max)(m, 0); ++j)
    {
       const C term = std::exp(-s * std::log(a + T(j)));
