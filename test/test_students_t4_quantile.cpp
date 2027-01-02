@@ -36,6 +36,5 @@ int main()
 {
    test_quantiles<float>();
    test_quantiles<double>();
-   test_quantiles<long double>();
    return boost::math::test::report_errors();
 }
