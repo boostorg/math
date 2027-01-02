@@ -265,6 +265,15 @@ BOOST_MATH_GPU_ENABLED T inverse_students_t(T df, T u, T v, const Policy& pol, b
             //
             // df = 4 has an exact result, see Shaw Eq 38 & 39:
             //
+            if(u >= T(0.25))
+            {
+               // The equivalent form avoids cancellation in sqrt(r - 4) near u = 1/2.
+               T theta = asin(1 - 2 * u) / 3;
+               result = -4 * sin(theta) * sqrt(cos(theta) / sqrt(4 * u * v));
+               if(pexact)
+                  *pexact = true;
+               break;
+            }
             T alpha = 4 * u * v;
             T root_alpha = sqrt(alpha);
             T r = 4 * cos(acos(root_alpha) / 3) / root_alpha;
